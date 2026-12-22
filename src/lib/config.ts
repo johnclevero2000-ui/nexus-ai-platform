@@ -40,24 +40,25 @@ const BASE_URLS: Record<string, string> = {
   openuncensored: "", // requiere AI_BASE_URL explícita
 };
 
+/** Sin precio explícito y mayor que cero no hay modelo: un precio supuesto o nulo anularía el presupuesto. */
+function priced(id: unknown, label: unknown, input: unknown, output: unknown): ModelInfo[] {
+  const ok = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+  return typeof id === "string" && id && ok(input) && ok(output)
+    ? [{ id, label: typeof label === "string" && label ? label : id, inputPer1M: input, outputPer1M: output }]
+    : [];
+}
+
 function parseModels(): ModelInfo[] {
-  const inDefault = num(process.env.AI_INPUT_USD_PER_1M, 15);
-  const outDefault = num(process.env.AI_OUTPUT_USD_PER_1M, 75);
   if (process.env.AI_MODELS) {
     try {
       const list: unknown = JSON.parse(process.env.AI_MODELS);
-      if (!Array.isArray(list)) return [];
-      return list.flatMap((m) =>
-        typeof m?.id === "string" && m.inputPer1M >= 0 && m.outputPer1M >= 0
-          ? [{ id: m.id, label: String(m.label ?? m.id), inputPer1M: Number(m.inputPer1M), outputPer1M: Number(m.outputPer1M) }]
-          : [],
-      );
+      return Array.isArray(list) ? list.flatMap((m) => priced(m?.id, m?.label, m?.inputPer1M, m?.outputPer1M)) : [];
     } catch {
       return [];
     }
   }
   const id = process.env.AI_MODEL?.trim();
-  return id ? [{ id, label: id, inputPer1M: inDefault, outputPer1M: outDefault }] : [];
+  return priced(id, id, num(process.env.AI_INPUT_USD_PER_1M, 0), num(process.env.AI_OUTPUT_USD_PER_1M, 0));
 }
 
 function validBaseUrl(value: string): boolean {
@@ -80,7 +81,9 @@ export function aiConfig(): AiConfig {
 
   if (provider === "demo") return demo("No hay un proveedor de IA configurado.");
   if (!(provider in BASE_URLS)) return demo("AI_PROVIDER no reconocido.");
-  if (!apiKey || !validBaseUrl(baseUrl) || models.length === 0) return demo("Configuración de API incompleta.");
+  if (!apiKey || !validBaseUrl(baseUrl) || models.length === 0) return demo("Configuración de API o precios de modelo incompletos.");
   if (process.env.AI_PROVIDER_AUTHORIZED !== "true") return demo("Proveedor pendiente de autorización.");
+  // Requisito aparte: poder usar la API no implica permiso para distribuirla comercialmente.
+  if (process.env.AI_COMMERCIAL_USE_AUTHORIZED !== "true") return demo("Falta la autorización de uso comercial del proveedor.");
   return { provider, demo: false, baseUrl, apiKey, models };
 }

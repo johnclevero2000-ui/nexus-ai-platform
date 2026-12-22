@@ -19,8 +19,9 @@ update public.profiles set role = 'admin' where email = 'tu@correo.com';
 
 Sin configuración se usa el **modo demostración**. Para un proveedor real define `AI_PROVIDER`
 (`openai-compatible`, `openrouter` u `openuncensored`), `AI_API_KEY`, `AI_MODEL` (o `AI_MODELS`),
-`AI_BASE_URL` (opcional solo en OpenRouter) y `AI_PROVIDER_AUTHORIZED=true`, tras verificar que sus
-condiciones permiten tu uso (incluida la distribución comercial).
+`AI_BASE_URL` (opcional solo en OpenRouter), los precios por modelo y dos confirmaciones independientes:
+`AI_PROVIDER_AUTHORIZED=true` (estás autorizado a usar la API) y `AI_COMMERCIAL_USE_AUTHORIZED=true`
+(sus condiciones permiten la distribución comercial). Si falta algo, la app queda en modo demostración.
 
 Para otro protocolo, implementa `ChatProvider` (`src/lib/ai/types.ts`) y regístralo en `src/lib/ai/index.ts`.
 
@@ -28,11 +29,12 @@ Para otro protocolo, implementa `ChatProvider` (`src/lib/ai/types.ts`) y regíst
 
 - 1 crédito = US$0,001. Cada cuenta nueva recibe 100 créditos.
 - Antes de llamar al proveedor se reserva el peor caso; después se liquida el consumo real.
-  Si el proveedor no informa el uso, se cobra la reserva.
+  Si el proveedor no informa el uso, se cobra la reserva. Si el proveedor falla sin responder, el usuario
+  no paga, pero el presupuesto cuenta la reserva salvo que conste que no hubo cargo.
 - `MONTHLY_SPEND_LIMIT_USD` (10 por defecto) es un tope global por mes natural UTC.
 - Límites por minuto, por día y de solicitudes simultáneas por usuario.
 - **Declara los precios reales** (`AI_INPUT_USD_PER_1M`, `AI_OUTPUT_USD_PER_1M` o `AI_MODELS`):
-  el tope se calcula con ellos. Configura además un límite de gasto en la cuenta del proveedor.
+  son obligatorios y el tope se calcula con ellos. Configura además un límite de gasto en la cuenta del proveedor.
 
 ## Antes de producción
 

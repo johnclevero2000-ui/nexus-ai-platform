@@ -114,6 +114,8 @@ export function Chat() {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Error de red.");
     } finally {
       setBusy(false);
+      // Quita la burbuja vacía si no llegó respuesta.
+      setMessages((m) => (m.at(-1)?.role === "assistant" && !m.at(-1)?.content ? m.slice(0, -1) : m));
       await refresh();
     }
   }

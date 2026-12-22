@@ -104,6 +104,9 @@ export async function POST(request: Request) {
         let answer = "";
         let usage: { promptTokens: number; completionTokens: number; costUsd?: number } | undefined;
         let billable = true;
+        let failed = false;
+        // Cancelación del usuario; el timeout de 90 s cuenta como fallo del proveedor.
+        const userAborted = () => abort.signal.aborted || request.signal.aborted;
         try {
           for await (const event of getProvider(config).stream({ model: model.id, messages, maxTokens: limit.maxOutputTokens, signal })) {
             if (event.type === "delta") {
@@ -113,20 +116,26 @@ export async function POST(request: Request) {
           }
         } catch (error) {
           billable = !(error instanceof ProviderError) || error.billable;
-          if (!signal.aborted) {
-            console.error("Fallo del proveedor:", error instanceof ProviderError ? error.message : "red");
-            send({ type: "error", message: "El modelo no pudo completar la respuesta." });
-          }
+          failed = !userAborted();
+          if (failed) console.error("Fallo del proveedor:", error instanceof ProviderError ? error.message : "red");
         }
+        if (!answer && !usage && !userAborted()) failed = true;
+        if (failed) send({ type: "error", message: "El modelo no pudo completar la respuesta." });
 
-        // Sin datos de uso se cobra la reserva (peor caso), salvo que conste que no hubo cargo.
-        let cost = billable ? maxCost : 0;
-        let credits = billable ? reservedCredits : 0;
-        if (usage) {
-          cost = usage.costUsd ?? costUsd(model, usage.promptTokens, usage.completionTokens);
-          credits = creditsFor(cost);
-        } else if (config.demo) {
+        // cost protege el presupuesto (peor caso si hay dudas); credits es lo que paga el usuario.
+        let cost = 0;
+        let credits = 0;
+        if (config.demo) {
           credits = answer ? 1 : 0;
+        } else if (billable) {
+          const reported = usage && Math.max(usage.costUsd ?? 0, costUsd(model, usage.promptTokens, usage.completionTokens));
+          cost = reported === undefined ? maxCost : failed || signal.aborted ? Math.max(maxCost, reported) : reported;
+          if (!failed) credits = creditsFor(cost);
+          else if (answer) {
+            // Fallo a medias: solo se cobra la entrada y lo entregado.
+            const delivered = costUsd(model, maxPromptTokens(messages), Buffer.byteLength(answer));
+            credits = Math.min(reservedCredits, creditsFor(delivered));
+          }
         }
         const balance = await settle(credits, cost, usage?.promptTokens ?? null, usage?.completionTokens ?? null);
 

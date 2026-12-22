@@ -1,6 +1,9 @@
 import "server-only";
 import { ProviderError, type ChatProvider } from "./types";
 
+/** Fallos de conexión: la petición no llegó al proveedor. */
+const NOT_SENT = /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|CERT_|DEPTH_ZERO|UNABLE_TO_VERIFY|ERR_TLS)/;
+
 export function openAiCompatible(baseUrl: string, apiKey: string): ChatProvider {
   return {
     async *stream({ model, messages, maxTokens, signal }) {
@@ -10,6 +13,9 @@ export function openAiCompatible(baseUrl: string, apiKey: string): ChatProvider 
         body: JSON.stringify({ model, messages, max_tokens: maxTokens, stream: true, stream_options: { include_usage: true } }),
         redirect: "error",
         signal,
+      }).catch((error) => {
+        if (NOT_SENT.test(String(error?.cause?.code))) throw new ProviderError("Sin conexión con el proveedor", false);
+        throw error;
       });
       if (!response.ok || !response.body) {
         await response.body?.cancel();
@@ -19,10 +25,15 @@ export function openAiCompatible(baseUrl: string, apiKey: string): ChatProvider 
 
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
+      let finished = false;
+      const truncated = () => new ProviderError("Respuesta incompleta del proveedor", true);
       try {
         for (;;) {
           const { done, value } = await reader.read();
-          if (done) return;
+          if (done) {
+            if (!finished) throw truncated();
+            return;
+          }
           buffer += value;
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
@@ -37,13 +48,15 @@ export function openAiCompatible(baseUrl: string, apiKey: string): ChatProvider 
               continue;
             }
             if (json.error) throw new ProviderError("El proveedor devolvió un error", true);
+            if (json.choices?.[0]?.finish_reason) finished = true;
             const text = json.choices?.[0]?.delta?.content;
             if (typeof text === "string" && text) yield { type: "delta", text };
-            if (json.usage) {
+            // Un uso vacío o parcial no sirve para facturar: se cobrará la reserva.
+            if (json.usage?.prompt_tokens > 0 && json.usage.completion_tokens >= 0) {
               yield {
                 type: "usage",
-                promptTokens: Number(json.usage.prompt_tokens) || 0,
-                completionTokens: Number(json.usage.completion_tokens) || 0,
+                promptTokens: Number(json.usage.prompt_tokens),
+                completionTokens: Number(json.usage.completion_tokens),
                 costUsd: typeof json.usage.cost === "number" ? json.usage.cost : undefined,
               };
             }
