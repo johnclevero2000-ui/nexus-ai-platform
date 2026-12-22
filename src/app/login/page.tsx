@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Captcha } from "@/components/captcha";
 import { authenticate, type AuthState } from "./actions";
 
 export default function LoginPage() {
@@ -15,6 +16,7 @@ export default function LoginPage() {
         <input className="input" name="email" type="email" placeholder="Correo" autoComplete="email" required />
         <input className="input" name="password" type="password" placeholder="Contraseña (mín. 8)" minLength={8}
           autoComplete={mode === "signin" ? "current-password" : "new-password"} required />
+        <Captcha resetKey={state} />
         {state.error && <p role="alert" className="text-sm text-red-400">{state.error}</p>}
         {state.notice && <p role="status" className="text-sm text-emerald-400">{state.notice}</p>}
         <button className="btn-primary w-full" disabled={pending}>

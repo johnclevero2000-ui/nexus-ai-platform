@@ -1,12 +1,17 @@
 import { getProvider } from "@/lib/ai";
 import { ProviderError, type ChatMessage } from "@/lib/ai/types";
 import { getProfile } from "@/lib/auth";
-import { costUsd, creditsFor, maxPromptTokens } from "@/lib/billing";
+import { costUsd, maxPromptTokens } from "@/lib/billing";
 import { aiConfig, limits } from "@/lib/config";
 import { fail, isUuid, readJson, sameOrigin } from "@/lib/http";
 import { adminClient, userClient } from "@/lib/supabase/server";
 
 export const maxDuration = 120;
+
+type Reservation = {
+  r_usage_id: string; r_model: string; r_credits: number; r_max_output: number;
+  r_cost: number; r_input_price: number; r_output_price: number;
+};
 
 const RESERVE_ERRORS: Record<string, [string, number]> = {
   BLOCKED: ["Tu cuenta está bloqueada.", 403],
@@ -15,6 +20,11 @@ const RESERVE_ERRORS: Record<string, [string, number]> = {
   CONCURRENCY: ["Espera a que terminen tus respuestas en curso.", 429],
   NO_CREDITS: ["Créditos insuficientes para esta solicitud.", 402],
   BUDGET: ["Se alcanzó el presupuesto mensual de la plataforma.", 402],
+  FREE_BUDGET: ["El cupo global de pruebas gratuitas está agotado este mes.", 402],
+  FREE_LIMIT: ["Usaste tus mensajes gratuitos de hoy. Se renuevan a medianoche (hora de Lima).", 429],
+  TIER_FORBIDDEN: ["Tu plan no incluye este modelo.", 403],
+  MODEL_UNAVAILABLE: ["Modelo no disponible.", 400],
+  EMAIL_UNVERIFIED: ["Verifica tu correo para usar el plan gratuito.", 403],
 };
 
 export async function POST(request: Request) {
@@ -26,10 +36,10 @@ export async function POST(request: Request) {
   const config = aiConfig();
   const limit = limits();
   const message = typeof body?.message === "string" ? body.message.trim() : "";
-  const model = config.models.find((m) => m.id === body?.model);
+  const modelId = body?.model;
   const requestedId = body?.conversationId;
   if (!message || message.length > limit.maxInputChars) return fail(`El mensaje debe tener entre 1 y ${limit.maxInputChars} caracteres.`, 400);
-  if (!model) return fail("Modelo no disponible", 400);
+  if (!isUuid(modelId)) return fail("Modelo no disponible", 400);
   if (requestedId != null && !isUuid(requestedId)) return fail("Conversación inválida", 400);
 
   // Historial leído con RLS: una conversación ajena simplemente no existe.
@@ -49,17 +59,22 @@ export async function POST(request: Request) {
   }
   const messages: ChatMessage[] = [...history, { role: "user", content: message }];
 
-  const maxCost = costUsd(model, maxPromptTokens(messages), limit.maxOutputTokens);
-  const reservedCredits = config.demo ? 1 : creditsFor(maxCost);
+  // La base de datos decide si el usuario puede usar el modelo; del navegador solo llega su id.
   const admin = adminClient();
-  const { data: usageId, error: reserveError } = await admin.rpc("reserve_usage", {
-    p_user: profile.id, p_model: model.id, p_provider: config.provider, p_credits: reservedCredits,
-    p_cost: maxCost, p_monthly_limit: limit.monthlyUsd, p_per_minute: limit.perMinute,
-  });
+  const { data: reservation, error: reserveError } = await admin.rpc("reserve_usage", {
+    p_user: profile.id, p_model: modelId, p_demo: config.demo, p_provider: config.provider,
+    p_input_tokens: maxPromptTokens(messages), p_max_output: limit.maxOutputTokens,
+    p_monthly_limit: limit.monthlyUsd, p_per_minute: limit.perMinute,
+  }).single<Reservation>();
   if (reserveError) {
     const known = RESERVE_ERRORS[reserveError.message];
     return known ? fail(...known) : fail("No se pudo registrar el consumo", 500);
   }
+  const { r_usage_id: usageId, r_model: providerModel, r_max_output: maxTokens } = reservation;
+  const reservedCredits = Number(reservation.r_credits);
+  const maxCost = Number(reservation.r_cost);
+  const price = (prompt: number, completion: number) =>
+    costUsd(Number(reservation.r_input_price), Number(reservation.r_output_price), prompt, completion);
 
   const settle = async (credits: number, cost: number, prompt: number | null, completion: number | null) => {
     const { data, error } = await admin.rpc("settle_usage", {
@@ -73,7 +88,7 @@ export async function POST(request: Request) {
   try {
     if (!conversationId) {
       const { data, error } = await admin.from("conversations")
-        .insert({ user_id: profile.id, title: message.slice(0, 60), model: model.id }).select("id").single();
+        .insert({ user_id: profile.id, title: message.slice(0, 60), model: modelId }).select("id").single();
       if (error) throw error;
       conversationId = data.id as string;
     }
@@ -108,7 +123,7 @@ export async function POST(request: Request) {
         // Cancelación del usuario; el timeout de 90 s cuenta como fallo del proveedor.
         const userAborted = () => abort.signal.aborted || request.signal.aborted;
         try {
-          for await (const event of getProvider(config).stream({ model: model.id, messages, maxTokens: limit.maxOutputTokens, signal })) {
+          for await (const event of getProvider(config).stream({ model: providerModel, messages, maxTokens, signal })) {
             if (event.type === "delta") {
               answer += event.text;
               send({ type: "delta", text: event.text });
@@ -130,7 +145,7 @@ export async function POST(request: Request) {
         const pending = !config.demo && billable && failed;
         if (pending) {
           // No se sabe si el proveedor cobró: los créditos quedan retenidos hasta que se revise.
-          const known = usage && Math.max(usage.costUsd ?? 0, costUsd(model, usage.promptTokens, usage.completionTokens));
+          const known = usage && Math.max(usage.costUsd ?? 0, price(usage.promptTokens, usage.completionTokens));
           const { error } = await admin.rpc("mark_usage_review", {
             p_id: usageId, p_reason: "Fallo o interrupción del proveedor", p_cost: known ?? 0,
             p_prompt: usage?.promptTokens ?? null, p_completion: usage?.completionTokens ?? null,
@@ -139,11 +154,11 @@ export async function POST(request: Request) {
         } else {
           let cost = 0;
           if (config.demo) {
-            credits = answer ? 1 : 0;
+            credits = answer ? reservedCredits : 0;
           } else if (billable) {
-            const reported = usage && Math.max(usage.costUsd ?? 0, costUsd(model, usage.promptTokens, usage.completionTokens));
+            const reported = usage && Math.max(usage.costUsd ?? 0, price(usage.promptTokens, usage.completionTokens));
             cost = reported === undefined ? maxCost : signal.aborted ? Math.max(maxCost, reported) : reported;
-            credits = creditsFor(cost);
+            credits = reservedCredits; // Precio fijo por mensaje; 0 en el plan gratuito.
           }
           // La base de datos nunca cobra por encima de la reserva y conserva el coste real.
           if (cost > maxCost) console.warn("El coste real superó la reserva");
@@ -152,11 +167,11 @@ export async function POST(request: Request) {
 
         if (answer) {
           const { error } = await admin.from("messages")
-            .insert({ conversation_id: conversationId, user_id: profile.id, role: "assistant", content: answer, model: model.id });
+            .insert({ conversation_id: conversationId, user_id: profile.id, role: "assistant", content: answer, model: providerModel });
           if (error) console.error("No se guardó la respuesta:", error.code);
         }
-        await admin.from("conversations").update({ updated_at: new Date().toISOString(), model: model.id }).eq("id", conversationId);
-        send({ type: "done", credits: Math.min(credits, reservedCredits), balance, pending });
+        await admin.from("conversations").update({ updated_at: new Date().toISOString(), model: modelId }).eq("id", conversationId);
+        send({ type: "done", credits, balance, pending });
         try {
           controller.close();
         } catch {

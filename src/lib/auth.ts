@@ -8,6 +8,7 @@ export type Profile = {
   email: string;
   role: "user" | "admin";
   credits: number;
+  tier: "free" | "trial" | "standard" | "advanced" | "premium";
   daily_request_limit: number;
   is_blocked: boolean;
 };

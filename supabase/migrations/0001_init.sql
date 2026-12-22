@@ -3,7 +3,7 @@ create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null,
   role text not null default 'user' check (role in ('user','admin')),
-  credits bigint not null default 100 check (credits >= 0),
+  credits bigint not null default 0 check (credits >= 0),
   daily_request_limit int not null default 100 check (daily_request_limit between 0 and 10000),
   is_blocked boolean not null default false,
   created_at timestamptz not null default now()
@@ -56,7 +56,7 @@ create table public.usage_events (
   check (charged_credits <= reserved_credits),
   -- Demo sin coste; un modelo real siempre reserva coste y créditos.
   check (case when provider = 'demo' then reserved_cost_usd = 0 and cost_usd = 0
-              else reserved_cost_usd > 0 and reserved_credits > 0 end)
+              else reserved_cost_usd > 0 end)
 );
 create index usage_user_idx on public.usage_events (user_id, created_at desc);
 create index usage_created_idx on public.usage_events (created_at);
@@ -74,7 +74,6 @@ create function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.profiles (id, email) values (new.id, coalesce(new.email, ''));
-  insert into public.credit_ledger (user_id, delta, reason) values (new.id, 100, 'Créditos de bienvenida');
   return new;
 end $$;
 create trigger on_auth_user_created after insert on auth.users
@@ -102,53 +101,8 @@ create policy own_messages on public.messages for select to authenticated using 
 create policy own_usage on public.usage_events for select to authenticated using (user_id = (select auth.uid()));
 create policy own_ledger on public.credit_ledger for select to authenticated using (user_id = (select auth.uid()));
 
--- Gasto del mes (UTC). Lo pendiente cuenta por la reserva o por el coste conocido, el mayor.
--- Este tope no sustituye al límite de gasto configurado en la cuenta del proveedor.
-create function public.month_spend() returns numeric
-language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(case when status in ('reserved','review') then greatest(reserved_cost_usd, cost_usd) else cost_usd end), 0)
-  from public.usage_events
-  where created_at >= (date_trunc('month', now() at time zone 'utc') at time zone 'utc')
-$$;
-
 -- Toda función que cambia usage_events toma el bloqueo 727001 antes que cualquier fila:
 -- reservas, liquidaciones y resoluciones se ordenan entre sí y no hay interbloqueos.
-create function public.reserve_usage(
-  p_user uuid, p_model text, p_provider text, p_credits bigint, p_cost numeric,
-  p_monthly_limit numeric, p_per_minute int
-) returns uuid
-language plpgsql security definer set search_path = '' as $$
-declare
-  prof public.profiles;
-  new_id uuid;
-  cost numeric := round(p_cost, 8);
-begin
-  if p_user is null or p_model is null or p_provider is null or p_credits is null or p_cost is null
-     or p_monthly_limit is null or p_per_minute is null
-     or p_credits < 0 or p_per_minute < 0
-     or not (cost >= 0 and cost < 'NaN') or not (p_monthly_limit >= 0 and p_monthly_limit < 'NaN')
-    then raise exception 'INVALID_AMOUNT'; end if;
-  if (case when p_provider = 'demo' then cost <> 0 else cost <= 0 or p_credits < 1 end)
-    then raise exception 'INVALID_PRICE'; end if;
-
-  perform pg_catalog.pg_advisory_xact_lock(727001);
-  select * into prof from public.profiles where id = p_user for update;
-  if not found or prof.is_blocked then raise exception 'BLOCKED'; end if;
-  if (select count(*) from public.usage_events where user_id = p_user
-      and created_at > now() - interval '1 minute') >= p_per_minute then raise exception 'RATE_LIMIT'; end if;
-  if (select count(*) from public.usage_events where user_id = p_user
-      and created_at > now() - interval '24 hours') >= prof.daily_request_limit then raise exception 'DAILY_LIMIT'; end if;
-  if (select count(*) from public.usage_events where user_id = p_user and status = 'reserved'
-      and created_at > now() - interval '3 minutes') >= 2 then raise exception 'CONCURRENCY'; end if;
-  if prof.credits < p_credits then raise exception 'NO_CREDITS'; end if;
-  if cost > 0 and public.month_spend() + cost > p_monthly_limit then raise exception 'BUDGET'; end if;
-
-  update public.profiles set credits = credits - p_credits where id = p_user;
-  insert into public.usage_events (user_id, model, provider, reserved_credits, reserved_cost_usd)
-  values (p_user, p_model, p_provider, p_credits, cost) returning id into new_id;
-  return new_id;
-end $$;
-
 -- Nunca cobra más de lo reservado, así que el saldo no puede superar el previo a la reserva.
 -- El coste real se registra entero; el exceso de créditos queda en unbilled_credits.
 create function public.settle_usage(
@@ -207,13 +161,11 @@ begin
   end if;
 end $$;
 
-revoke all on function public.handle_new_user(), public.month_spend(),
-  public.reserve_usage(uuid,text,text,bigint,numeric,numeric,int),
+revoke all on function public.handle_new_user(),
   public.settle_usage(uuid,bigint,numeric,int,int),
   public.admin_update_user(uuid,uuid,bigint,boolean,int)
   from public, anon, authenticated;
-grant execute on function public.month_spend(),
-  public.reserve_usage(uuid,text,text,bigint,numeric,numeric,int),
+grant execute on function
   public.settle_usage(uuid,bigint,numeric,int,int),
   public.admin_update_user(uuid,uuid,bigint,boolean,int)
   to service_role;

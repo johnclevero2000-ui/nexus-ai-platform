@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AdminCommerce } from "@/components/admin-commerce";
 import { PendingRow, type PendingUsage } from "@/components/pending-row";
 import { UserRow } from "@/components/user-row";
 import { requireProfile, type Profile } from "@/lib/auth";
@@ -30,9 +31,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       <Link href="/" className="btn inline-block">← Volver al chat</Link>
       <h1 className="brand text-3xl">Administración</h1>
       <div className="card">
-        <p className="text-sm text-muted">Gasto de API este mes (incluye reservas)</p>
+        <p className="text-sm text-muted">Gasto total de API este mes (incluye reservas)</p>
         <p className="text-2xl font-bold">US${Number(spend ?? 0).toFixed(4)} / US${limits().monthlyUsd.toFixed(2)}</p>
       </div>
+      <AdminCommerce />
       <section className="space-y-3">
         <h2 className="font-semibold">Operaciones pendientes de revisión ({count ?? 0})</h2>
         <p className="text-sm text-muted">Comprueba en el panel del proveedor si cobró cada solicitud antes de resolverla.</p>

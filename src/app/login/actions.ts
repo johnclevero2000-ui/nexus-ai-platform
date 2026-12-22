@@ -12,15 +12,16 @@ export async function authenticate(_state: AuthState, form: FormData): Promise<A
   const email = String(form.get("email") ?? "").trim();
   const password = String(form.get("password") ?? "");
   if (!email || password.length < 8) return { error: "Introduce tu correo y una contraseña de 8 caracteres o más." };
+  const captchaToken = String(form.get("captchaToken") ?? "") || undefined;
   const supabase = await userClient();
 
   if (form.get("mode") === "signup") {
     const origin = (await headers()).get("origin") ?? "";
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/auth/confirm` } });
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/auth/confirm`, captchaToken } });
     if (error) return { error: "No se pudo crear la cuenta. Revisa los datos o inténtalo más tarde." };
     if (!data.session) return { notice: "Revisa tu correo para confirmar la cuenta." };
   } else {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } });
     if (error) return { error: "Credenciales incorrectas o cuenta sin confirmar." };
   }
   redirect("/");

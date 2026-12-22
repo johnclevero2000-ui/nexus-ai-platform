@@ -1,11 +1,8 @@
 import "server-only";
-import { CREDITS_PER_USD, type ModelInfo } from "./config";
 import type { ChatMessage } from "./ai/types";
 
-export const costUsd = (model: ModelInfo, promptTokens: number, completionTokens: number) =>
-  (promptTokens * model.inputPer1M + completionTokens * model.outputPer1M) / 1_000_000;
-
-export const creditsFor = (cost: number) => Math.max(1, Math.ceil(cost * CREDITS_PER_USD - 1e-9));
+export const costUsd = (inputPer1M: number, outputPer1M: number, promptTokens: number, completionTokens: number) =>
+  (promptTokens * inputPer1M + completionTokens * outputPer1M) / 1_000_000;
 
 /** Cota superior: un token ocupa al menos un byte, más el formato de cada mensaje. */
 export const maxPromptTokens = (messages: ChatMessage[]) =>

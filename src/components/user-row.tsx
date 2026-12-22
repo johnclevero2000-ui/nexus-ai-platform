@@ -29,7 +29,7 @@ export function UserRow({ user, self }: { user: Profile; self: boolean }) {
   return (
     <div className="card space-y-3">
       <p className="break-all text-sm font-semibold">
-        {user.email} <span className="text-muted">· {user.role} · {user.credits} créditos{user.is_blocked ? " · BLOQUEADO" : ""}</span>
+        {user.email} <span className="text-muted">· {user.role} · {user.tier} · {user.credits} créditos{user.is_blocked ? " · BLOQUEADO" : ""}</span>
       </p>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <input aria-label="Créditos a sumar o restar" className="input !w-32" type="number" placeholder="+/- créditos" value={delta} onChange={(e) => setDelta(e.target.value)} />

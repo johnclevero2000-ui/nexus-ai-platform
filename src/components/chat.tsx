@@ -9,10 +9,13 @@ type Message = { role: "user" | "assistant"; content: string };
 type Me = {
   email: string;
   credits: number;
+  tier: string;
+  freeUsed: number;
+  freeLimit: number;
   isAdmin: boolean;
   demo: boolean;
   demoReason?: string;
-  models: { id: string; label: string }[];
+  models: { id: string; label: string; description: string; creditCost: number; locked: boolean }[];
   conversations: { id: string; title: string; model: string }[];
 };
 
@@ -136,7 +139,7 @@ export function Chat() {
         </nav>
         <div className="space-y-2 border-t border-line pt-3 text-sm">
           <div className="rounded-xl border border-line p-3">
-            <span className="text-muted">Créditos disponibles</span>
+            <span className="text-muted">Créditos · plan {me?.tier ?? "—"}</span>
             <strong className="block text-2xl">{me?.credits.toLocaleString("es") ?? "—"}</strong>
           </div>
           <Link className="btn block" href="/panel">Mi panel y consumo</Link>
@@ -151,10 +154,14 @@ export function Chat() {
         <header className="flex items-center gap-2 border-b border-line p-3">
           <button className="btn md:hidden" aria-label="Abrir menú" onClick={() => setMenu(true)}>☰</button>
           <select aria-label="Modelo" className="input max-w-64 !py-2 !text-sm" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
-            {me?.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            {me?.models.map((m) => (
+              <option key={m.id} value={m.id} disabled={m.locked} title={m.description}>
+                {m.locked ? "🔒 " : ""}{m.label}{m.creditCost ? ` · ${m.creditCost} cr` : ""}
+              </option>
+            ))}
           </select>
           <span className="ml-auto whitespace-nowrap rounded-full border border-line px-3 py-1 text-xs text-muted">
-            ◆ {me?.credits ?? "—"}
+            {me?.tier === "free" ? `Gratis hoy ${me.freeUsed}/${me.freeLimit}` : `◆ ${me?.credits ?? "—"}`}
           </span>
         </header>
         {me?.demo && (

@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 -- Importes inválidos, excesos sobre la reserva y permisos. Se ejecuta después de recovery.sql.
 truncate public.usage_events, public.usage_audit;
-update public.profiles set credits = 100, is_blocked = false, role = case when email = 'a@test' then 'admin' else 'user' end;
+update public.profiles set credits = 100, is_blocked = false, tier = 'premium', role = case when email = 'a@test' then 'admin' else 'user' end;
 
 create or replace function pg_temp.expect_error(stmt text, expected text) returns void language plpgsql as $$
 begin
@@ -13,15 +13,11 @@ begin
   raise exception 'debió fallar (%): %', expected, stmt;
 end $$;
 
--- Reservas inválidas: negativos, NaN, nulos, coste cero en modelo real o coste en demo.
-select pg_temp.expect_error(format('select public.reserve_usage(''00000000-0000-0000-0000-00000000000b'',''m'',%s,10,100)', args), err)
-from (values
-  ('''p'',-1,0.01', 'INVALID_AMOUNT'), ('''p'',1,-0.01', 'INVALID_AMOUNT'), ('''p'',1,''NaN''', 'INVALID_AMOUNT'),
-  ('''p'',null,0.01', 'INVALID_AMOUNT'), ('''p'',1,null', 'INVALID_AMOUNT'),
-  ('''p'',1,0', 'INVALID_PRICE'), ('''p'',1,0.000000001', 'INVALID_PRICE'), ('''p'',0,0.01', 'INVALID_PRICE'),
-  ('''demo'',1,0.01', 'INVALID_PRICE')) as t(args, err);
-select pg_temp.expect_error($q$select public.reserve_usage('00000000-0000-0000-0000-00000000000b','m','p',1,0.01,null,100)$q$, 'INVALID_AMOUNT');
-select pg_temp.expect_error($q$select public.reserve_usage('00000000-0000-0000-0000-00000000000b','m','p',1,0.01,'NaN',100)$q$, 'INVALID_AMOUNT');
+-- Reservas con parámetros inválidos y modelos sin precio.
+select pg_temp.expect_error(format('select public.reserve_usage(''00000000-0000-0000-0000-00000000000b'',gen_random_uuid(),false,''p'',%s,100)', args), 'INVALID_AMOUNT')
+from (values ('-1,100,10'), ('1,0,10'), ('1,100,-1'), ('1,100,''NaN'''), ('1,100,null'), ('null,100,10')) as t(args);
+select pg_temp.expect_error($q$insert into public.ai_models (label,provider_model,tier,input_usd_per_1m,output_usd_per_1m,credit_cost,max_output_tokens) values ('x','x','free',0,1,1,600)$q$, 'check constraint');
+select pg_temp.expect_error($q$insert into public.ai_models (label,provider_model,tier,input_usd_per_1m,output_usd_per_1m,credit_cost,max_output_tokens) values ('x','x','free',-1,1,1,600)$q$, 'check constraint');
 
 do $$
 declare
@@ -29,7 +25,7 @@ declare
   b uuid := '00000000-0000-0000-0000-00000000000b';
   i uuid; d uuid; bad text; bal bigint;
 begin
-  i := public.reserve_usage(b,'m','p',10,0.01,10,100);
+  i := test.reserve(b,10,0.01,10,100);
   foreach bad in array array['-1,0,1,1', '1,-1,1,1', '1,''NaN'',1,1', '1,null,1,1', 'null,0,1,1', '1,0,-1,1', '1,0,1,-1'] loop
     perform pg_temp.expect_error(format('select public.settle_usage(%L,%s)', i, bad), 'INVALID_AMOUNT');
   end loop;
@@ -43,16 +39,16 @@ begin
           and note is not null from public.usage_events where id = i), 'desviación visible';
   assert (select cost_usd = 0.5 and unbilled_credits = 490 from public.usage_audit where usage_id = i and to_status = 'settled'), 'desviación auditada';
   assert public.month_spend() = 0.5, 'el exceso consume presupuesto';
-  perform pg_temp.expect_error(format('select public.reserve_usage(%L,''m'',''p'',1,0.01,0.5,100)', b), 'BUDGET');
+  perform pg_temp.expect_error(format('select test.reserve(%L,1,0.01,0.5,100)', b), 'BUDGET');
 
   -- Coste conocido en una operación en revisión: cuenta y no se pierde al resolver.
-  i := public.reserve_usage(b,'m','p',10,0.01,10,100);
+  i := test.reserve(b,10,0.01,10,100);
   perform public.mark_usage_review(i, 'x', 0.2, 1, 1);
   assert public.month_spend() = 0.7, 'revisión con coste conocido';
   perform public.resolve_usage(a, i, 'charge', 'n');
   assert (select cost_usd = 0.2 and charged_credits = 10 from public.usage_events where id = i), 'cargo con coste real';
 
-  d := public.reserve_usage(b,'demo-fast','demo',1,0,0,100);
+  d := test.reserve(b,1,0,0,100,true);
   perform pg_temp.expect_error(format('select public.settle_usage(%L,1,0.01,1,1)', d), 'check constraint');
   perform public.settle_usage(d,1,0,null,null);
 
