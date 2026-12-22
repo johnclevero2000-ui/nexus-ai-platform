@@ -34,6 +34,10 @@ Para otro protocolo, implementa `ChatProvider` (`src/lib/ai/types.ts`) y regíst
 - Límites por minuto, por día y de solicitudes simultáneas por usuario.
 - **Declara los precios reales** (`AI_INPUT_USD_PER_1M`, `AI_OUTPUT_USD_PER_1M` o `AI_MODELS`):
   son obligatorios y el tope se calcula con ellos. Configura además un límite de gasto en la cuenta del proveedor.
+- El tope de la aplicación es una estimación previa: si el proveedor factura más que la reserva, se
+  registra el coste real (puede rebasar el tope), al usuario no se le cobra por encima de lo reservado
+  y el exceso queda en `usage_events.unbilled_credits`. **El límite duro debe estar en el proveedor.**
+  Desviaciones: `select * from usage_events where cost_usd > reserved_cost_usd;`
 
 ## Reservas interrumpidas
 

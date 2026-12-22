@@ -48,7 +48,7 @@ begin
     = 'reserved>review>refunded', 'auditoría';
   assert (select actor_id = a and note = 'no facturado' from public.usage_audit where usage_id = i1 and to_status = 'refunded'), 'actor';
   assert (select count(*) from public.usage_audit) = 12, 'una fila por transición';
-  i5 := public.reserve_usage(b,'m','p',1,0,10,100);
+  i5 := public.reserve_usage(b,'m','p',1,0.001,10,100);
   perform public.mark_usage_review(i5, 'x');
   perform pg_temp.expect_error(format('select public.resolve_usage(%L,%L,''refund'',''n'')', b, i5), 'FORBIDDEN');
   perform pg_temp.expect_error(format('select public.resolve_usage(%L,%L,''refund'',''  '')', a, i5), 'NOTE_REQUIRED');

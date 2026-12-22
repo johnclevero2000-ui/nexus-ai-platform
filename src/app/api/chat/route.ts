@@ -130,7 +130,11 @@ export async function POST(request: Request) {
         const pending = !config.demo && billable && failed;
         if (pending) {
           // No se sabe si el proveedor cobró: los créditos quedan retenidos hasta que se revise.
-          const { error } = await admin.rpc("mark_usage_review", { p_id: usageId, p_reason: "Fallo o interrupción del proveedor" });
+          const known = usage && Math.max(usage.costUsd ?? 0, costUsd(model, usage.promptTokens, usage.completionTokens));
+          const { error } = await admin.rpc("mark_usage_review", {
+            p_id: usageId, p_reason: "Fallo o interrupción del proveedor", p_cost: known ?? 0,
+            p_prompt: usage?.promptTokens ?? null, p_completion: usage?.completionTokens ?? null,
+          });
           if (error) console.error("mark_usage_review falló:", error.code);
         } else {
           let cost = 0;
@@ -141,6 +145,8 @@ export async function POST(request: Request) {
             cost = reported === undefined ? maxCost : signal.aborted ? Math.max(maxCost, reported) : reported;
             credits = creditsFor(cost);
           }
+          // La base de datos nunca cobra por encima de la reserva y conserva el coste real.
+          if (cost > maxCost) console.warn("El coste real superó la reserva");
           balance = await settle(credits, cost, usage?.promptTokens ?? null, usage?.completionTokens ?? null);
         }
 
@@ -150,7 +156,7 @@ export async function POST(request: Request) {
           if (error) console.error("No se guardó la respuesta:", error.code);
         }
         await admin.from("conversations").update({ updated_at: new Date().toISOString(), model: model.id }).eq("id", conversationId);
-        send({ type: "done", credits, balance, pending });
+        send({ type: "done", credits: Math.min(credits, reservedCredits), balance, pending });
         try {
           controller.close();
         } catch {

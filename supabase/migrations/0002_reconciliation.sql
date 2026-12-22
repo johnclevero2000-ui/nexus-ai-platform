@@ -3,12 +3,7 @@
 -- reserved -> review                       (interrumpida: no se sabe si el proveedor cobró)
 -- review   -> refunded | charged | waived  (decisión del administrador)
 -- review   -> settled                      (la petición original termina tarde con datos)
-alter table public.usage_events drop constraint usage_events_status_check;
-alter table public.usage_events
-  add constraint usage_events_status_check
-    check (status in ('reserved','settled','review','refunded','charged','waived')),
-  add column resolved_by uuid,
-  add column note text check (char_length(note) <= 500);
+alter table public.usage_events add column resolved_by uuid;
 create index usage_open_idx on public.usage_events (status, created_at) where status in ('reserved','review');
 
 -- Auditoría de solo inserción: la escribe un trigger, así no se puede omitir ni editar.
@@ -21,6 +16,8 @@ create table public.usage_audit (
   to_status text not null,
   reserved_credits bigint not null,
   charged_credits bigint not null,
+  unbilled_credits bigint not null,
+  reserved_cost_usd numeric(14,8) not null,
   cost_usd numeric(14,8) not null,
   note text,
   created_at timestamptz not null default now()
@@ -38,49 +35,33 @@ begin
     if new.status = old.status then return new; end if;
     previous := old.status;
   end if;
-  insert into public.usage_audit (usage_id, user_id, actor_id, from_status, to_status, reserved_credits, charged_credits, cost_usd, note)
-  values (new.id, new.user_id, new.resolved_by, previous, new.status, new.reserved_credits, new.charged_credits,
-    case when new.status in ('reserved','review') then new.reserved_cost_usd else new.cost_usd end, new.note);
+  insert into public.usage_audit (usage_id, user_id, actor_id, from_status, to_status,
+    reserved_credits, charged_credits, unbilled_credits, reserved_cost_usd, cost_usd, note)
+  values (new.id, new.user_id, new.resolved_by, previous, new.status,
+    new.reserved_credits, new.charged_credits, new.unbilled_credits, new.reserved_cost_usd, new.cost_usd, new.note);
   return new;
 end $$;
 create trigger usage_audit_trigger after insert or update on public.usage_events
   for each row execute function public.audit_usage();
 
-create or replace function public.month_spend() returns numeric
-language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(case when status in ('reserved','review') then reserved_cost_usd else cost_usd end), 0)
-  from public.usage_events
-  where created_at >= (date_trunc('month', now() at time zone 'utc') at time zone 'utc')
-$$;
-
--- El bloqueo de fila garantiza que solo una liquidación o resolución se aplique.
-create or replace function public.settle_usage(
-  p_id uuid, p_credits bigint, p_cost numeric, p_prompt int, p_completion int
-) returns bigint
+-- Retiene los créditos: no hay devolución automática. Conserva el coste que ya se conozca.
+create function public.mark_usage_review(
+  p_id uuid, p_reason text, p_cost numeric default 0, p_prompt int default null, p_completion int default null
+) returns void
 language plpgsql security definer set search_path = '' as $$
-declare
-  ev public.usage_events;
-  balance bigint;
 begin
-  select * into ev from public.usage_events where id = p_id and status in ('reserved','review') for update;
-  if not found then return null; end if;
-  update public.profiles set credits = greatest(0, credits + ev.reserved_credits - p_credits)
-    where id = ev.user_id returning credits into balance;
-  update public.usage_events set status = 'settled', charged_credits = p_credits, cost_usd = p_cost,
-    prompt_tokens = p_prompt, completion_tokens = p_completion, note = null where id = p_id;
-  return balance;
+  if p_cost is null or not (p_cost >= 0 and p_cost < 'NaN') or p_prompt < 0 or p_completion < 0
+    then raise exception 'INVALID_AMOUNT'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(727001);
+  update public.usage_events set status = 'review', note = left(p_reason, 500), cost_usd = p_cost,
+    prompt_tokens = p_prompt, completion_tokens = p_completion
+  where id = p_id and status = 'reserved';
 end $$;
-
--- Retiene los créditos: no hay devolución automática.
-create function public.mark_usage_review(p_id uuid, p_reason text) returns void
-language sql security definer set search_path = '' as $$
-  update public.usage_events set status = 'review', note = left(p_reason, 500)
-  where id = p_id and status = 'reserved'
-$$;
 
 -- Reservas abandonadas (proceso caído o fallo al liquidar). Las peticiones duran como máximo 2 minutos.
 create function public.sweep_stale_usage() returns int
 language sql security definer set search_path = '' as $$
+  select pg_catalog.pg_advisory_xact_lock(727001);
   with moved as (
     update public.usage_events set status = 'review', note = 'Reserva sin liquidar tras 10 minutos'
     where status = 'reserved' and created_at < now() - interval '10 minutes'
@@ -89,6 +70,7 @@ language sql security definer set search_path = '' as $$
   select count(*)::int from moved
 $$;
 
+-- p_actor lo pone el backend desde la sesión verificada.
 -- refund: el proveedor no cobró. charge: sí cobró. waive: se devuelve al usuario, el gasto se mantiene.
 create function public.resolve_usage(p_actor uuid, p_id uuid, p_action text, p_note text) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -98,6 +80,7 @@ begin
     then raise exception 'FORBIDDEN'; end if;
   if p_action is null or p_action not in ('refund','charge','waive') then raise exception 'BAD_ACTION'; end if;
   if coalesce(btrim(p_note), '') = '' then raise exception 'NOTE_REQUIRED'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(727001);
   select * into ev from public.usage_events where id = p_id and status = 'review' for update;
   if not found then raise exception 'NOT_PENDING'; end if;
   if p_action <> 'charge' then
@@ -106,14 +89,14 @@ begin
   update public.usage_events set
     status = case p_action when 'refund' then 'refunded' when 'charge' then 'charged' else 'waived' end,
     charged_credits = case when p_action = 'charge' then ev.reserved_credits else 0 end,
-    cost_usd = case when p_action = 'refund' then 0 else ev.reserved_cost_usd end,
+    cost_usd = case when p_action = 'refund' then 0 else greatest(ev.reserved_cost_usd, ev.cost_usd) end,
     resolved_by = p_actor, note = left(btrim(p_note), 500)
     where id = p_id;
 end $$;
 
-revoke all on function public.audit_usage(), public.mark_usage_review(uuid,text),
+revoke all on function public.audit_usage(), public.mark_usage_review(uuid,text,numeric,int,int),
   public.sweep_stale_usage(), public.resolve_usage(uuid,uuid,text,text)
   from public, anon, authenticated;
-grant execute on function public.mark_usage_review(uuid,text),
+grant execute on function public.mark_usage_review(uuid,text,numeric,int,int),
   public.sweep_stale_usage(), public.resolve_usage(uuid,uuid,text,text)
   to service_role;
