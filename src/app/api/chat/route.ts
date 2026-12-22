@@ -1,0 +1,155 @@
+import { getProvider } from "@/lib/ai";
+import { ProviderError, type ChatMessage } from "@/lib/ai/types";
+import { getProfile } from "@/lib/auth";
+import { costUsd, creditsFor, maxPromptTokens } from "@/lib/billing";
+import { aiConfig, limits } from "@/lib/config";
+import { fail, isUuid, readJson, sameOrigin } from "@/lib/http";
+import { adminClient, userClient } from "@/lib/supabase/server";
+
+export const maxDuration = 120;
+
+const RESERVE_ERRORS: Record<string, [string, number]> = {
+  BLOCKED: ["Tu cuenta está bloqueada.", 403],
+  RATE_LIMIT: ["Demasiadas solicitudes. Espera un minuto.", 429],
+  DAILY_LIMIT: ["Alcanzaste tu límite diario.", 429],
+  CONCURRENCY: ["Espera a que terminen tus respuestas en curso.", 429],
+  NO_CREDITS: ["Créditos insuficientes para esta solicitud.", 402],
+  BUDGET: ["Se alcanzó el presupuesto mensual de la plataforma.", 402],
+};
+
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return fail("Origen no permitido", 403);
+  const profile = await getProfile();
+  if (!profile) return fail("No autenticado", 401);
+
+  const body = await readJson(request);
+  const config = aiConfig();
+  const limit = limits();
+  const message = typeof body?.message === "string" ? body.message.trim() : "";
+  const model = config.models.find((m) => m.id === body?.model);
+  const requestedId = body?.conversationId;
+  if (!message || message.length > limit.maxInputChars) return fail(`El mensaje debe tener entre 1 y ${limit.maxInputChars} caracteres.`, 400);
+  if (!model) return fail("Modelo no disponible", 400);
+  if (requestedId != null && !isUuid(requestedId)) return fail("Conversación inválida", 400);
+
+  // Historial leído con RLS: una conversación ajena simplemente no existe.
+  const history: ChatMessage[] = [];
+  if (requestedId) {
+    const db = await userClient();
+    const { data: conversation } = await db.from("conversations").select("id").eq("id", requestedId).maybeSingle();
+    if (!conversation) return fail("Conversación no encontrada", 404);
+    const { data: rows } = await db.from("messages").select("role, content").eq("conversation_id", requestedId)
+      .order("id", { ascending: false }).limit(limit.maxHistoryMessages);
+    let chars = message.length;
+    for (const row of rows ?? []) {
+      chars += row.content.length;
+      if (chars > limit.maxHistoryChars) break;
+      history.unshift({ role: row.role, content: row.content });
+    }
+  }
+  const messages: ChatMessage[] = [...history, { role: "user", content: message }];
+
+  const maxCost = costUsd(model, maxPromptTokens(messages), limit.maxOutputTokens);
+  const reservedCredits = config.demo ? 1 : creditsFor(maxCost);
+  const admin = adminClient();
+  const { data: usageId, error: reserveError } = await admin.rpc("reserve_usage", {
+    p_user: profile.id, p_model: model.id, p_provider: config.provider, p_credits: reservedCredits,
+    p_cost: maxCost, p_monthly_limit: limit.monthlyUsd, p_per_minute: limit.perMinute,
+  });
+  if (reserveError) {
+    const known = RESERVE_ERRORS[reserveError.message];
+    return known ? fail(...known) : fail("No se pudo registrar el consumo", 500);
+  }
+
+  const settle = async (credits: number, cost: number, prompt: number | null, completion: number | null) => {
+    const { data, error } = await admin.rpc("settle_usage", {
+      p_id: usageId, p_credits: credits, p_cost: cost, p_prompt: prompt, p_completion: completion,
+    });
+    if (error) console.error("settle_usage falló:", error.code);
+    return data as number | null;
+  };
+
+  let conversationId = requestedId as string | undefined;
+  try {
+    if (!conversationId) {
+      const { data, error } = await admin.from("conversations")
+        .insert({ user_id: profile.id, title: message.slice(0, 60), model: model.id }).select("id").single();
+      if (error) throw error;
+      conversationId = data.id as string;
+    }
+    const { error } = await admin.from("messages")
+      .insert({ conversation_id: conversationId, user_id: profile.id, role: "user", content: message });
+    if (error) throw error;
+  } catch {
+    await settle(0, 0, 0, 0);
+    return fail("No se pudo guardar el mensaje", 500);
+  }
+
+  const abort = new AbortController();
+  const signal = AbortSignal.any([abort.signal, request.signal, AbortSignal.timeout(90_000)]);
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream({
+    start(controller) {
+      const send = (event: object) => {
+        try {
+          controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+        } catch {
+          // El cliente ya se desconectó.
+        }
+      };
+
+      void (async () => {
+        send({ type: "meta", conversationId, demo: config.demo });
+        let answer = "";
+        let usage: { promptTokens: number; completionTokens: number; costUsd?: number } | undefined;
+        let billable = true;
+        try {
+          for await (const event of getProvider(config).stream({ model: model.id, messages, maxTokens: limit.maxOutputTokens, signal })) {
+            if (event.type === "delta") {
+              answer += event.text;
+              send({ type: "delta", text: event.text });
+            } else usage = event;
+          }
+        } catch (error) {
+          billable = !(error instanceof ProviderError) || error.billable;
+          if (!signal.aborted) {
+            console.error("Fallo del proveedor:", error instanceof ProviderError ? error.message : "red");
+            send({ type: "error", message: "El modelo no pudo completar la respuesta." });
+          }
+        }
+
+        // Sin datos de uso se cobra la reserva (peor caso), salvo que conste que no hubo cargo.
+        let cost = billable ? maxCost : 0;
+        let credits = billable ? reservedCredits : 0;
+        if (usage) {
+          cost = usage.costUsd ?? costUsd(model, usage.promptTokens, usage.completionTokens);
+          credits = creditsFor(cost);
+        } else if (config.demo) {
+          credits = answer ? 1 : 0;
+        }
+        const balance = await settle(credits, cost, usage?.promptTokens ?? null, usage?.completionTokens ?? null);
+
+        if (answer) {
+          const { error } = await admin.from("messages")
+            .insert({ conversation_id: conversationId, user_id: profile.id, role: "assistant", content: answer, model: model.id });
+          if (error) console.error("No se guardó la respuesta:", error.code);
+        }
+        await admin.from("conversations").update({ updated_at: new Date().toISOString(), model: model.id }).eq("id", conversationId);
+        send({ type: "done", credits, balance });
+        try {
+          controller.close();
+        } catch {
+          // Stream ya cancelado.
+        }
+      })();
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+
+  return new Response(stream, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" },
+  });
+}

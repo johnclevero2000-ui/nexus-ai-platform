@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0a0b10;
+  --color-panel: #11131b;
+  --color-line: #232634;
+  --color-muted: #8b90a5;
+  --color-accent: #7c6cff;
+}
+
+html { color-scheme: dark; }
+body { background: var(--color-bg); color: #e8e9f1; font-family: ui-sans-serif, system-ui, sans-serif; }
+
+@utility card { @apply rounded-2xl border border-line bg-panel p-5; }
+@utility input { @apply w-full rounded-xl border border-line bg-bg px-3 py-2.5 text-base outline-none focus:border-accent; }
+@utility btn { @apply rounded-xl border border-line px-3 py-2 text-sm hover:border-accent disabled:opacity-40; }
+@utility btn-primary { @apply rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-40; }
+@utility brand { @apply bg-gradient-to-r from-violet-400 to-cyan-300 bg-clip-text font-bold tracking-tight text-transparent; }
