@@ -4,6 +4,11 @@ import { userClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+const STATUS: Record<string, string> = {
+  reserved: "Reservado", settled: "Liquidado", review: "En revisión (créditos retenidos)",
+  refunded: "Devuelto", charged: "Cobrado", waived: "Devuelto",
+};
+
 export default async function Panel() {
   const profile = await requireProfile();
   const db = await userClient();
@@ -44,7 +49,7 @@ export default async function Panel() {
                 <tr key={r.id} className="border-t border-line">
                   <td className="whitespace-nowrap py-2 pr-3">{r.created_at.slice(0, 16).replace("T", " ")}</td>
                   <td className="pr-3">{r.model}</td>
-                  <td className="pr-3">{r.status === "settled" ? "Liquidado" : "Reservado"}</td>
+                  <td className="pr-3">{STATUS[r.status] ?? r.status}</td>
                   <td>{r.charged_credits}</td>
                 </tr>
               ))}

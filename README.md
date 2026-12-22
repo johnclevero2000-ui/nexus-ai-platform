@@ -5,7 +5,7 @@ MVP de plataforma SaaS multimodelo: Next.js, TypeScript, Tailwind y Supabase (Po
 ## Puesta en marcha
 
 1. Requisitos: Node 20.9+ y un proyecto de Supabase.
-2. Ejecuta `supabase/migrations/0001_init.sql` en el SQL Editor de Supabase (o `supabase db push`).
+2. Ejecuta `supabase/migrations/0001_init.sql` y después `0002_reconciliation.sql` en el SQL Editor de Supabase (o `supabase db push`).
 3. `cp .env.example .env.local` y completa las claves de Supabase.
 4. En Supabase → Authentication → URL Configuration, añade `http://localhost:3000/auth/confirm` a las Redirect URLs.
 5. `npm install && npm run dev` y abre http://localhost:3000.
@@ -29,12 +29,18 @@ Para otro protocolo, implementa `ChatProvider` (`src/lib/ai/types.ts`) y regíst
 
 - 1 crédito = US$0,001. Cada cuenta nueva recibe 100 créditos.
 - Antes de llamar al proveedor se reserva el peor caso; después se liquida el consumo real.
-  Si el proveedor no informa el uso, se cobra la reserva. Si el proveedor falla sin responder, el usuario
-  no paga, pero el presupuesto cuenta la reserva salvo que conste que no hubo cargo.
+  Si el proveedor no informa el uso, se cobra la reserva. Si consta que no hubo cargo, se devuelve.
 - `MONTHLY_SPEND_LIMIT_USD` (10 por defecto) es un tope global por mes natural UTC.
 - Límites por minuto, por día y de solicitudes simultáneas por usuario.
 - **Declara los precios reales** (`AI_INPUT_USD_PER_1M`, `AI_OUTPUT_USD_PER_1M` o `AI_MODELS`):
   son obligatorios y el tope se calcula con ellos. Configura además un límite de gasto en la cuenta del proveedor.
+
+## Reservas interrumpidas
+
+Si no se sabe si el proveedor cobró (error 5xx, timeout, respuesta cortada o proceso caído), los créditos
+quedan retenidos en estado `review` y cuentan en el presupuesto. No se devuelven solos.
+Al abrir `/admin` pasan a revisión las reservas con más de 10 minutos; el administrador elige devolver,
+cobrar o devolver manteniendo el gasto, con un motivo. Cada cambio de estado queda en `usage_audit`.
 
 ## Antes de producción
 
@@ -44,5 +50,5 @@ Activa la confirmación de correo y CAPTCHA en Supabase Auth: cada cuenta nueva 
 
 `npm run typecheck && npm run lint && npm run build`
 
-`supabase/tests/security.sql` verifica RLS y contabilidad en un PostgreSQL desechable
-(`bash supabase/tests/run.sh`, con `DATABASE_URL` apuntando a una base vacía).
+`npm run test:db` verifica RLS, contabilidad, recuperación y concurrencia en un PostgreSQL desechable
+(`DATABASE_URL` debe apuntar a una base vacía).

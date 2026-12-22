@@ -120,24 +120,29 @@ export async function POST(request: Request) {
           if (failed) console.error("Fallo del proveedor:", error instanceof ProviderError ? error.message : "red");
         }
         if (!answer && !usage && !userAborted()) failed = true;
-        if (failed) send({ type: "error", message: "El modelo no pudo completar la respuesta." });
-
-        // cost protege el presupuesto (peor caso si hay dudas); credits es lo que paga el usuario.
-        let cost = 0;
-        let credits = 0;
-        if (config.demo) {
-          credits = answer ? 1 : 0;
-        } else if (billable) {
-          const reported = usage && Math.max(usage.costUsd ?? 0, costUsd(model, usage.promptTokens, usage.completionTokens));
-          cost = reported === undefined ? maxCost : failed || signal.aborted ? Math.max(maxCost, reported) : reported;
-          if (!failed) credits = creditsFor(cost);
-          else if (answer) {
-            // Fallo a medias: solo se cobra la entrada y lo entregado.
-            const delivered = costUsd(model, maxPromptTokens(messages), Buffer.byteLength(answer));
-            credits = Math.min(reservedCredits, creditsFor(delivered));
-          }
+        if (failed) {
+          const held = !config.demo && billable ? " Los créditos reservados quedan en revisión." : "";
+          send({ type: "error", message: `El modelo no pudo completar la respuesta.${held}` });
         }
-        const balance = await settle(credits, cost, usage?.promptTokens ?? null, usage?.completionTokens ?? null);
+
+        let credits = 0;
+        let balance: number | null = null;
+        const pending = !config.demo && billable && failed;
+        if (pending) {
+          // No se sabe si el proveedor cobró: los créditos quedan retenidos hasta que se revise.
+          const { error } = await admin.rpc("mark_usage_review", { p_id: usageId, p_reason: "Fallo o interrupción del proveedor" });
+          if (error) console.error("mark_usage_review falló:", error.code);
+        } else {
+          let cost = 0;
+          if (config.demo) {
+            credits = answer ? 1 : 0;
+          } else if (billable) {
+            const reported = usage && Math.max(usage.costUsd ?? 0, costUsd(model, usage.promptTokens, usage.completionTokens));
+            cost = reported === undefined ? maxCost : signal.aborted ? Math.max(maxCost, reported) : reported;
+            credits = creditsFor(cost);
+          }
+          balance = await settle(credits, cost, usage?.promptTokens ?? null, usage?.completionTokens ?? null);
+        }
 
         if (answer) {
           const { error } = await admin.from("messages")
@@ -145,7 +150,7 @@ export async function POST(request: Request) {
           if (error) console.error("No se guardó la respuesta:", error.code);
         }
         await admin.from("conversations").update({ updated_at: new Date().toISOString(), model: model.id }).eq("id", conversationId);
-        send({ type: "done", credits, balance });
+        send({ type: "done", credits, balance, pending });
         try {
           controller.close();
         } catch {
