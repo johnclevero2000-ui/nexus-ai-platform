@@ -14,7 +14,7 @@ type Me = {
   freeLimit: number;
   isAdmin: boolean;
   demo: boolean;
-  demoReason?: string;
+  unavailable?: string;
   models: { id: string; label: string; description: string; creditCost: number; locked: boolean }[];
   conversations: { id: string; title: string; model: string }[];
 };
@@ -143,6 +143,7 @@ export function Chat() {
             <strong className="block text-2xl">{me?.credits.toLocaleString("es") ?? "—"}</strong>
           </div>
           <Link className="btn block" href="/panel">Mi panel y consumo</Link>
+          <Link className="btn block" href="/panel/recargar">Recargar créditos</Link>
           {me?.isAdmin && <Link className="btn block" href="/admin">Administración</Link>}
           <form action={signOut}>
             <button className="btn w-full truncate">Cerrar sesión · {me?.email}</button>
@@ -164,9 +165,14 @@ export function Chat() {
             {me?.tier === "free" ? `Gratis hoy ${me.freeUsed}/${me.freeLimit}` : `◆ ${me?.credits ?? "—"}`}
           </span>
         </header>
+        {me?.unavailable && (
+          <p role="alert" className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
+            SERVICIO NO DISPONIBLE — El asistente está mal configurado. No se cobrará ningún mensaje.
+          </p>
+        )}
         {me?.demo && (
           <p className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-300">
-            MODO DEMOSTRACIÓN — {me.demoReason} Las respuestas son simuladas.
+            MODO DEMOSTRACIÓN — Las respuestas son simuladas. No se descuentan créditos ni se admiten recargas.
           </p>
         )}
 

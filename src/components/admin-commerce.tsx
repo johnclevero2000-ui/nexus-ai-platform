@@ -1,4 +1,5 @@
 import { AdminForm, type Field } from "@/components/admin-form";
+import { ModelCatalog } from "@/components/model-catalog";
 import { adminClient } from "@/lib/supabase/server";
 
 type Row = Record<string, string | number | boolean | null>;
@@ -36,7 +37,6 @@ export async function AdminCommerce() {
     db.from("packages").select("*").order("price_pen"),
     db.rpc("usage_stats"),
   ]);
-  const active = ((packages ?? []) as Row[]).filter((p) => p.active);
   const usage = (plan: string) => (stats as Row[] | null)?.find((s) => s.plan === plan);
 
   return (
@@ -52,7 +52,7 @@ export async function AdminCommerce() {
       </div>
 
       <section className="card space-y-3">
-        <h2 className="font-semibold">Límites del nivel gratuito</h2>
+        <h2 className="font-semibold">Nivel gratuito y datos de Yape</h2>
         {settings && (
           <AdminForm kind="settings" submit="Guardar límites" fields={[
             { name: "free_daily_messages", label: "Mensajes por día", type: "number", value: settings.free_daily_messages },
@@ -60,9 +60,13 @@ export async function AdminCommerce() {
             { name: "free_monthly_budget_usd", label: "Presupuesto mensual de pruebas (US$)", type: "number", value: settings.free_monthly_budget_usd },
             { name: "free_max_input_price", label: "Precio máximo de entrada (US$/M)", type: "number", value: settings.free_max_input_price },
             { name: "free_max_output_price", label: "Precio máximo de salida (US$/M)", type: "number", value: settings.free_max_output_price },
+            { name: "yape_number", label: "Número Yape", value: settings.yape_number, optional: true },
+            { name: "yape_holder", label: "Titular de Yape", value: settings.yape_holder, optional: true },
           ]} />
         )}
       </section>
+
+      <ModelCatalog />
 
       {[["Modelos gratuitos", true], ["Modelos de pago", false]].map(([title, free]) => (
         <section key={String(title)} className="card space-y-2">
@@ -94,18 +98,6 @@ export async function AdminCommerce() {
         </details>
       </section>
 
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Aprobar pago por Yape</h2>
-        <p className="text-sm text-muted">Comprueba en tu Yape que el dinero llegó antes de aprobar.</p>
-        {active.length === 0 ? <p className="text-sm text-muted">Crea primero un paquete activo.</p> : (
-          <AdminForm kind="payment" submit="Aprobar y acreditar" fields={[
-            { name: "email", label: "Correo del cliente" },
-            { name: "package_id", label: "Paquete", options: active.map((p): [string, string] => [String(p.id), `${p.name} · S/${p.price_pen}`]) },
-            { name: "amount_pen", label: "Importe recibido (S/)", type: "number" },
-            { name: "yape_operation", label: "Número de operación Yape" },
-          ]} />
-        )}
-      </section>
     </>
   );
 }

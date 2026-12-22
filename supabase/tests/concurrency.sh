@@ -61,8 +61,11 @@ M=$(q "select id from public.ai_models where provider_model='demo-free'")
 race "select * from public.reserve_usage('$B','$M',true,'demo',10,600,10,100)"
 check "select count(*) from public.usage_events" 1 "solicitudes gratuitas simultáneas"
 
-# El mismo número de operación Yape aprobado 20 veces acredita una vez.
+# 20 solicitudes a la vez con la misma operación crean una; 20 aprobaciones acreditan una vez.
 K=$(q "insert into public.packages (name,tier,credits,price_pen) values ('race','standard',50,10) returning id")
-race "select public.approve_yape_payment('$A','{\"email\":\"b@test\",\"package_id\":\"$K\",\"amount_pen\":\"10\",\"yape_operation\":\"RACE-1\"}')"
+race "select public.create_payment_request('$B', false, '{\"package_id\":\"$K\",\"amount_pen\":\"10\",\"yape_operation\":\"RACE-1\"}')"
+check "select count(*) from public.payment_requests where yape_operation='RACE-1'" 1 "solicitud duplicada"
+P=$(q "select id from public.payment_requests where yape_operation='RACE-1'")
+race "select public.resolve_payment_request('$A', false, '{\"id\":\"$P\",\"approve\":true,\"amount_pen\":\"10\"}')"
 check "$BAL" 50 "pago acreditado dos veces"
 echo "OK: concurrencia"

@@ -15,22 +15,24 @@ MVP de plataforma SaaS multimodelo: Next.js, TypeScript, Tailwind y Supabase (Po
 update public.profiles set role = 'admin' where email = 'tu@correo.com';
 ```
 
-## Proveedores de IA
+## Proveedor de IA
 
-Sin configuración se usa el **modo demostración**. Para un proveedor real define `AI_PROVIDER`
-(`openuncensored` u `openai-compatible`), `AI_BASE_URL`, `AI_API_KEY`, `AI_PROVIDER_AUTHORIZED=true`
-(puedes usar la API) y `AI_COMMERCIAL_USE_AUTHORIZED=true` (puedes distribuirla comercialmente).
-Después carga los modelos en `/admin`; no se incluye ninguno real.
+`AI_PROVIDER=demo` simula respuestas. El único proveedor real es OpenUncensored: `AI_PROVIDER=openuncensored`,
+`AI_API_KEY`, `AI_PROVIDER_AUTHORIZED=true` (puedes usar la API) y `AI_COMMERCIAL_USE_AUTHORIZED=true`
+(puedes revenderla). Si falta algo, el chat queda no disponible. Todas las peticiones excluyen OpenRouter.
 
-Para otro protocolo, implementa `ChatProvider` (`src/lib/ai/types.ts`) y regístralo en `src/lib/ai/index.ts`.
+En `/admin` consulta el catálogo del proveedor y crea los modelos: al activarlos se comprueba que existen y que
+los precios cubren al proveedor alternativo más caro.
 
-## Freemium, paquetes y Yape
+## Freemium y recargas
 
-- **Gratuito:** modelos del grupo `free`, 5 mensajes al día (hora de Lima), 600 tokens, 1 solicitud a la vez.
-- **De pago:** `trial` < `standard` < `advanced` < `premium`; cada nivel incluye los anteriores.
-  Cada modelo cuesta un número fijo de créditos por mensaje. Sin créditos suficientes se vuelve al gratuito.
-- **Yape:** en `/admin` crea paquetes; comprueba el pago en tu Yape y apruébalo con su número de operación.
-- **Antiabuso:** en Supabase → Authentication activa *Confirm email* y *CAPTCHA* (Turnstile), y define
+- **Gratuito:** modelos `free`, 5 mensajes al día (hora de Lima), 600 tokens, 1 solicitud a la vez. Los alias
+  de un mismo correo comparten cuota.
+- **De pago:** `trial` < `standard` < `advanced` < `premium`, con un coste fijo en créditos por mensaje.
+- **Yape:** define número y titular en `/admin` y crea paquetes. El cliente solicita en `/panel/recargar`;
+  apruebas o rechazas en `/admin/recargas` tras comprobar el pago.
+- **En demo** no se descuentan créditos ni se admiten recargas.
+- **Antiabuso:** activa *Confirm email* y *CAPTCHA* (Turnstile) en Supabase → Authentication y define
   `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
 
 ## Control de gasto

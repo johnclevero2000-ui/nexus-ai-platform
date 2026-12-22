@@ -1,6 +1,6 @@
 import "server-only";
 
-export type AiConfig = { provider: string; demo: boolean; demoReason?: string; baseUrl: string; apiKey: string };
+export type AiConfig = { provider: string; demo: boolean; unavailable?: string; baseUrl: string; apiKey: string };
 
 /** Número no negativo de una variable de entorno; vacío = fallback, inválido = invalid. */
 function num(raw: string | undefined, fallback: number, invalid = fallback): number {
@@ -19,32 +19,37 @@ export const limits = () => ({
   maxHistoryMessages: 20,
 });
 
-const BASE_URLS: Record<string, string> = {
-  "openai-compatible": "",
-  openuncensored: "", // requiere AI_BASE_URL explícita
-};
+export const OPENUNCENSORED_URL = "https://api.openuncensored.com/v1";
 
-function validBaseUrl(value: string): boolean {
+/** Solo en desarrollo se admite un servidor local de pruebas. */
+function allowedBaseUrl(value: string): boolean {
+  if (value === OPENUNCENSORED_URL) return true;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname));
+    return process.env.NODE_ENV !== "production" && url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
   } catch {
     return false;
   }
 }
 
-/** Los modelos, precios y límites de salida de cada modelo viven en la tabla ai_models. */
+/**
+ * demo: solo si no se ha pedido un proveedor real. Un proveedor real mal configurado
+ * deja el servicio no disponible; nunca pasa a responder con simulaciones.
+ */
 export function aiConfig(): AiConfig {
-  const provider = (process.env.AI_PROVIDER || "demo").trim().toLowerCase();
-  const baseUrl = (process.env.AI_BASE_URL || BASE_URLS[provider] || "").replace(/\/+$/, "");
+  const provider = (process.env.AI_PROVIDER ?? "").trim().toLowerCase();
   const apiKey = process.env.AI_API_KEY || "";
-  const demo = (demoReason: string): AiConfig => ({ provider: "demo", demo: true, demoReason, baseUrl: "", apiKey: "" });
+  const baseUrl = (process.env.AI_BASE_URL || OPENUNCENSORED_URL).replace(/\/+$/, "");
+  const unavailable = (reason: string): AiConfig => ({ provider: "none", demo: false, unavailable: reason, baseUrl: "", apiKey: "" });
 
-  if (provider === "demo") return demo("No hay un proveedor de IA configurado.");
-  if (!(provider in BASE_URLS)) return demo("AI_PROVIDER no reconocido.");
-  if (!apiKey || !validBaseUrl(baseUrl)) return demo("Configuración de API incompleta.");
-  if (process.env.AI_PROVIDER_AUTHORIZED !== "true") return demo("Proveedor pendiente de autorización.");
+  if (provider === "demo" || (!provider && !apiKey)) {
+    return { provider: "demo", demo: true, baseUrl: "", apiKey: "" };
+  }
+  if (provider !== "openuncensored") return unavailable("AI_PROVIDER debe ser openuncensored o demo.");
+  if (!apiKey) return unavailable("Falta AI_API_KEY.");
+  if (!allowedBaseUrl(baseUrl)) return unavailable("AI_BASE_URL no permitida.");
+  if (process.env.AI_PROVIDER_AUTHORIZED !== "true") return unavailable("Proveedor pendiente de autorización.");
   // Requisito aparte: poder usar la API no implica permiso para distribuirla comercialmente.
-  if (process.env.AI_COMMERCIAL_USE_AUTHORIZED !== "true") return demo("Falta la autorización de uso comercial del proveedor.");
+  if (process.env.AI_COMMERCIAL_USE_AUTHORIZED !== "true") return unavailable("Falta la autorización de uso comercial del proveedor.");
   return { provider, demo: false, baseUrl, apiKey };
 }

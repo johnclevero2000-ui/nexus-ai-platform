@@ -19,8 +19,7 @@ export function AdminForm({ kind, fields, submit }: { kind: string; fields: Fiel
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
+    const values = new FormData(event.currentTarget);
     const data = Object.fromEntries(fields.map((f) => [f.name, f.type === "checkbox" ? values.has(f.name) : String(values.get(f.name) ?? "")]));
     setBusy(true);
     setStatus("");
@@ -32,7 +31,6 @@ export function AdminForm({ kind, fields, submit }: { kind: string; fields: Fiel
     setBusy(false);
     if (!response.ok) return setStatus((await response.json().catch(() => ({}))).error ?? "Error");
     setStatus("Guardado");
-    if (kind === "payment") form.reset();
     router.refresh();
   }
 

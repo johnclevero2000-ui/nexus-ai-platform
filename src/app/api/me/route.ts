@@ -28,11 +28,11 @@ export async function GET() {
       freeLimit: settings?.free_daily_messages ?? 0,
       isAdmin: profile.role === "admin",
       demo: config.demo,
-      demoReason: config.demoReason,
+      unavailable: config.unavailable,
       // "locked" es solo informativo: la autorización se decide al reservar.
       models: (models ?? []).map((m) => ({
         id: m.id, label: m.label, description: m.description,
-        creditCost: tier === "free" ? 0 : m.credit_cost,
+        creditCost: tier === "free" || config.demo ? 0 : m.credit_cost,
         locked: RANK.indexOf(m.tier) > RANK.indexOf(tier),
       })).sort((a, b) => Number(a.locked) - Number(b.locked)),
       conversations: conversations ?? [],

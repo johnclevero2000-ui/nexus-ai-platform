@@ -9,7 +9,7 @@ import { adminClient, userClient } from "@/lib/supabase/server";
 export const maxDuration = 120;
 
 type Reservation = {
-  r_usage_id: string; r_model: string; r_credits: number; r_max_output: number;
+  r_usage_id: string; r_model: string; r_plan: string; r_credits: number; r_max_output: number;
   r_cost: number; r_input_price: number; r_output_price: number;
 };
 
@@ -34,6 +34,7 @@ export async function POST(request: Request) {
 
   const body = await readJson(request);
   const config = aiConfig();
+  if (config.unavailable) return fail("El servicio de IA no está disponible. No se ha cobrado nada.", 503);
   const limit = limits();
   const message = typeof body?.message === "string" ? body.message.trim() : "";
   const modelId = body?.model;
@@ -123,7 +124,7 @@ export async function POST(request: Request) {
         // Cancelación del usuario; el timeout de 90 s cuenta como fallo del proveedor.
         const userAborted = () => abort.signal.aborted || request.signal.aborted;
         try {
-          for await (const event of getProvider(config).stream({ model: providerModel, messages, maxTokens, signal })) {
+          for await (const event of getProvider(config).stream({ model: providerModel, messages, maxTokens, signal, economy: reservation.r_plan === "free" })) {
             if (event.type === "delta") {
               answer += event.text;
               send({ type: "delta", text: event.text });
@@ -134,38 +135,46 @@ export async function POST(request: Request) {
           failed = !userAborted();
           if (failed) console.error("Fallo del proveedor:", error instanceof ProviderError ? error.message : "red");
         }
-        if (!answer && !usage && !userAborted()) failed = true;
+        // Sin contenido nunca es un éxito, aunque haya usage.
+        const empty = !answer.trim();
+        if (empty && !userAborted()) failed = true;
+        const tokenCost = usage && price(usage.promptTokens, usage.completionTokens);
+        const reported = usage?.costUsd;
+        // Seguro que no hubo cargo: simulación, rechazo previo del proveedor o coste 0 sin contenido.
+        const notCharged = config.demo || !billable || (empty && reported === 0);
+        const unsuccessful = failed || empty;
+        const pending = unsuccessful && !notCharged;
         if (failed) {
-          const held = !config.demo && billable ? " Los créditos reservados quedan en revisión." : "";
-          send({ type: "error", message: `El modelo no pudo completar la respuesta.${held}` });
+          const held = pending ? " La operación queda en revisión." : " No se ha cobrado.";
+          send({ type: "error", message: `El modelo no devolvió una respuesta completa.${held}` });
         }
 
         let credits = 0;
         let balance: number | null = null;
-        const pending = !config.demo && billable && failed;
         if (pending) {
-          // No se sabe si el proveedor cobró: los créditos quedan retenidos hasta que se revise.
-          const known = usage && Math.max(usage.costUsd ?? 0, price(usage.promptTokens, usage.completionTokens));
+          // No se sabe qué cobró el proveedor o no entregó respuesta: los créditos quedan retenidos.
           const { error } = await admin.rpc("mark_usage_review", {
-            p_id: usageId, p_reason: "Fallo o interrupción del proveedor", p_cost: known ?? 0,
-            p_prompt: usage?.promptTokens ?? null, p_completion: usage?.completionTokens ?? null,
+            p_id: usageId, p_reason: empty ? "Respuesta vacía o interrumpida" : "Fallo o interrupción del proveedor",
+            p_cost: reported ?? tokenCost ?? 0,
+            p_prompt: usage?.promptTokens || null, p_completion: usage?.completionTokens ?? null,
           });
           if (error) console.error("mark_usage_review falló:", error.code);
+        } else if (unsuccessful) {
+          balance = await settle(0, 0, null, null);
         } else {
           let cost = 0;
-          if (config.demo) {
-            credits = answer ? reservedCredits : 0;
-          } else if (billable) {
-            const reported = usage && Math.max(usage.costUsd ?? 0, price(usage.promptTokens, usage.completionTokens));
-            cost = reported === undefined ? maxCost : signal.aborted ? Math.max(maxCost, reported) : reported;
+          if (!config.demo) {
+            // usage.cost es el importe facturado; sin él se estima por tokens y, en último caso, la reserva.
+            const estimate = usage?.promptTokens ? tokenCost! : maxCost;
+            cost = reported || (signal.aborted ? Math.max(maxCost, estimate) : estimate);
             credits = reservedCredits; // Precio fijo por mensaje; 0 en el plan gratuito.
           }
           // La base de datos nunca cobra por encima de la reserva y conserva el coste real.
           if (cost > maxCost) console.warn("El coste real superó la reserva");
-          balance = await settle(credits, cost, usage?.promptTokens ?? null, usage?.completionTokens ?? null);
+          balance = await settle(credits, cost, usage?.promptTokens || null, usage?.completionTokens ?? null);
         }
 
-        if (answer) {
+        if (answer.trim()) {
           const { error } = await admin.from("messages")
             .insert({ conversation_id: conversationId, user_id: profile.id, role: "assistant", content: answer, model: providerModel });
           if (error) console.error("No se guardó la respuesta:", error.code);

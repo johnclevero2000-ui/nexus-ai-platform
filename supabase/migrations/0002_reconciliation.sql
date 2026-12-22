@@ -89,7 +89,7 @@ begin
   update public.usage_events set
     status = case p_action when 'refund' then 'refunded' when 'charge' then 'charged' else 'waived' end,
     charged_credits = case when p_action = 'charge' then ev.reserved_credits else 0 end,
-    cost_usd = case when p_action = 'refund' then 0 else greatest(ev.reserved_cost_usd, ev.cost_usd) end,
+    cost_usd = case when p_action = 'refund' then 0 else coalesce(nullif(ev.cost_usd, 0), ev.reserved_cost_usd) end,
     resolved_by = p_actor, note = left(btrim(p_note), 500)
     where id = p_id;
 end $$;

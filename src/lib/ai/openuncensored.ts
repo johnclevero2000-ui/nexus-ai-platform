@@ -4,13 +4,23 @@ import { ProviderError, type ChatProvider } from "./types";
 /** Fallos de conexión: la petición no llegó al proveedor. */
 const NOT_SENT = /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|CERT_|DEPTH_ZERO|UNABLE_TO_VERIFY|ERR_TLS)/;
 
-export function openAiCompatible(baseUrl: string, apiKey: string): ChatProvider {
+/** Valores de usage.cost: número o texto numérico no negativo. */
+function cost(value: unknown): number | undefined {
+  const n = typeof value === "string" && value.trim() ? Number(value) : value;
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+export function openUncensored(baseUrl: string, apiKey: string): ChatProvider {
   return {
-    async *stream({ model, messages, maxTokens, signal }) {
+    async *stream({ model, messages, maxTokens, signal, economy }) {
       const response = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model, messages, max_tokens: maxTokens, stream: true, stream_options: { include_usage: true } }),
+        body: JSON.stringify({
+          model, messages, max_tokens: maxTokens, stream: true, stream_options: { include_usage: true },
+          // Nunca se enruta por OpenRouter; "cost" elige el proveedor más barato.
+          routing: { ignore: ["openrouter"], ...(economy && { strategy: "cost" }) },
+        }),
         redirect: "error",
         signal,
       }).catch((error) => {
@@ -51,13 +61,14 @@ export function openAiCompatible(baseUrl: string, apiKey: string): ChatProvider 
             if (json.choices?.[0]?.finish_reason) finished = true;
             const text = json.choices?.[0]?.delta?.content;
             if (typeof text === "string" && text) yield { type: "delta", text };
-            // Un uso vacío o parcial no sirve para facturar: se cobrará la reserva.
-            if (json.usage?.prompt_tokens > 0 && json.usage.completion_tokens >= 0) {
+            const u = json.usage;
+            const counted = u?.prompt_tokens > 0 && u.completion_tokens >= 0;
+            if (u && (counted || cost(u.cost) !== undefined)) {
               yield {
                 type: "usage",
-                promptTokens: Number(json.usage.prompt_tokens),
-                completionTokens: Number(json.usage.completion_tokens),
-                costUsd: typeof json.usage.cost === "number" ? json.usage.cost : undefined,
+                promptTokens: counted ? Number(u.prompt_tokens) : 0,
+                completionTokens: counted ? Number(u.completion_tokens) : 0,
+                costUsd: cost(u.cost),
               };
             }
           }

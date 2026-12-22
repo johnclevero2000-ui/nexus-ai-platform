@@ -31,6 +31,7 @@ export default async function Panel() {
     <main className="mx-auto max-w-4xl space-y-6 p-4">
       <Link href="/" className="btn inline-block">← Volver al chat</Link>
       <h1 className="brand text-3xl">Mi panel</h1>
+      <Link href="/panel/recargar" className="btn-primary inline-block">Recargar créditos</Link>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {stats.map(([label, value]) => (
           <div key={label} className="card">

@@ -30,6 +30,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
     <main className="mx-auto max-w-4xl space-y-6 p-4">
       <Link href="/" className="btn inline-block">← Volver al chat</Link>
       <h1 className="brand text-3xl">Administración</h1>
+      <Link href="/admin/recargas" className="btn inline-block">Recargas por Yape</Link>
       <div className="card">
         <p className="text-sm text-muted">Gasto total de API este mes (incluye reservas)</p>
         <p className="text-2xl font-bold">US${Number(spend ?? 0).toFixed(4)} / US${limits().monthlyUsd.toFixed(2)}</p>
