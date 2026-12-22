@@ -2,6 +2,7 @@ export const PAYMENT_STATUS: Record<string, string> = { pending: "Pendiente", ap
 
 export const PAYMENT_ERRORS: Record<string, string> = {
   DEMO_MODE: "Las recargas están deshabilitadas en modo demostración.",
+  UNAVAILABLE: "El servicio de IA no está disponible: las recargas están en pausa. Los créditos existentes se conservan.",
   BAD_OPERATION: "Número de operación no válido.",
   PACKAGE_UNAVAILABLE: "Paquete no disponible.",
   AMOUNT_MISMATCH: "El importe no coincide con el del paquete.",

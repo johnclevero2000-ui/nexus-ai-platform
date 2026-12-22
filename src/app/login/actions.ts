@@ -16,8 +16,9 @@ export async function authenticate(_state: AuthState, form: FormData): Promise<A
   const supabase = await userClient();
 
   if (form.get("mode") === "signup") {
+    if (!form.has("terms")) return { error: "Debes tener 18 años o más y aceptar las condiciones." };
     const origin = (await headers()).get("origin") ?? "";
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/auth/confirm`, captchaToken } });
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/auth/confirm`, captchaToken, data: { terms_accepted_at: new Date().toISOString() } } });
     if (error) return { error: "No se pudo crear la cuenta. Revisa los datos o inténtalo más tarde." };
     if (!data.session) return { notice: "Revisa tu correo para confirmar la cuenta." };
   } else {

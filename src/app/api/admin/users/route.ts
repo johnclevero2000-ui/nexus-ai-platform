@@ -16,7 +16,7 @@ export async function PATCH(request: Request) {
   }
   // La función SQL vuelve a comprobar el rol del actor y deja registro en el libro.
   const { error } = await adminClient().rpc("admin_update_user", {
-    p_actor: actor.id, p_user: body.userId, p_delta: body.delta ?? 0,
+    p_actor: actor.id, p_user: body.userId, p_delta: body.delta ?? 0, p_tier: typeof body.tier === "string" ? body.tier : null,
     p_blocked: body.blocked ?? null, p_daily: body.dailyLimit ?? null,
   });
   return error ? fail(error.message === "SELF_BLOCK" ? "No puedes bloquearte" : "No se pudo actualizar", 400) : Response.json({ ok: true });

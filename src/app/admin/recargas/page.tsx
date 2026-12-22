@@ -26,8 +26,8 @@ export default async function Recargas() {
     <main className="mx-auto max-w-2xl space-y-4 p-4">
       <Link href="/admin" className="btn inline-block">← Administración</Link>
       <h1 className="brand text-3xl">Recargas</h1>
-      <p className="text-sm text-muted">Comprueba en tu Yape la operación y el importe antes de aprobar.</p>
-      {!canApprove && <p role="alert" className="card text-amber-300">{PAYMENT_ERRORS.DEMO_MODE}</p>}
+      <p className="text-sm text-muted">Comprueba en tu Yape la operación y el importe antes de aprobar. El número de operación que escribe el cliente no prueba el pago.</p>
+      {!canApprove && <p role="alert" className="card text-amber-300">{config.demo ? PAYMENT_ERRORS.DEMO_MODE : PAYMENT_ERRORS.UNAVAILABLE}</p>}
       {!pending?.length && <p className="text-muted">No hay solicitudes pendientes.</p>}
       {(pending as PaymentRequest[] | null)?.map((r) => (
         <PaymentRow key={r.id} request={r} email={emails.get(r.user_id) ?? r.user_id} canApprove={canApprove} />

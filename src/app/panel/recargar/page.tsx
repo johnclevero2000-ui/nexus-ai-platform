@@ -19,8 +19,8 @@ export default async function Recargar() {
     db.from("payment_requests").select("id, package_name, amount_pen, yape_operation, status, reason, created_at")
       .order("created_at", { ascending: false }).limit(20),
   ]);
-  const blocked = config.demo || config.unavailable
-    ? PAYMENT_ERRORS.DEMO_MODE
+  const blocked = config.demo ? PAYMENT_ERRORS.DEMO_MODE
+    : config.unavailable ? PAYMENT_ERRORS.UNAVAILABLE
     : !settings?.yape_number || !settings.yape_holder || !packages?.length
       ? "Las recargas aún no están disponibles."
       : null;

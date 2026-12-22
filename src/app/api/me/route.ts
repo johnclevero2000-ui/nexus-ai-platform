@@ -12,13 +12,16 @@ export async function GET() {
   const config = aiConfig();
   const db = await userClient();
   const admin = adminClient();
-  const [{ data: conversations }, { data: models }, { data: settings }, { data: used }] = await Promise.all([
+  const [{ data: conversations }, { data: models }, { data: settings }, { data: used }, { data: estimates }] = await Promise.all([
     db.from("conversations").select("id, title, model").order("updated_at", { ascending: false }).limit(50),
-    admin.from("ai_models").select("id, label, tier, credit_cost, description").eq("active", true).eq("is_demo", config.demo).order("label"),
+    admin.from("ai_models").select("id, label, tier, description").eq("active", true).eq("available", true).eq("is_demo", config.demo).order("label"),
     admin.from("settings").select("free_daily_messages").single(),
     admin.rpc("free_used", { p_user: profile.id }),
+    admin.rpc("model_estimates"),
   ]);
-  const tier = profile.credits > 0 ? profile.tier : "free";
+  // El nivel ya es 'free' cuando no queda saldo en ningún lote.
+  const tier = profile.tier;
+  const credits = new Map((estimates as { id: string; credits: number | null }[] | null)?.map((e) => [e.id, Number(e.credits ?? 0)]));
   return Response.json(
     {
       email: profile.email,
@@ -28,11 +31,11 @@ export async function GET() {
       freeLimit: settings?.free_daily_messages ?? 0,
       isAdmin: profile.role === "admin",
       demo: config.demo,
-      unavailable: config.unavailable,
+      unavailable: Boolean(config.unavailable),
       // "locked" es solo informativo: la autorización se decide al reservar.
       models: (models ?? []).map((m) => ({
         id: m.id, label: m.label, description: m.description,
-        creditCost: tier === "free" || config.demo ? 0 : m.credit_cost,
+        creditCost: tier === "free" || config.demo ? 0 : (credits.get(m.id) ?? 0),
         locked: RANK.indexOf(m.tier) > RANK.indexOf(tier),
       })).sort((a, b) => Number(a.locked) - Number(b.locked)),
       conversations: conversations ?? [],

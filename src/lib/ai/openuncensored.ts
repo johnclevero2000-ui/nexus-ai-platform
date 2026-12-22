@@ -4,6 +4,9 @@ import { ProviderError, type ChatProvider } from "./types";
 /** Fallos de conexión: la petición no llegó al proveedor. */
 const NOT_SENT = /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|CERT_|DEPTH_ZERO|UNABLE_TO_VERIFY|ERR_TLS)/;
 
+/** Rechazos previos al procesamiento. Cualquier otro error deja la duda y va a revisión. */
+const REJECTED = new Set([400, 401, 402, 403, 404, 405, 413, 415, 422, 429]);
+
 /** Valores de usage.cost: número o texto numérico no negativo. */
 function cost(value: unknown): number | undefined {
   const n = typeof value === "string" && value.trim() ? Number(value) : value;
@@ -18,8 +21,9 @@ export function openUncensored(baseUrl: string, apiKey: string): ChatProvider {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           model, messages, max_tokens: maxTokens, stream: true, stream_options: { include_usage: true },
-          // Nunca se enruta por OpenRouter; "cost" elige el proveedor más barato.
-          routing: { ignore: ["openrouter"], ...(economy && { strategy: "cost" }) },
+          // Nunca OpenRouter. Sin fallback a OTRO modelo: su precio no estaría cubierto por la reserva
+          // (los proveedores alternativos del mismo modelo siguen disponibles). "cost" elige el más barato.
+          routing: { ignore: ["openrouter"], allow_fallbacks: false, ...(economy && { strategy: "cost" }) },
         }),
         redirect: "error",
         signal,
@@ -30,7 +34,7 @@ export function openUncensored(baseUrl: string, apiKey: string): ChatProvider {
       if (!response.ok || !response.body) {
         await response.body?.cancel();
         // El cuerpo del error no se propaga: podría repetir el prompt o datos sensibles.
-        throw new ProviderError(`El proveedor respondió ${response.status}`, response.status >= 500);
+        throw new ProviderError(`El proveedor respondió ${response.status}`, !REJECTED.has(response.status));
       }
 
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

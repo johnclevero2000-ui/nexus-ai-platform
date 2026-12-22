@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export function ModelCatalog() {
+  const router = useRouter();
   const [id, setId] = useState("");
   const [result, setResult] = useState("");
   const [models, setModels] = useState<string[]>([]);
@@ -18,8 +20,17 @@ export function ModelCatalog() {
     }
     const p = data.prices;
     setResult(p
-      ? `Precio máximo sin OpenRouter (US$/M): entrada ${p.input}, salida ${p.output}. Proveedores: ${p.providers.join(", ")}`
+      ? `Precio máximo sin OpenRouter (US$/M): entrada ${p.input}, salida ${p.output}. Rutas: ${p.routes}. ${p.available ? "Disponible." : "NO disponible ahora."}`
       : "El proveedor no publica precios completos para este modelo: no se puede activar.");
+  }
+
+  async function refreshPrices() {
+    setResult("Comprobando…");
+    const response = await fetch("/api/admin/models", { method: "POST" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return setResult(data.error ?? "Error");
+    setResult(`${data.checked} comprobados, ${data.failed} sin respuesta, ${data.deactivated} desactivados.`);
+    router.refresh();
   }
 
   return (
@@ -31,6 +42,7 @@ export function ModelCatalog() {
         <button type="button" className="btn" onClick={() => query(id.trim())} disabled={!id.trim()}>Precios</button>
         <button type="button" className="btn" onClick={() => query("")}>Listar</button>
       </div>
+      <button type="button" className="btn" onClick={refreshPrices}>Actualizar precios y disponibilidad (sin consumo)</button>
       <p role="status" className="break-words text-muted">{result}</p>
     </section>
   );

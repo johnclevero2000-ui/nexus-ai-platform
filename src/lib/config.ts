@@ -40,7 +40,9 @@ export function aiConfig(): AiConfig {
   const provider = (process.env.AI_PROVIDER ?? "").trim().toLowerCase();
   const apiKey = process.env.AI_API_KEY || "";
   const baseUrl = (process.env.AI_BASE_URL || OPENUNCENSORED_URL).replace(/\/+$/, "");
-  const unavailable = (reason: string): AiConfig => ({ provider: "none", demo: false, unavailable: reason, baseUrl: "", apiKey: "" });
+  // Sin credenciales válidas no se conservan; con ellas, el administrador puede consultar el catálogo (sin consumo).
+  const unavailable = (reason: string, ready = false): AiConfig =>
+    ({ provider: "none", demo: false, unavailable: reason, baseUrl: ready ? baseUrl : "", apiKey: ready ? apiKey : "" });
 
   if (provider === "demo" || (!provider && !apiKey)) {
     return { provider: "demo", demo: true, baseUrl: "", apiKey: "" };
@@ -48,8 +50,11 @@ export function aiConfig(): AiConfig {
   if (provider !== "openuncensored") return unavailable("AI_PROVIDER debe ser openuncensored o demo.");
   if (!apiKey) return unavailable("Falta AI_API_KEY.");
   if (!allowedBaseUrl(baseUrl)) return unavailable("AI_BASE_URL no permitida.");
-  if (process.env.AI_PROVIDER_AUTHORIZED !== "true") return unavailable("Proveedor pendiente de autorización.");
+  if (process.env.AI_PROVIDER_AUTHORIZED !== "true") return unavailable("Proveedor pendiente de autorización.", true);
   // Requisito aparte: poder usar la API no implica permiso para distribuirla comercialmente.
-  if (process.env.AI_COMMERCIAL_USE_AUTHORIZED !== "true") return unavailable("Falta la autorización de uso comercial del proveedor.");
+  if (process.env.AI_COMMERCIAL_USE_AUTHORIZED !== "true") return unavailable("Falta la autorización de uso comercial del proveedor.", true);
   return { provider, demo: false, baseUrl, apiKey };
 }
+
+/** Consultar modelos y precios no genera consumo: basta con tener credenciales. */
+export const catalogReady = (config: AiConfig) => !config.demo && Boolean(config.apiKey);

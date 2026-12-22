@@ -7,11 +7,12 @@ import type { Profile } from "@/lib/auth";
 export function UserRow({ user, self }: { user: Profile; self: boolean }) {
   const router = useRouter();
   const [delta, setDelta] = useState("");
+  const [tier, setTier] = useState("standard");
   const [daily, setDaily] = useState(String(user.daily_request_limit));
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function update(change: { delta?: number; dailyLimit?: number; blocked?: boolean }) {
+  async function update(change: { delta?: number; tier?: string; dailyLimit?: number; blocked?: boolean }) {
     setBusy(true);
     setStatus("");
     const response = await fetch("/api/admin/users", {
@@ -33,7 +34,10 @@ export function UserRow({ user, self }: { user: Profile; self: boolean }) {
       </p>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <input aria-label="Créditos a sumar o restar" className="input !w-32" type="number" placeholder="+/- créditos" value={delta} onChange={(e) => setDelta(e.target.value)} />
-        <button className="btn" disabled={busy || !Number.isInteger(Number(delta)) || !Number(delta)} onClick={() => update({ delta: Number(delta) })}>Ajustar</button>
+        <select aria-label="Nivel de los créditos" className="input !w-32" value={tier} onChange={(e) => setTier(e.target.value)}>
+          {["trial", "standard", "advanced", "premium"].map((t) => <option key={t}>{t}</option>)}
+        </select>
+        <button className="btn" disabled={busy || !Number.isInteger(Number(delta)) || !Number(delta)} onClick={() => update({ delta: Number(delta), tier })}>Ajustar</button>
         <label className="ml-2 text-muted" htmlFor={user.id}>Límite diario</label>
         <input id={user.id} className="input !w-24" type="number" min={0} value={daily} onChange={(e) => setDaily(e.target.value)} />
         <button className="btn" disabled={busy || daily === ""} onClick={() => update({ dailyLimit: Number(daily) })}>Guardar</button>

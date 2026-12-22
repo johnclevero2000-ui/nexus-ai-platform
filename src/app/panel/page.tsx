@@ -15,6 +15,9 @@ export default async function Panel() {
   const since = new Date();
   since.setUTCDate(1);
   since.setUTCHours(0, 0, 0, 0);
+  const { data: lots } = await db.from("credit_lots").select("tier, remaining").gt("remaining", 0);
+  const byTier = new Map<string, number>();
+  lots?.forEach((l) => byTier.set(l.tier, (byTier.get(l.tier) ?? 0) + Number(l.remaining)));
   const { data } = await db.from("usage_events")
     .select("id, model, status, charged_credits, prompt_tokens, completion_tokens, created_at")
     .gte("created_at", since.toISOString()).order("created_at", { ascending: false }).limit(1000);
@@ -40,6 +43,12 @@ export default async function Panel() {
           </div>
         ))}
       </div>
+      {byTier.size > 0 && (
+        <p className="card text-sm text-muted">
+          Saldo por nivel: {["trial", "standard", "advanced", "premium"].filter((t) => byTier.has(t)).map((t) => `${t} ${byTier.get(t)}`).join(" · ")}.
+          Los créditos de cada nivel sirven para sus modelos y los de niveles inferiores.
+        </p>
+      )}
       <div className="card overflow-x-auto">
         <h2 className="mb-3 font-semibold">Actividad reciente</h2>
         {rows.length === 0 ? <p className="text-muted">Sin actividad este mes.</p> : (

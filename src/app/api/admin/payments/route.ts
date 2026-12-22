@@ -12,7 +12,7 @@ export async function PATCH(request: Request) {
   if (!body || !isUuid(body.id) || typeof body.approve !== "boolean") return fail("Datos inválidos", 400);
   const config = aiConfig();
   const demo = config.demo || Boolean(config.unavailable);
-  if (body.approve && demo) return fail(PAYMENT_ERRORS.DEMO_MODE, 409);
+  if (body.approve && demo) return fail(config.demo ? PAYMENT_ERRORS.DEMO_MODE : PAYMENT_ERRORS.UNAVAILABLE, 409);
   const { error } = await adminClient().rpc("resolve_payment_request", {
     p_actor: actor.id, p_demo: demo,
     p: { id: body.id, approve: body.approve, reason: String(body.reason ?? ""), amount_pen: String(body.amount ?? "") || null },

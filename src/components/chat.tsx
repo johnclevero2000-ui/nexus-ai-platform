@@ -14,7 +14,7 @@ type Me = {
   freeLimit: number;
   isAdmin: boolean;
   demo: boolean;
-  unavailable?: string;
+  unavailable: boolean;
   models: { id: string; label: string; description: string; creditCost: number; locked: boolean }[];
   conversations: { id: string; title: string; model: string }[];
 };
@@ -157,7 +157,7 @@ export function Chat() {
           <select aria-label="Modelo" className="input max-w-64 !py-2 !text-sm" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
             {me?.models.map((m) => (
               <option key={m.id} value={m.id} disabled={m.locked} title={m.description}>
-                {m.locked ? "🔒 " : ""}{m.label}{m.creditCost ? ` · ${m.creditCost} cr` : ""}
+                {m.locked ? "🔒 " : ""}{m.label}{m.creditCost ? ` · ~${m.creditCost} cr` : ""}
               </option>
             ))}
           </select>
@@ -167,7 +167,7 @@ export function Chat() {
         </header>
         {me?.unavailable && (
           <p role="alert" className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
-            SERVICIO NO DISPONIBLE — El asistente está mal configurado. No se cobrará ningún mensaje.
+            SERVICIO NO DISPONIBLE — El asistente está en pausa. No se cobra ningún mensaje y tus créditos se conservan.
           </p>
         )}
         {me?.demo && (
@@ -215,7 +215,7 @@ export function Chat() {
                 ? <button className="btn" onClick={() => abort.current?.abort()}>Detener</button>
                 : <button className="btn-primary" onClick={send} disabled={!text.trim() || !model}>Enviar</button>}
             </div>
-            <p className="mt-1.5 text-center text-xs text-muted">La IA puede equivocarse. Detener una respuesta también consume créditos.</p>
+            <p className="mt-1.5 text-center text-xs text-muted">La IA puede equivocarse. Detener una respuesta también puede consumir créditos. <Link className="underline" href="/privacidad">Privacidad y condiciones</Link></p>
           </div>
         </div>
       </main>

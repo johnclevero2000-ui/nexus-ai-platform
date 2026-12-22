@@ -1,3 +1,6 @@
+import { createHmac } from "node:crypto";
+import { isIPv6 } from "node:net";
+
 export const fail = (error: string, status: number) => Response.json({ error }, { status });
 
 /** Rechaza mutaciones desde otro origen (CSRF). */
@@ -37,4 +40,22 @@ export async function readJson(request: Request, maxBytes = 64_000): Promise<Rec
   } catch {
     return null;
   }
+}
+
+/**
+ * Huella de la red del cliente (IPv4, o /64 en IPv6) para limitar altas masivas. No se guarda la IP.
+ * Usa la última dirección de X-Forwarded-For: la que añade el proxy de confianza.
+ */
+export function clientHash(request: Request): string | null {
+  let ip = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim().replace(/^::ffff:/i, "") ?? "";
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!ip || !secret) return null;
+  if (isIPv6(ip)) {
+    const [head, tail] = ip.toLowerCase().split("::");
+    const left = head ? head.split(":") : [];
+    const right = tail ? tail.split(":") : [];
+    const full = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+    ip = full.slice(0, 4).map((h) => h.replace(/^0+(?=.)/, "")).join(":");
+  }
+  return createHmac("sha256", secret).update(ip).digest("hex");
 }

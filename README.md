@@ -5,7 +5,8 @@ MVP de plataforma SaaS multimodelo: Next.js, TypeScript, Tailwind y Supabase (Po
 ## Puesta en marcha
 
 1. Requisitos: Node 20.9+ y un proyecto de Supabase.
-2. Ejecuta `supabase/migrations/0001_init.sql` , `0002_reconciliation.sql` y `0003_freemium.sql` en el SQL Editor de Supabase (o `supabase db push`).
+2. Ejecuta `0001_init.sql`, `0002_reconciliation.sql`, `0003_freemium.sql` y `0004_economics.sql` (carpeta
+   `supabase/migrations`), en ese orden, en el SQL Editor de Supabase (o `supabase db push`).
 3. `cp .env.example .env.local` y completa las claves de Supabase.
 4. En Supabase → Authentication → URL Configuration, añade `http://localhost:3000/auth/confirm` a las Redirect URLs.
 5. `npm install && npm run dev` y abre http://localhost:3000.
@@ -21,34 +22,48 @@ update public.profiles set role = 'admin' where email = 'tu@correo.com';
 `AI_API_KEY`, `AI_PROVIDER_AUTHORIZED=true` (puedes usar la API) y `AI_COMMERCIAL_USE_AUTHORIZED=true`
 (puedes revenderla). Si falta algo, el chat queda no disponible. Todas las peticiones excluyen OpenRouter.
 
-En `/admin` consulta el catálogo del proveedor y crea los modelos: al activarlos se comprueba que existen y que
-los precios cubren al proveedor alternativo más caro.
+En `/admin` consulta el catálogo del proveedor (no genera consumo; basta con la clave) y crea los modelos. Al activarlos
+el servidor comprueba que están disponibles y que tus precios cubren la ruta más cara. Pulsa *Actualizar precios* cada
+24 horas: los que ya no estén cubiertos se desactivan. Las peticiones no admiten que el router cambie de modelo.
+
+## Economía de créditos
+
+- Créditos cobrados = ⌈coste US$ × créditos por US$ × multiplicador⌉. La equivalencia inicial es 1000 créditos por US$
+  (1 crédito = US$0,001). **Multiplicador, tipo de cambio y margen mínimo los defines tú en `/admin`**; hasta entonces no
+  se activan paquetes ni se cobran mensajes.
+- Se reserva el peor caso y se cobra el coste real: el informado por el proveedor o, si informa 0 o nada, tokens × tarifa.
+  Sin tokens se estima por longitud y queda marcado. Nunca se cobra más que lo reservado.
+- Margen bruto de un paquete = 1 − coste / ingreso, con coste = créditos ÷ (créditos por US$ × multiplicador) e ingreso =
+  soles ÷ tipo de cambio. No incluye impuestos ni otros gastos. Un paquete por debajo del mínimo no puede estar activo.
+- Cada compra crea un lote de su nivel. Un modelo solo consume lotes de su nivel o superiores, empezando por el más bajo.
+  Todo movimiento queda en `credit_ledger`, que no se puede modificar.
 
 ## Freemium y recargas
 
 - **Gratuito:** modelos `free`, 5 mensajes al día (hora de Lima), 600 tokens, 1 solicitud a la vez. Los alias
   de un mismo correo comparten cuota.
-- **De pago:** `trial` < `standard` < `advanced` < `premium`, con un coste fijo en créditos por mensaje.
+- **De pago:** `trial` < `standard` < `advanced` < `premium`. Sin saldo se vuelve al plan gratuito.
 - **Yape:** define número y titular en `/admin` y crea paquetes. El cliente solicita en `/panel/recargar`;
   apruebas o rechazas en `/admin/recargas` tras comprobar el pago.
 - **En demo** no se descuentan créditos ni se admiten recargas.
 - **Antiabuso:** activa *Confirm email* y *CAPTCHA* (Turnstile) en Supabase → Authentication y define
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Además hay un tope gratuito por red (20 al día); requiere que tu alojamiento
+  fije `X-Forwarded-For`.
 
 ## Control de gasto
 
-- `MONTHLY_SPEND_LIMIT_USD` (10) es el tope total por mes natural UTC. De él se aparta el presupuesto
-  gratuito (2 por defecto); el resto es para clientes de pago. No se prestan entre sí.
+- `MONTHLY_SPEND_LIMIT_USD` (10) es el tope total por mes natural UTC. Dentro de él, `/admin` fija presupuestos
+  independientes: gratuito (2) y comercial (8). No se prestan entre sí.
+- 24 solicitudes simultáneas en toda la plataforma (configurable), con concesiones en PostgreSQL que vencen a los 180 s.
 - Antes de llamar al proveedor se reserva el peor caso en USD; después se registra el coste real.
-- Fija los créditos de cada modelo de modo que cubran su coste máximo.
 - El tope de la aplicación es una estimación previa. **Configura el límite duro en el proveedor.**
 
 ## Reservas interrumpidas
 
-Si no se sabe si el proveedor cobró (error 5xx, timeout, respuesta cortada o proceso caído), los créditos
+Si no se sabe si el proveedor cobró (respuesta vacía, error 5xx, timeout, corte, *Detener* o proceso caído), los créditos
 quedan retenidos en estado `review` y cuentan en el presupuesto. No se devuelven solos.
 Al abrir `/admin` pasan a revisión las reservas con más de 10 minutos; el administrador elige devolver,
-cobrar o devolver manteniendo el gasto, con un motivo. Cada cambio de estado queda en `usage_audit`.
+cobrar (con el coste que muestre el proveedor) o devolver manteniendo el gasto, con un motivo. Cada cambio de estado queda en `usage_audit`.
 
 ## Comprobaciones
 

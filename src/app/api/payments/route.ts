@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const profile = await getProfile();
   if (!profile) return fail("No autenticado", 401);
   const config = aiConfig();
-  if (config.demo || config.unavailable) return fail(PAYMENT_ERRORS.DEMO_MODE, 409);
+  if (config.demo || config.unavailable) return fail(config.demo ? PAYMENT_ERRORS.DEMO_MODE : PAYMENT_ERRORS.UNAVAILABLE, 409);
   const body = await readJson(request, 2000);
   if (!body || !isUuid(body.packageId) || typeof body.operation !== "string" || !Number.isFinite(Number(body.amount))) {
     return fail("Datos inválidos", 400);

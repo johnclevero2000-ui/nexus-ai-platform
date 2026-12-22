@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Captcha } from "@/components/captcha";
 import { authenticate, type AuthState } from "./actions";
@@ -16,6 +17,12 @@ export default function LoginPage() {
         <input className="input" name="email" type="email" placeholder="Correo" autoComplete="email" required />
         <input className="input" name="password" type="password" placeholder="Contraseña (mín. 8)" minLength={8}
           autoComplete={mode === "signin" ? "current-password" : "new-password"} required />
+        {mode === "signup" && (
+          <label className="flex items-start gap-2 text-sm text-muted">
+            <input type="checkbox" name="terms" required className="mt-1" />
+            <span>Tengo 18 años o más y acepto la <Link className="underline" href="/privacidad">privacidad y las condiciones de uso</Link>.</span>
+          </label>
+        )}
         <Captcha resetKey={state} />
         {state.error && <p role="alert" className="text-sm text-red-400">{state.error}</p>}
         {state.notice && <p role="status" className="text-sm text-emerald-400">{state.notice}</p>}
