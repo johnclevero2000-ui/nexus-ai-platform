@@ -19,5 +19,6 @@ export async function PATCH(request: Request) {
     p_actor: actor.id, p_user: body.userId, p_delta: body.delta ?? 0, p_tier: typeof body.tier === "string" ? body.tier : null,
     p_blocked: body.blocked ?? null, p_daily: body.dailyLimit ?? null,
   });
-  return error ? fail(error.message === "SELF_BLOCK" ? "No puedes bloquearte" : "No se pudo actualizar", 400) : Response.json({ ok: true });
+  const known: Record<string, string> = { SELF_BLOCK: "No puedes bloquearte", ECONOMICS_REQUIRED: "Configura primero la economía de créditos" };
+  return error ? fail(known[error.message] ?? "No se pudo actualizar", 400) : Response.json({ ok: true });
 }

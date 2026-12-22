@@ -67,6 +67,6 @@ set role authenticated;
 select pg_temp.expect_error('select * from public.usage_audit', 'permission denied');
 select pg_temp.expect_error('select public.resolve_usage(gen_random_uuid(),gen_random_uuid(),''refund'',''n'')', 'permission denied');
 select pg_temp.expect_error('select public.sweep_stale_usage()', 'permission denied');
-select pg_temp.expect_error('select public.mark_usage_review(gen_random_uuid(),''x'')', 'permission denied');
+select pg_temp.expect_error('select public.mark_usage_review(gen_random_uuid(),''x'',null,null,null,''unknown'')', 'permission denied');
 reset role;
 \echo OK: recuperación y auditoría

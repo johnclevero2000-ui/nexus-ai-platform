@@ -29,7 +29,7 @@ export function ModelCatalog() {
     const response = await fetch("/api/admin/models", { method: "POST" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) return setResult(data.error ?? "Error");
-    setResult(`${data.checked} comprobados, ${data.failed} sin respuesta, ${data.deactivated} desactivados.`);
+    setResult(`${data.ok} disponibles, ${data.paused} en pausa, ${data.failed} sin respuesta del proveedor.`);
     router.refresh();
   }
 

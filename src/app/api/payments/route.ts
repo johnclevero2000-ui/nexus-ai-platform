@@ -1,4 +1,5 @@
 import { getProfile } from "@/lib/auth";
+import { refreshModels } from "@/lib/ai/catalog";
 import { aiConfig } from "@/lib/config";
 import { fail, isUuid, readJson, sameOrigin } from "@/lib/http";
 import { PAYMENT_ERRORS } from "@/lib/payments";
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
   if (!body || !isUuid(body.packageId) || typeof body.operation !== "string" || !Number.isFinite(Number(body.amount))) {
     return fail("Datos inválidos", 400);
   }
+  await refreshModels(config);
   const { error } = await adminClient().rpc("create_payment_request", {
     p_user: profile.id, p_demo: config.demo,
     p: { package_id: body.packageId, amount_pen: String(body.amount), yape_operation: body.operation },

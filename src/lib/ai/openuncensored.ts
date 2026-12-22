@@ -73,6 +73,8 @@ export function openUncensored(baseUrl: string, apiKey: string): ChatProvider {
                 promptTokens: counted ? Number(u.prompt_tokens) : 0,
                 completionTokens: counted ? Number(u.completion_tokens) : 0,
                 costUsd: cost(u.cost),
+                // El router marca así los tokens que el proveedor interno no informó.
+                estimated: Boolean(json.usage_estimated ?? u.usage_estimated),
               };
             }
           }

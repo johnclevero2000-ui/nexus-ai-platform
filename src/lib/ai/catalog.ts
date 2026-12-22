@@ -1,5 +1,6 @@
 import "server-only";
-import type { AiConfig } from "@/lib/config";
+import { catalogReady, type AiConfig } from "@/lib/config";
+import { adminClient } from "@/lib/supabase/server";
 
 /** null = el proveedor no conoce el recurso. Un fallo de red o del servicio lanza un error. */
 async function get(config: AiConfig, path: string): Promise<unknown> {
@@ -7,7 +8,7 @@ async function get(config: AiConfig, path: string): Promise<unknown> {
     headers: { Authorization: `Bearer ${config.apiKey}` },
     redirect: "error",
     cache: "no-store",
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(8_000),
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`El proveedor respondió ${response.status}`);
@@ -45,4 +46,22 @@ export async function checkModel(config: AiConfig, id: string): Promise<ModelChe
     routes: usable.map((p) => String(p.name)).join(", ").slice(0, 500),
     available: body?.available === true && usable.some((p) => p.status === "online"),
   };
+}
+
+/** Consulta un modelo y registra el resultado. Un fallo de red queda anotado sin renovar ni alterar los precios. */
+export async function recheckModel(config: AiConfig, id: string, providerModel: string, actor: string | null = null): Promise<string> {
+  const check = await checkModel(config, providerModel).catch(() => ({ failed: true }));
+  const { data, error } = await adminClient().rpc("record_model_check", { p_model: id, p_check: check, p_actor: actor });
+  if (error) console.error("record_model_check falló:", error.code);
+  return (data as string | null) ?? "failed";
+}
+
+/**
+ * Renueva los modelos activos a media vigencia, vencidos o caídos. No genera consumo y la base de datos reparte
+ * el trabajo entre instancias. Si no se logra, la reserva y la venta rechazan los modelos vencidos.
+ */
+export async function refreshModels(config: AiConfig, modelId: string | null = null): Promise<void> {
+  if (!catalogReady(config)) return;
+  const { data } = await adminClient().rpc("claim_model_checks", { p_model: modelId });
+  await Promise.all(((data ?? []) as { id: string; provider_model: string }[]).map((m) => recheckModel(config, m.id, m.provider_model)));
 }

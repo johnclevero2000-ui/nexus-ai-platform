@@ -1,6 +1,7 @@
 -- Solo pruebas. Multiplicador, cambio y margen son valores de prueba, no una propuesta comercial.
 create schema test;
-update public.settings set free_monthly_budget_usd = 0, paid_monthly_budget_usd = 100,
+insert into public.economic_policies (credits_per_usd, billing_multiplier, usd_to_pen, minimum_gross_margin_percent) values (1000, 1, 4, 0);
+update public.settings set policy_version = 1, free_monthly_budget_usd = 0, paid_monthly_budget_usd = 100,
   billing_multiplier = 1, usd_to_pen = 4, minimum_gross_margin_percent = 0;
 -- Reserva con la función real. Con 1000 créditos/USD y multiplicador 1, 0,01 USD = 10 créditos.
 create function test.reserve(p_user uuid, p_cost numeric, p_limit numeric, p_per_minute int, p_demo boolean default false, p_tier text default 'standard')
@@ -22,17 +23,18 @@ begin
   delete from public.credit_lots where user_id = p_user;
   update public.profiles set credits = 0, tier = 'free' where id = p_user;
   if p_credits > 0 then
-    insert into public.credit_lots (user_id, tier, granted, source) values (p_user, p_tier, p_credits, 'admin') returning id into lot;
+    insert into public.credit_lots (user_id, tier, granted, source, policy_version, credits_per_usd, billing_multiplier, usd_to_pen)
+    values (p_user, p_tier, p_credits, 'admin', 1, 1000, 1, 4) returning id into lot;
     perform public.move_credits(lot, p_credits, 'prueba');
   end if;
 end $$;
 create function test.reset() returns void language sql security definer set search_path = '' as $$
-  truncate public.usage_events, public.usage_audit, public.usage_allocations, public.request_leases $$;
+  truncate public.usage_events, public.usage_audit, public.usage_allocations, public.request_leases, public.notifications $$;
 -- Saldo = suma de lotes = suma del libro, siempre.
 create function test.check() returns void language plpgsql security definer set search_path = '' as $$
 begin
   assert not exists (select 1 from public.profiles p where p.credits <> (select coalesce(sum(remaining), 0) from public.credit_lots l where l.user_id = p.id)), 'saldo distinto de los lotes';
   assert not exists (select 1 from public.credit_lots l where l.remaining <> (select coalesce(sum(delta), 0) from public.credit_ledger g where g.lot_id = l.id)), 'lote distinto del libro';
-  assert not exists (select 1 from public.request_leases r join public.usage_events u on u.id = r.usage_id where u.status <> 'reserved'), 'concesión sin liberar';
+  assert not exists (select 1 from public.request_leases r join public.usage_events u on u.id = r.usage_id where u.status <> 'reserved' and r.released_at is null), 'concesión sin liberar';
 end $$;
 grant usage on schema test to service_role;

@@ -8,6 +8,39 @@ export type PaymentRequest = {
   amount_pen: number; yape_operation: string; created_at: string;
 };
 
+/** Corrige el número o reabre una solicitud rechazada. Exige motivo y queda auditado. */
+export function PaymentFix({ id, operation, rejected }: { id: string; operation: string; rejected: boolean }) {
+  const router = useRouter();
+  const [value, setValue] = useState(operation);
+  const [reason, setReason] = useState("");
+  const [status, setStatus] = useState("");
+
+  async function save(reopen: boolean) {
+    const response = await fetch("/api/admin/payments", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, correct: true, operation: value, reason, reopen }),
+    });
+    setStatus(response.ok ? "Corregida" : ((await response.json().catch(() => ({}))).error ?? "Error"));
+    router.refresh();
+  }
+
+  return (
+    <details>
+      <summary className="cursor-pointer text-muted">Corregir</summary>
+      <div className="space-y-2 pt-2">
+        <input className="input" aria-label="Número de operación corregido" maxLength={40} value={value} onChange={(e) => setValue(e.target.value)} />
+        <input className="input" aria-label="Motivo de la corrección" maxLength={500} placeholder="Motivo (obligatorio, lo verá el cliente)" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <div className="flex gap-2">
+          <button className="btn" disabled={!reason.trim()} onClick={() => save(false)}>Guardar número</button>
+          {rejected && <button className="btn" disabled={!reason.trim()} onClick={() => save(true)}>Reabrir solicitud</button>}
+        </div>
+        <p role="status" className="text-muted">{status}</p>
+      </div>
+    </details>
+  );
+}
+
 export function PaymentRow({ request, email, canApprove }: { request: PaymentRequest; email: string; canApprove: boolean }) {
   const router = useRouter();
   const [amount, setAmount] = useState("");
@@ -42,6 +75,7 @@ export function PaymentRow({ request, email, canApprove }: { request: PaymentReq
         <button className="btn" disabled={busy || !reason.trim()} onClick={() => resolve(false)}>Rechazar</button>
       </div>
       <p role="status" className="text-red-400">{status}</p>
+      <PaymentFix id={request.id} operation={request.yape_operation} rejected={false} />
     </div>
   );
 }

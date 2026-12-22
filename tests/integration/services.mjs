@@ -16,7 +16,7 @@ if (process.argv[2] === "env") {
 }
 
 export function start() {
-  const seen = { routing: [], bodies: 0 };
+  const seen = { routing: [], catalogDown: false };
   const read = async (req) => {
     const chunks = [];
     for await (const c of req) chunks.push(c);
@@ -54,6 +54,7 @@ export function start() {
     if (req.headers.authorization !== "Bearer sk-prueba") return json(401, {});
     if (req.method === "GET") {
       const id = req.url.split("/models/")[1];
+      if (seen.catalogDown) return json(503, {});
       if (!id) return json(200, { data: Object.keys(catalog).map((k) => ({ id: k })) });
       return catalog[id] ? json(200, { id, ...catalog[id] }) : json(404, {});
     }

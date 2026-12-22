@@ -1,4 +1,4 @@
-import { checkModel, listModels } from "@/lib/ai/catalog";
+import { checkModel, listModels, recheckModel } from "@/lib/ai/catalog";
 import { getProfile } from "@/lib/auth";
 import { aiConfig, catalogReady } from "@/lib/config";
 import { fail, sameOrigin } from "@/lib/http";
@@ -30,20 +30,10 @@ export async function POST(request: Request) {
   const config = aiConfig();
   if (!catalogReady(config)) return fail(NOT_READY, 409);
   const db = adminClient();
-  const { data: models, error } = await db.from("ai_models").select("id, provider_model, active").eq("is_demo", false);
+  const { data: models, error } = await db.from("ai_models").select("id, provider_model").eq("is_demo", false);
   if (error) return fail("No se pudieron leer los modelos.", 500);
-  const result = { checked: 0, failed: 0, deactivated: 0 };
-  for (const model of models) {
-    try {
-      const check = await checkModel(config, model.provider_model);
-      const { data: active, error: saveError } = await db.rpc("admin_check_model", { p_actor: actor.id, p_model: model.id, p_check: check });
-      if (saveError) throw saveError;
-      result.checked++;
-      if (model.active && !active) result.deactivated++;
-    } catch {
-      // Un fallo de red no cambia el modelo: sus precios quedan como desactualizados.
-      result.failed++;
-    }
-  }
-  return Response.json(result);
+  const statuses: string[] = [];
+  for (const model of models) statuses.push(await recheckModel(config, model.id, model.provider_model, actor.id));
+  const count = (f: (s: string) => boolean) => statuses.filter(f).length;
+  return Response.json({ ok: count((s) => s === "ok"), failed: count((s) => s === "failed"), paused: count((s) => s !== "ok" && s !== "failed") });
 }

@@ -20,7 +20,7 @@ export default function LoginPage() {
         {mode === "signup" && (
           <label className="flex items-start gap-2 text-sm text-muted">
             <input type="checkbox" name="terms" required className="mt-1" />
-            <span>Tengo 18 años o más y acepto la <Link className="underline" href="/privacidad">privacidad y las condiciones de uso</Link>.</span>
+            <span>Tengo 18 años o más y acepto las <Link className="underline" href="/condiciones">condiciones</Link> y la <Link className="underline" href="/privacidad">privacidad</Link>.</span>
           </label>
         )}
         <Captcha resetKey={state} />

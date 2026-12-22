@@ -15,6 +15,7 @@ const ERRORS: Record<string, string> = {
   NOT_AVAILABLE: "El proveedor no confirma que ese modelo esté disponible.",
   PRICE_TOO_LOW: "Los precios deben cubrir la ruta más cara del proveedor. Consúltalos en el catálogo.",
   ECONOMICS_REQUIRED: "Configura multiplicador, tipo de cambio y margen mínimo antes de activar paquetes.",
+  NO_MODELS: "No hay ningún modelo disponible, con precio vigente, del nivel de este paquete.",
   LOW_MARGIN: "El paquete no alcanza el margen bruto mínimo configurado.",
 };
 

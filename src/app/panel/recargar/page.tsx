@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RechargeForm, type Package } from "@/components/recharge-form";
+import { refreshModels } from "@/lib/ai/catalog";
 import { requireProfile } from "@/lib/auth";
 import { aiConfig } from "@/lib/config";
 import { PAYMENT_ERRORS, PAYMENT_STATUS } from "@/lib/payments";
@@ -12,17 +13,22 @@ export default async function Recargar() {
   const config = aiConfig();
   const admin = adminClient();
   const db = await userClient();
-  const [{ data: settings }, { data: packages }, { data: requests }] = await Promise.all([
+  await refreshModels(config);
+  const [{ data: settings }, { data: active }, { data: report }, { data: requests }] = await Promise.all([
     admin.from("settings").select("yape_number, yape_holder").single(),
     admin.from("packages").select("id, name, tier, credits, price_pen").eq("active", true).order("price_pen"),
+    admin.rpc("package_report"),
     // Con RLS: solo las propias.
     db.from("payment_requests").select("id, package_name, amount_pen, yape_operation, status, reason, created_at")
       .order("created_at", { ascending: false }).limit(20),
   ]);
+  // Solo se ofrecen paquetes con margen y con algún modelo utilizable de su nivel.
+  const sellable = new Set((report as { id: string; sellable: boolean }[] | null)?.filter((r) => r.sellable).map((r) => r.id));
+  const packages = active?.filter((p) => sellable.has(p.id));
   const blocked = config.demo ? PAYMENT_ERRORS.DEMO_MODE
     : config.unavailable ? PAYMENT_ERRORS.UNAVAILABLE
     : !settings?.yape_number || !settings.yape_holder || !packages?.length
-      ? "Las recargas aún no están disponibles."
+      ? active?.length && !packages?.length ? "Las recargas están en pausa: no hay modelos disponibles en este momento. Tu saldo se conserva." : "Las recargas aún no están disponibles."
       : null;
 
   return (

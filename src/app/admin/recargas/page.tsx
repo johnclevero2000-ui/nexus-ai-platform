@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PaymentRow, type PaymentRequest } from "@/components/payment-row";
+import { PaymentFix, PaymentRow, type PaymentRequest } from "@/components/payment-row";
 import { requireProfile } from "@/lib/auth";
 import { aiConfig } from "@/lib/config";
 import { PAYMENT_ERRORS, PAYMENT_STATUS } from "@/lib/payments";
@@ -35,10 +35,11 @@ export default async function Recargas() {
       <section className="card space-y-2 text-sm">
         <h2 className="font-semibold">Resueltas</h2>
         {resolved?.map((r) => (
-          <p key={r.id} className="break-all border-t border-line pt-2">
+          <div key={r.id} className="break-all border-t border-line pt-2">
             {emails.get(r.user_id) ?? r.user_id} · S/ {Number(r.amount_pen).toFixed(2)} · op. {r.yape_operation} ·{" "}
             <strong>{PAYMENT_STATUS[r.status]}</strong>{r.reason ? ` — ${r.reason}` : ""}
-          </p>
+            {r.status === "rejected" && <PaymentFix id={r.id} operation={r.yape_operation} rejected />}
+          </div>
         ))}
       </section>
     </main>

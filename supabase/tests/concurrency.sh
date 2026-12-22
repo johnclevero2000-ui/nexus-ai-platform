@@ -62,32 +62,48 @@ race "select * from public.reserve_usage('$B','$M',true,'demo',10,600,10,100)"
 check "select count(*) from public.usage_events" 1 "solicitudes gratuitas simultáneas"
 
 # 20 solicitudes a la vez con la misma operación crean una; 20 aprobaciones acreditan una vez.
+C=30000000-0000-0000-0000-000000000001  # B ya agotó sus solicitudes diarias en las pruebas anteriores
+q "insert into auth.users (id,email) values ('$C','carrera@test')" >/dev/null
 K=$(q "insert into public.packages (name,tier,credits,price_pen,active) values ('race','standard',50,10,true) returning id")
-race "select public.create_payment_request('$B', false, '{\"package_id\":\"$K\",\"amount_pen\":\"10\",\"yape_operation\":\"RACE-1\"}')"
-check "select count(*) from public.payment_requests where yape_operation='RACE1'" 1 "solicitud duplicada"
-P=$(q "select id from public.payment_requests where yape_operation='RACE1'")
+race "select public.create_payment_request('$C', false, '{\"package_id\":\"$K\",\"amount_pen\":\"10\",\"yape_operation\":\"RACE-505050\"}')"
+check "select count(*) from public.payment_requests where yape_operation='RACE505050'" 1 "solicitud duplicada"
+P=$(q "select id from public.payment_requests where yape_operation='RACE505050'")
 race "select public.resolve_payment_request('$A', false, '{\"id\":\"$P\",\"approve\":true,\"amount_pen\":\"10\"}')"
-check "$BAL" 50 "pago acreditado dos veces"
+check "select credits from public.profiles where id='$C'" 50 "pago acreditado dos veces"
 check "select count(*) from public.credit_lots where payment_id='$P'" 1 "lote duplicado"
 
 # Límite global: 40 usuarios a la vez dejan exactamente 24 solicitudes en curso.
 q "select test.reset(); insert into auth.users (id,email) select ('10000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid, 'g'||i||'@test' from generate_series(1,40) i; select test.give(id,100) from public.profiles where email like 'g%@test'" >/dev/null
+q "select test.give('$B',100)" >/dev/null
 q "select public.release_usage(test.reserve('$B',0.001,100,100),'crea el modelo')" >/dev/null
 flood() { local pids=() i; for i in $(seq 40); do q "select test.reserve('10000000-0000-0000-0000-$(printf %012d "$i")',0.001,100,100)" >/dev/null 2>&1 & pids+=($!); done; for i in "${pids[@]}"; do wait "$i" || true; done; }
 flood
-check "select count(*) from public.request_leases" 24 "límite global"
+check "select count(*) from public.request_leases where released_at is null" 24 "límite global"
 check "select count(*) from public.usage_events where status='reserved'" 24 "reservas sobre el límite global"
 # Servidor caído: nadie liquida. Al vencer las concesiones, la capacidad vuelve sola y los créditos siguen retenidos.
 q "update public.request_leases set expires_at = now() - interval '1 second'" >/dev/null
 flood
-check "select count(*) from public.request_leases" 24 "capacidad no recuperada"
+check "select count(*) from public.request_leases where released_at is null" 24 "capacidad no recuperada"
 check "select count(*) from public.usage_events where status='reserved'" 48 "reservas tras el vencimiento"
 q "select public.settle_usage(id,0.001,1,1) from public.usage_events where status='reserved'" >/dev/null
-check "select count(*) from public.request_leases" 0 "concesiones sin liberar"
+check "select count(*) from public.request_leases where released_at is null" 0 "concesiones sin liberar"
 
 # Último mensaje gratuito del día: dos solicitudes simultáneas, solo una pasa.
 q "select test.reset(); select test.give('$B',0); update public.settings set free_daily_messages=1" >/dev/null
 race "with r as (select * from public.reserve_usage('$B','$M',true,'demo',10,600,10,100)) select public.settle_usage(r_usage_id,0,1,1) from r"
 check "select count(*) from public.usage_events" 1 "último mensaje gratuito"
+q "select test.check()" >/dev/null
+# 24 solicitudes exactas entran; la 25 se rechaza. El mismo envío repetido crea una sola reserva.
+q "select test.reset(); update public.settings set free_daily_messages=5" >/dev/null
+for i in $(seq 24); do q "select test.reserve('10000000-0000-0000-0000-$(printf %012d "$i")',0.001,100,100)" >/dev/null & done; wait
+check "select count(*) from public.request_leases where released_at is null" 24 "24 simultáneas"
+out=$(q "select test.reserve('10000000-0000-0000-0000-000000000025',0.001,100,100)" 2>&1 || true)
+[[ $out == *CAPACITY* ]] || { echo "FALLO: la solicitud 25 debía rechazarse ($out)"; exit 1; }
+q "select public.release_usage(id,'fin') from public.usage_events" >/dev/null
+check "select count(*) from public.request_leases where release_reason='finished'" 24 "liberación registrada"
+q "select test.reset(); select test.give('$B',100)" >/dev/null
+X=$(q "select id from public.ai_models where provider_model='t-standard-0.001'")
+race "select public.reserve_usage('$B','$X',false,'p',0,100,100,100,null,'20000000-0000-0000-0000-000000000001')"
+check "select count(*) from public.usage_events" 1 "reserva duplicada"
 q "select test.check()" >/dev/null
 echo "OK: concurrencia"

@@ -15,7 +15,10 @@ type Me = {
   isAdmin: boolean;
   demo: boolean;
   unavailable: boolean;
-  models: { id: string; label: string; description: string; creditCost: number; locked: boolean }[];
+  held: number;
+  inReview: number;
+  unread: number;
+  models: { id: string; label: string; description: string; creditCost: number; locked: boolean; paused: boolean }[];
   conversations: { id: string; title: string; model: string }[];
 };
 
@@ -88,7 +91,7 @@ export function Chat() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, model, conversationId: current }),
+        body: JSON.stringify({ message, model, conversationId: current, requestId: crypto.randomUUID() }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -142,7 +145,7 @@ export function Chat() {
             <span className="text-muted">Créditos · plan {me?.tier ?? "—"}</span>
             <strong className="block text-2xl">{me?.credits.toLocaleString("es") ?? "—"}</strong>
           </div>
-          <Link className="btn block" href="/panel">Mi panel y consumo</Link>
+          <Link className="btn block" href="/panel">Mi panel y consumo{me?.unread ? ` (${me.unread} avisos)` : ""}</Link>
           <Link className="btn block" href="/panel/recargar">Recargar créditos</Link>
           {me?.isAdmin && <Link className="btn block" href="/admin">Administración</Link>}
           <form action={signOut}>
@@ -157,7 +160,7 @@ export function Chat() {
           <select aria-label="Modelo" className="input max-w-64 !py-2 !text-sm" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
             {me?.models.map((m) => (
               <option key={m.id} value={m.id} disabled={m.locked} title={m.description}>
-                {m.locked ? "🔒 " : ""}{m.label}{m.creditCost ? ` · ~${m.creditCost} cr` : ""}
+                {m.locked ? "🔒 " : ""}{m.label}{m.paused ? " · en pausa" : ""}{m.creditCost ? ` · ~${m.creditCost} cr` : ""}
               </option>
             ))}
           </select>
@@ -169,6 +172,16 @@ export function Chat() {
           <p role="alert" className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
             SERVICIO NO DISPONIBLE — El asistente está en pausa. No se cobra ningún mensaje y tus créditos se conservan.
           </p>
+        )}
+        {!!me && !me.unavailable && !me.demo && me.tier !== "free" && !me.models.some((m) => !m.locked && !m.paused) && (
+          <p role="alert" className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-300">
+            Los modelos de tu plan están temporalmente no disponibles. Tu saldo y tu nivel se conservan.
+          </p>
+        )}
+        {!!me?.inReview && (
+          <Link href="/panel" className="border-b border-line px-4 py-2 text-xs text-muted hover:text-white">
+            {me.inReview} {me.inReview === 1 ? "operación" : "operaciones"} en conciliación · {me.held} créditos retenidos, no perdidos. Ver detalle →
+          </Link>
         )}
         {me?.demo && (
           <p className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-300">
@@ -215,7 +228,7 @@ export function Chat() {
                 ? <button className="btn" onClick={() => abort.current?.abort()}>Detener</button>
                 : <button className="btn-primary" onClick={send} disabled={!text.trim() || !model}>Enviar</button>}
             </div>
-            <p className="mt-1.5 text-center text-xs text-muted">La IA puede equivocarse. Detener una respuesta también puede consumir créditos. <Link className="underline" href="/privacidad">Privacidad y condiciones</Link></p>
+            <p className="mt-1.5 text-center text-xs text-muted">La IA puede equivocarse. Detener una respuesta también puede consumir créditos. <Link className="underline" href="/condiciones">Condiciones</Link> · <Link className="underline" href="/privacidad">Privacidad</Link></p>
           </div>
         </div>
       </main>

@@ -85,13 +85,13 @@ begin
   assert (select count(*) from public.credit_lots where payment_id = req and granted = 3 and tier = 'standard') = 1, 'lote de la compra';
   assert (select count(*) from public.credit_ledger where user_id = b and delta = 3) = 1, 'libro';
 
-  -- Rechazo: exige motivo, no acredita y libera el número.
+  -- Rechazo: exige motivo, no acredita y el número queda usado para siempre.
   update public.packages set credits = 3, price_pen = 20, tier = 'standard' where id = pkg;
-  req2 := public.create_payment_request(b, false, pay || '{"yape_operation":"RECH-1"}');
+  req2 := public.create_payment_request(b, false, pay || '{"yape_operation":"RECH-1001"}');
   perform pg_temp.expect_error(format('select public.resolve_payment_request(%L,false,%L)', a, jsonb_build_object('id', req2, 'approve', false)), 'REASON_REQUIRED');
   perform public.resolve_payment_request(a, false, jsonb_build_object('id', req2, 'approve', false, 'reason', 'no llegó'));
   assert (select credits = 3 from public.profiles where id = b), 'rechazo sin crédito';
-  perform public.create_payment_request(b, false, pay || '{"yape_operation":"RECH-1"}');
+  perform pg_temp.expect_error(format('select public.create_payment_request(%L,false,%L)', b, pay || '{"yape_operation":"RECH-1001"}'), 'DUPLICATE_PAYMENT');
   assert (select string_agg(status, '>' order by id) from public.payment_audit where request_id = req2) = 'pending>rejected', 'auditoría';
   perform pg_temp.expect_error('update public.payment_audit set credits = 1', 'IMMUTABLE');
   perform pg_temp.expect_error('delete from public.payment_audit', 'IMMUTABLE');
@@ -132,25 +132,27 @@ begin
   perform test.check();
 
   -- Economía: sin parámetros o con margen insuficiente no se vende. 100 créditos = 0,1 USD; S/ 0,50 = 0,125 USD: 20 %.
-  update public.settings set minimum_gross_margin_percent = 30;
-  perform pg_temp.expect_error(format('select public.admin_save_package(%L,%L)', a, '{"name":"M","tier":"trial","credits":"100","price_pen":"0.5","active":true}'::jsonb), 'LOW_MARGIN');
-  update public.settings set minimum_gross_margin_percent = 20;
-  perform public.admin_save_package(a, '{"name":"M","tier":"trial","credits":"100","price_pen":"0.5","active":true}');
+  perform public.admin_save_settings(a, (select to_jsonb(s) || '{"minimum_gross_margin_percent":"30"}' from public.settings s));
+  perform pg_temp.expect_error(format('select public.admin_save_package(%L,%L)', a, '{"name":"M","tier":"standard","credits":"100","price_pen":"0.5","active":true}'::jsonb), 'LOW_MARGIN');
+  perform public.admin_save_settings(a, (select to_jsonb(s) || '{"minimum_gross_margin_percent":"20"}' from public.settings s));
+  perform public.admin_save_package(a, '{"name":"M","tier":"standard","credits":"100","price_pen":"0.5","active":true}');
   assert (select margin_percent = 20 and cost_usd = 0.1 and revenue_usd = 0.125 and r.ok from public.package_report() r join public.packages k using (id) where k.name = 'M'), 'margen';
   -- Bajar el multiplicador encarece los créditos ya definidos: el paquete se retira solo.
   perform public.admin_save_settings(a, (select to_jsonb(s) || '{"billing_multiplier":"0.9"}' from public.settings s));
   assert (select not active from public.packages where name = 'M'), 'retirado por margen';
   perform public.admin_save_settings(a, (select to_jsonb(s) || '{"billing_multiplier":""}' from public.settings s));
   perform pg_temp.expect_error(format('select public.admin_save_package(%L,%L)', a, '{"name":"N","tier":"trial","credits":"1","price_pen":"9","active":true}'::jsonb), 'ECONOMICS_REQUIRED');
-  perform pg_temp.expect_error($q$select pg_temp.use('test-pro')$q$, 'MODEL_UNAVAILABLE');
-  update public.settings set billing_multiplier = 1, minimum_gross_margin_percent = 0;
+  perform pg_temp.expect_error(format('select public.admin_update_user(%L,%L,5,''trial'',null,null)', a, b), 'ECONOMICS_REQUIRED');
+  perform public.admin_save_settings(a, (select to_jsonb(s) || '{"billing_multiplier":"1","minimum_gross_margin_percent":"0"}' from public.settings s));
 
-  -- Precio del proveedor por encima del configurado: el modelo se desactiva.
-  assert not public.admin_check_model(a, (select id from public.ai_models where provider_model = 'test-advanced'), chk || '{"output":2}'), 'precio superior';
-  assert not public.admin_check_model(a, (select id from public.ai_models where provider_model = 'test-premium'), null), 'sin precios fiables';
-  assert public.admin_check_model(a, (select id from public.ai_models where provider_model = 'test-pro'), chk || '{"available":false}');
-  perform pg_temp.expect_error($q$select pg_temp.use('test-pro')$q$, 'MODEL_UNAVAILABLE');
-  perform public.admin_check_model(a, (select id from public.ai_models where provider_model = 'test-pro'), chk);
+  -- Precio por encima del configurado, sin precio o caído: el modelo queda en pausa y se recupera solo.
+  assert public.record_model_check((select id from public.ai_models where provider_model = 'test-advanced'), chk || '{"output":2}', a) = 'price_above', 'precio superior';
+  assert public.record_model_check((select id from public.ai_models where provider_model = 'test-premium'), null, a) = 'no_price', 'sin precios fiables';
+  assert public.record_model_check((select id from public.ai_models where provider_model = 'test-pro'), chk || '{"available":false}', a) = 'unavailable', 'caído';
+  assert (select bool_and(active and not available) from public.ai_models where provider_model in ('test-advanced','test-premium','test-pro')), 'pausados, no desactivados';
+  perform test.give(b, 100);
+  perform pg_temp.expect_error($q$select pg_temp.use('test-pro')$q$, 'MODEL_PAUSED');
+  assert public.record_model_check((select id from public.ai_models where provider_model = 'test-pro'), chk) = 'ok', 'recuperado';
 
   -- Tope por red: cuentas distintas desde el mismo origen.
   perform test.reset(); perform test.give(b, 0);
