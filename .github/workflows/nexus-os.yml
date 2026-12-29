@@ -66,6 +66,11 @@ jobs:
         run: |
           grep -hE '^e: |error:|FAILED|What went wrong|Caused by|Exception|^> |Error:' build.log | head -40 | sed 's/^/::error::/' || true
 
+      - name: Comprobar esquema de la base de datos
+        run: |
+          find app/schemas -name '*.json' | while read -r f; do echo "ESQUEMA $f"; base64 -w0 "$f"; echo; done
+          git status --short app/schemas
+
       - name: Reunir APK
         run: |
           mkdir -p dist
