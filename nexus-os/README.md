@@ -9,7 +9,7 @@ usa OpenUncensored como único proveedor de IA.
 
 ## Compilar
 
-GitHub Actions compila, prueba y firma la APK en cada cambio dentro de `nexus-os/`. Se descarga del artefacto **NEXUS-OS-APK**.
+GitHub Actions compila, prueba y firma la APK en cada cambio dentro de `nexus-os/`. Las versiones publicadas están en **Releases**.
 
 En una computadora con JDK 17 y el SDK de Android:
 
@@ -17,5 +17,8 @@ En una computadora con JDK 17 y el SDK de Android:
 ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug
 ```
 
-Las pruebas en un Android emulado son lentas y solo corren si el mensaje del commit contiene `[device]`, en un pull request, o a mano desde
-la pestaña Actions cuando el flujo esté en la rama principal.
+El mensaje del commit decide lo que tarda más:
+
+- `[device]`: pruebas en Android 14 emulado
+- `[device-all]`: en Android 14, 15 y 16
+- `[release]`, junto a uno de los anteriores: publica la APK si todo pasa

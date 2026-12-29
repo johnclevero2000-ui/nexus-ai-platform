@@ -4,10 +4,8 @@ Todo se hace en el teléfono. Los nombres de los menús son los de Samsung y pue
 
 ## 1. Descargar la APK
 
-1. Abre el repositorio en el **navegador** (la aplicación de GitHub no siempre deja descargar artefactos) e inicia sesión.
-2. Entra en **Actions** → **NEXUS OS** → la ejecución más reciente con marca verde.
-3. Baja hasta **Artifacts** y toca **NEXUS-OS-APK**. Se descarga un `.zip`. Caduca a los 30 días; después hay que volver a compilar.
-4. Abre **Mis archivos → Descargas**, toca el `.zip` y elige **Extraer**. Dentro está `NEXUS-OS-….apk`.
+1. Abre el repositorio en el **navegador**, con tu sesión de GitHub iniciada. El repositorio es privado: sin sesión, el enlace da error 404.
+2. Entra en **Releases** y toca **NEXUS-OS.apk** en la versión más reciente. No hay que descomprimir nada.
 
 ## 2. Instalar
 
@@ -17,7 +15,7 @@ Todo se hace en el teléfono. Los nombres de los menús son los de Samsung y pue
 3. Play Protect puede avisar de que no conoce al desarrollador. Es normal en una aplicación que compilas tú.
 
 **Actualizar:** instala la nueva encima y conservarás tus datos. Si dice que la aplicación no se instaló por un conflicto, cambió la firma (ver
-el apartado 8): tendrás que desinstalar primero, y eso borra conversaciones, recuerdos y clave.
+el apartado 9): tendrás que desinstalar primero, y eso borra conversaciones, recuerdos y clave.
 
 ## 3. Añadir tu clave
 
@@ -60,7 +58,17 @@ Para que las rutinas no se retrasen, quita a NEXUS de las aplicaciones en suspen
 Antes de enviar, comprar, borrar, publicar o aceptar algo, NEXUS te pregunta. Si no respondes en un minuto, no lo hace. No entra en bancos,
 billeteras ni gestores de contraseñas, y se detiene ante contraseñas y códigos.
 
-## 7. Termux (opcional)
+## 7. Comprobar que todo funciona
+
+En **Ajustes → Diagnóstico**:
+
+1. **Probar todo**: permisos, OCR, lectura de pantalla, agente, navegador, Termux, voz y batería. No gasta tokens.
+2. Con tu clave: **Respuesta de un modelo real**, **Modelo de visión** y **Agente con IA**. Gastan muy poco y muestran su coste.
+3. **Reconocimiento de voz** y **¿Se escucha?** necesitan que hables y escuches.
+
+**Compartir informe** crea un texto sin tu clave, conversaciones ni recuerdos.
+
+## 8. Termux (opcional)
 
 1. Instala Termux desde **F-Droid** o desde su página de GitHub y ábrelo una vez.
 2. Dentro de Termux escribe:
@@ -74,7 +82,7 @@ billeteras ni gestores de contraseñas, y se detiene ante contraseñas y código
 
 Para usar `git`, `python` o `node`, instálalos antes en Termux con `pkg install git python nodejs`.
 
-## 8. Firma permanente
+## 9. Firma permanente
 
 Android solo acepta actualizaciones con la misma firma. `scripts/crear-firma.sh` la crea en tu teléfono, guarda un respaldo cifrado en Descargas y la
 deja en los Secrets del repositorio, iguales para todas las ramas. En Termux:

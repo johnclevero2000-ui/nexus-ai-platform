@@ -86,6 +86,22 @@ class PlanningTest {
         assertEquals(listOf("Abrir youtube", "Buscar «huaynos y marineras»"), LocalPlanner.forTask("abre youtube y busca huaynos y marineras", null)!!.plan)
     }
 
+    @Test fun esperaSiLaPantallaAunEstaCargando() {
+        val loading = tube.copy(nodes = listOf(node(1, "Cargando", click = false)))
+        val env = object : AgentEnvironment {
+            var current = loading
+            var waits = 0
+            override suspend fun observe() = current
+            override suspend fun perform(action: AgentAction, on: ScreenSnapshot): String? {
+                current = when { action == AgentAction.Wait -> { waits++; if (waits == 2) searching else loading }; action is AgentAction.TypeText -> results; else -> current }
+                return null
+            }
+        }
+        val r = run(env, LocalPlanner.forTask("abre youtube y busca huaynos moqueguanos", null)!!, "abre youtube y busca huaynos moqueguanos")
+        assertTrue("$r", r is AgentResult.Completed && r.verified)
+        assertEquals(2, env.waits)
+    }
+
     @Test fun cedeALaIaCuandoLaPantallaNoEncaja() {
         val env = Tube()
         env.current = tube.copy(nodes = listOf(node(1, "Aceptar cookies")))

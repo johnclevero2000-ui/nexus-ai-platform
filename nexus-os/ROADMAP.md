@@ -1,57 +1,60 @@
 # Hoja de ruta
 
-Estado al 28 de diciembre de 2026.
+Estado al 29 de diciembre de 2026, versión 0.2.
 
-**Leyenda:** ✅ comprobado en un Android 14 emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real
-o con una clave real · ⬜ pendiente
+**Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
+clave real · ⬜ pendiente
 
-## Fase 1 · Base
+## Entrega
 
-- ✅ Compila en GitHub Actions; APK firmada, optimizada y descargable
-- ✅ La APK final abre, responde órdenes y descarga el catálogo real de OpenUncensored
+- ✅ Firma permanente desde GitHub Secrets, igual en todas las ramas; CI comprueba que la APK lleva esa firma
+- ✅ Release con la APK directa, solo si pasan todas las pruebas
+- ✅ La base de datos de la versión anterior se conserva al actualizar
 - 🟡 Instalación y actualización en un Samsung
 
-## Fase 2 · Inteligencia artificial
+## Inteligencia artificial y ahorro
 
 - ✅ OpenUncensored como único proveedor; OpenRouter excluido en cada petición
-- ✅ Clave cifrada con Android Keystore
-- ✅ Descubrimiento de modelos y elección automática del más económico
-- 🧪 Límites diario y mensual, también con consultas simultáneas; registro de consumo y coste
-- 🧪 Caché, contexto acotado y compresión de conversaciones
-- ✅ Memoria persistente y recuperación de recuerdos relacionados
-- 🟡 Respuestas de modelos reales: solo se probó contra un proveedor simulado con el mismo formato
-- 🟡 Visión: la imagen se envía en formato OpenAI (`image_url`); la documentación del proveedor no lo detalla
+- ✅ Clave cifrada con Android Keystore; catálogo real descargado desde la APK final
+- 🧪 Límite mensual (US$2) y diario (US$0.10) configurables, comprobados antes de gastar
+- ✅ Ahorro extremo, activado de fábrica: órdenes locales, tareas claras de varios pasos sin IA, OCR antes que visión, capturas sin repetir, menos
+  contexto y siempre el modelo más económico
+- ✅ Memoria persistente que aprende datos claros, sustituye los que quedan viejos y avisa
+- 🧪 Caché, también para la misma pregunta escrita de otra forma
+- 🟡 Respuestas, visión y planificación de modelos reales: hasta ahora se probó contra un proveedor simulado con el mismo formato
 
-## Fase 3 · Agente visual
+## Agente
 
-- ✅ Lee pantalla, escribe, pulsa, se desplaza y abre aplicaciones
-- ✅ Pide permiso antes de acciones sensibles, y no actúa si dices que no
-- ✅ Comprueba el resultado en pantalla
-- ✅ Panel flotante con DETENER y parada con el botón de volumen
+- ✅ Lee, escribe, pulsa, se desplaza, abre aplicaciones y comprueba el resultado
+- ✅ Planifica por etapas y cambia de camino si algo falla; se detiene si nada funciona
+- ✅ Pide permiso antes de acciones sensibles, y si dices que no, no actúa
+- ✅ Se cancela con DETENER, el botón de bajar volumen, la notificación o «detente»
 - ✅ Se detiene ante contraseñas sin enviar nada; no abre aplicaciones financieras
-- ✅ OCR local con MediaProjection, y toque sobre el texto reconocido
-- ✅ Lee páginas web en Chrome
-- 🟡 Reconocer imágenes sin texto: depende de un modelo de visión real
-- 🟡 Calidad al planificar tareas largas: depende del modelo que elijas
+- ✅ La captura se limita a la ventana activa: lo que haya detrás no se lee ni se envía
 
-## Fase 4 · Automatización
+## Protección contra instrucciones maliciosas
 
-- ✅ Volumen, linterna, hora, batería, abrir aplicaciones
-- ✅ Recordatorios exactos; ✅ rutinas; ✅ lectura de notificaciones ocultando códigos
-- ✅ Archivos dentro de carpetas autorizadas
-- ✅ Termux real: ejecutar órdenes revisadas y recoger su resultado
-- 🟡 Reconocimiento de voz y respuestas habladas: el emulador de GitHub no tiene audio
-- 🟡 Recuperar recordatorios tras reiniciar el teléfono
+- ✅ Retira de páginas, OCR y documentos los textos que dan órdenes a la IA, y desde ese momento pide permiso para todo
+- 🧪 Aunque el modelo esté completamente engañado, no puede enviar, comprar, escribir datos que no dijiste ni abrir direcciones sin tu permiso
+- 🟡 Eficacia contra ataques nuevos: el filtro reconoce patrones, no todo lo posible. Ver límites conocidos
 
-## Fase 5 · Interfaz
+## Teléfono
 
-- ✅ Asistente, historial, automatizaciones, consumo, ajustes, archivos, terminal, memoria y aplicaciones protegidas
-- 🟡 Consumo de batería en uso diario: sin medir
+- ✅ Volumen, linterna, batería, notificaciones, rutinas, archivos y Termux
+- ✅ Recordatorios exactos, también después de reiniciar el teléfono
+- ✅ Notas y lectura de documentos de texto, PDF e imágenes, sin salir del teléfono
+- ✅ Copia de seguridad en un archivo, sin la clave
+- ✅ Voz de salida: genera audio en español
+- 🟡 Dictado: el panel abre el micrófono; falta comprobar que entiende tu voz
+
+## Interfaz y diagnóstico
+
+- ✅ Panel flotante con etapas, versión reducida y animaciones; historial de tareas con duración, tokens, coste y batería
+- ✅ Diagnóstico interno con 16 pruebas; lo que no se puede ejecutar sale como «sin probar»
+- 🟡 Consumo de batería: NEXUS lo mide, pero falta una medición en uso diario
 
 ## Siguiente
 
-- ⬜ Prueba en el teléfono real con una clave real, y ajustar el agente con lo que falle
-- ⬜ Que NEXUS encadene órdenes de archivos desde la conversación (hoy se manejan en su pantalla)
-- ⬜ Dictar desde el botón flotante sin abrir la aplicación
-- ⬜ Exportar e importar recuerdos y rutinas
-- ⬜ Pruebas en Android 15 y 16
+- ⬜ Pasar el diagnóstico en el Samsung con una clave real y ajustar lo que falle
+- ⬜ Pantalla dividida: implementada con el mismo recorte, falta probarla
+- ⬜ Documentos de Word

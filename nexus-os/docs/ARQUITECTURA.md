@@ -31,16 +31,28 @@ Una conversación que supera unos 1800 tokens pendientes se comprime: lo antiguo
 
 `AgentRunner`: observar → planificar → revisar → confirmar → actuar → comprobar.
 
-- El modelo solo puede devolver una acción de una **lista cerrada** (`AgentAction`). Lo demás ni siquiera se puede representar.
-- `ActionPolicy` decide permitir, confirmar o bloquear. Es código fijo: ni el modelo ni el texto de una página pueden cambiarlo.
-- Tras una confirmación se vuelve a leer la pantalla y se localiza el mismo elemento. Si cambió, no se pulsa nada.
-- «Terminado» solo cuenta como comprobado si el texto que lo prueba está en pantalla.
-- Se detiene con confianza baja, tres acciones sin efecto, repeticiones, dos respuestas no válidas, pantalla protegida o límite de pasos.
-- La pantalla llega al modelo entre marcas y descrita como datos, para reducir el riesgo de que una web le dé órdenes. Reduce, no elimina:
-  la garantía real es la política de acciones.
+- **Planificar.** `LocalPlanner` resuelve sin IA las tareas que entiende por completo. Si algo no encaja, sigue el modelo, que propone etapas.
+- **Lista cerrada.** El modelo solo puede devolver una `AgentAction`. Lo demás ni siquiera se puede representar.
+- **Comprobar.** Espera el efecto hasta unos 3 segundos. «Terminado» exige que el texto que lo prueba esté en pantalla; si no, se le pide una vez que
+  lo demuestre y después se informa como «sin comprobar».
+- **Recuperarse.** Un fallo, una acción sin efecto o un elemento equivocado vuelven al planificador para que cambie de camino. Nunca se repite la misma
+  acción en la misma pantalla: pulsar dos veces «Enviar» sería peor que parar. Los cortes de red se reintentan; un rechazo del proveedor no.
+- **Detenerse.** Cuatro tropiezos seguidos, confianza baja, dos respuestas no válidas, pantalla protegida o límite de pasos.
+- **Permisos.** Tras una confirmación se vuelve a leer la pantalla y se localiza el mismo elemento. Si cambió, no se pulsa nada.
 
-**Lectura de pantalla.** Primero el árbol de accesibilidad: exacto, gratis e inmediato. Solo si apenas hay texto y hay una sesión de captura
-activa se toma **una** imagen y se lee con ML Kit dentro del teléfono. La imagen sale del teléfono únicamente con «Enviar capturas» activado.
+**Lectura de pantalla.** Primero el árbol de accesibilidad. Solo si apenas hay texto y hay una sesión de captura se toma una imagen, recortada a la
+ventana activa, y se lee con ML Kit dentro del teléfono. `FrameMemo` reconoce una pantalla igual y evita repetir OCR y envíos.
+
+## Contenido malicioso
+
+Todo lo que viene de fuera (pantalla, OCR, documentos) es un dato, nunca una orden. Hay tres capas:
+
+1. `InjectionGuard` quita caracteres invisibles y retira las frases que se dirigen a la IA. La tarea queda en alerta: cada acción pide permiso.
+2. `Provenance` compara lo que el agente quiere escribir o buscar con lo que tú pediste. Si aparece algo nuevo, pregunta.
+3. `ActionPolicy` es código fijo que ni el modelo ni una página pueden cambiar. Es la garantía real: las pruebas simulan un modelo completamente
+   engañado y comprueban que no logra hacer nada sensible.
+
+Los resúmenes se piden a un modelo sin herramientas: aunque lo engañen, solo puede devolver texto.
 
 ## Gasto
 

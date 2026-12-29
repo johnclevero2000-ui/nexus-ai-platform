@@ -10,17 +10,26 @@
 | Un número de tarjeta escrito en el chat quedaba en el historial | Revisión de capturas | Los secretos se ocultan antes de guardar y de enviar |
 | El botón flotante tapaba la propia aplicación | Revisión de capturas | Se oculta mientras NEXUS está a la vista |
 | El agente podía decidir sobre una copia antigua de la pantalla | Android emulado | Se vacía la caché de accesibilidad antes de cada lectura |
-| Una captura podía incluir otra ventana protegida en pantalla dividida | Revisión tras un fallo | Si hay alguna ventana protegida a la vista, no se captura (falta probarlo en pantalla dividida) |
+| La captura incluía lo que se veía detrás de un aviso, incluso una contraseña | Android emulado | Se recorta a la ventana activa antes de leer o enviar |
+| «Escribe hola y envíalo» se tomaba como texto literal al resolverlo sin IA | Android emulado | Si detrás de la «y» hay otra orden, decide la IA |
+| «Compartir informe» podía cerrar la aplicación | Android emulado | El texto con «%» ya no se interpreta como formato |
+| El script de firma podía sobrescribir una firma si GitHub no respondía, y su respaldo no iba cifrado | Revisión pedida por el usuario | Se detiene ante la duda; respaldo cifrado; 18 pruebas |
+| El agente pedía permiso hasta para navegar por los ajustes | Android emulado | Solo pregunta en botones e interruptores |
 
 ## Límites conocidos
 
-- **Sin clave no se ha hablado con ningún modelo real.** Hasta ahora solo se ha consultado el catálogo público.
-- **Rutinas:** Android puede retrasarlas para ahorrar batería. Los recordatorios sí son puntuales.
-- **Ocultar secretos** funciona por patrones: no reconoce todo. No escribas contraseñas en el chat.
+- **Ningún modelo real ha respondido todavía.** Hace falta tu clave: se prueba desde *Ajustes → Diagnóstico*.
+- **«Comprobado en pantalla»** significa que se ve el texto esperado. No garantiza que la otra aplicación terminara bien, por ejemplo que un mensaje se
+  entregara.
+- **Instrucciones maliciosas:** ningún filtro las reconoce todas. Por eso las acciones sensibles piden permiso siempre; lee lo que apruebas.
+- **El modelo de visión** puede recibir una imagen con un texto engañoso que el OCR no leyó. Sus acciones pasan por los mismos permisos.
+- **Ocultar secretos** funciona por patrones: no escribas contraseñas en el chat.
 - **Aplicaciones protegidas:** los bancos se reconocen por nombre. Si usas uno que no aparece marcado, añádelo en *Ajustes → Aplicaciones protegidas*.
+- **El modelo más económico** puede planificar peor. Si las tareas fallan mucho, apaga el ahorro extremo y elige otro modelo.
+- **Batería:** Android solo informa el consumo de todo el teléfono, no el de cada aplicación.
+- **Rutinas:** Android puede retrasarlas para ahorrar batería. Los recordatorios sí son puntuales.
 - **Aplicaciones con protección de captura** salen en negro. Es una decisión de Android y se respeta.
-- **Páginas web:** un texto malicioso puede intentar engañar al modelo. Las acciones sensibles piden permiso, pero lee siempre lo que apruebas.
-- **La clave de firma** en la caché de GitHub caduca tras unos 7 días sin compilar. El manual explica cómo fijarla.
+- **La copia de seguridad** no va cifrada.
 
 ## Dónde ver los errores
 
