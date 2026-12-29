@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexus.os.AppGraph
+import com.nexus.os.assistant.AssistantEngine
 import com.nexus.os.assistant.Mode
 import com.nexus.os.data.Message
 import kotlinx.coroutines.flow.flowOf
@@ -63,7 +64,7 @@ import kotlinx.coroutines.flow.flowOf
 fun NewConversationButton(graph: AppGraph) = IconButton(onClick = { graph.assistant.open(null) }) { Icon(Icons.Rounded.Add, "Nueva conversación") }
 
 @Composable
-fun AssistantScreen(graph: AppGraph, onSettings: () -> Unit) {
+fun AssistantScreen(graph: AppGraph, onReport: (Long) -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val id by graph.assistant.conversation.collectAsStateWithLifecycle()
     val messages by remember(id) { id?.let(graph.dao::messages) ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
@@ -92,7 +93,7 @@ fun AssistantScreen(graph: AppGraph, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         if (messages.isEmpty() && !turn.busy) Welcome(graph, state, voice.level, Modifier.weight(1f), onSettings) { graph.assistant.send(it) }
         else LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(messages, key = { it.id }) { Box(Modifier.animateItem()) { Bubble(it) } }
+            items(messages, key = { it.id }) { Box(Modifier.animateItem()) { Bubble(it, onReport) } }
             if (turn.busy) item("turno") {
                 if (turn.streaming.isNotEmpty()) Bubble(Message(0, 0, "assistant", turn.streaming, 0))
                 else Row(verticalAlignment = Alignment.CenterVertically) { Orb(OrbState.THINKING, size = 44.dp); Hint("Pensando…") }
@@ -150,14 +151,15 @@ private fun Welcome(graph: AppGraph, state: OrbState, level: Float, modifier: Mo
                 Button(onClick = onSettings) { Text("Configurar") }
             }
         }
-        items(listOf("Enciende la linterna", "Recuérdame tomar agua en 30 minutos", "Lee mis notificaciones", "¿Qué puedes hacer?")) { s ->
+        items(listOf("Haz un informe sobre el volcán Huaynaputina", "Enciende la linterna", "Recuérdame tomar agua en 30 minutos", "Lee mis notificaciones", "¿Qué puedes hacer?")) { s ->
             SuggestionChip(onClick = { onPick(s) }, label = { Text(s) })
         }
     }
 }
 
 @Composable
-private fun Bubble(m: Message) {
+private fun Bubble(m: Message, onReport: (Long) -> Unit = {}) {
+    val report = m.source.takeIf { it.startsWith(AssistantEngine.REPORT) }?.removePrefix(AssistantEngine.REPORT)?.toLongOrNull()
     val mine = m.role == "user"
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -165,8 +167,11 @@ private fun Bubble(m: Message) {
                 Modifier.widthIn(max = 320.dp)
                     .background(if (mine) MaterialTheme.colorScheme.secondaryContainer else Panel, RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) { SelectionContainer { Text(m.text, color = if (m.source == "error") Alert else MaterialTheme.colorScheme.onSurface) } }
-            if (!mine && m.source.isNotEmpty()) Text(
+            ) {
+                SelectionContainer { Text(m.text, color = if (m.source == "error") Alert else MaterialTheme.colorScheme.onSurface) }
+                if (report != null) Button(onClick = { onReport(report) }) { Text("Abrir informe") }
+            }
+            if (!mine && m.source.isNotEmpty() && report == null) Text(
                 when (m.source) { "local" -> "En el teléfono · 0 tokens"; "resumen" -> "OpenUncensored"; "caché" -> "Caché · 0 tokens"; "agente" -> "Agente"; "error" -> "Error"; else -> m.source },
                 Modifier.padding(start = 8.dp, top = 2.dp), style = MaterialTheme.typography.labelSmall, color = Mist,
             )

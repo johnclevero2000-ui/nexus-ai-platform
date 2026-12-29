@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,6 +63,7 @@ fun AutomationScreen(graph: AppGraph, onPage: (Page) -> Unit) {
                 NexusCard(Modifier.weight(1f).clickable { onPage(Page.TERMINAL) }) { Icon(Icons.Rounded.Terminal, null, tint = Turquoise); Text("Terminal") }
             }
         }
+        item { NexusCard(Modifier.clickable { onPage(Page.RESEARCH) }, highlight = true) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.TravelExplore, null, tint = Turquoise); Column { Text("Investigar"); Hint("Busca en internet y prepara un informe con fuentes") } } } }
         item { SectionTitle("Rutinas") }
         items(routines, key = { "r${it.id}" }) { r ->
             NexusCard(Modifier.clickable { editing = r }) {

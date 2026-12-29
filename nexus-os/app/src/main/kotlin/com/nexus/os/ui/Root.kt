@@ -45,20 +45,21 @@ enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     SETTINGS("Ajustes", "Configuración", Icons.Rounded.Tune),
 }
 
-enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad") }
+enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad"), RESEARCH("Investigar") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NexusRoot(graph: AppGraph) {
     var tab by rememberSaveable { mutableStateOf(Tab.ASSISTANT) }
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
+    var report by rememberSaveable { mutableStateOf<Long?>(null) }
     BackHandler(enabled = page != null || tab != Tab.ASSISTANT) { if (page != null) page = null else tab = Tab.ASSISTANT }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(page?.title ?: tab.title) },
-                navigationIcon = { if (page != null) IconButton(onClick = { page = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") } },
+                navigationIcon = { if (page != null) IconButton(onClick = { if (page == Page.RESEARCH && report != null) report = null else page = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") } },
                 actions = { if (page == null && tab == Tab.ASSISTANT) NewConversationButton(graph) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Night),
             )
@@ -67,7 +68,7 @@ fun NexusRoot(graph: AppGraph) {
             NavigationBar(containerColor = Panel) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
-                        selected = t == tab, onClick = { tab = t; page = null },
+                        selected = t == tab, onClick = { tab = t; page = null; report = null },
                         icon = { Icon(t.icon, null) }, label = { Text(t.label, maxLines = 1) },
                     )
                 }
@@ -83,8 +84,9 @@ fun NexusRoot(graph: AppGraph) {
                     Page.APPS -> AppsScreen(graph)
                     Page.DIAGNOSTICS -> DiagnosticsScreen(graph)
                     Page.BACKUP -> BackupScreen(graph)
+                    Page.RESEARCH -> ResearchScreen(graph, report) { report = it }
                     null -> when (t) {
-                        Tab.ASSISTANT -> AssistantScreen(graph) { tab = Tab.SETTINGS }
+                        Tab.ASSISTANT -> AssistantScreen(graph, onReport = { report = it; page = Page.RESEARCH }) { tab = Tab.SETTINGS }
                         Tab.HISTORY -> HistoryScreen(graph) { graph.assistant.open(it); tab = Tab.ASSISTANT }
                         Tab.AUTOMATION -> AutomationScreen(graph) { page = it }
                         Tab.USAGE -> UsageScreen(graph)

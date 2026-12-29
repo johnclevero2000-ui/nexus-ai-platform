@@ -100,8 +100,31 @@ data class TaskRecord(
     val batteryMah: Double?,
 )
 
+/** Informe de una investigación, con sus fuentes en JSON y lo que no cuadró al comprobarlo. */
+@Entity(tableName = "reports", indices = [Index("at")])
+data class Report(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val topic: String,
+    val title: String,
+    val markdown: String,
+    val sources: String,
+    val notes: String,
+    /** Vacío si se hizo sin IA. */
+    val model: String,
+    val engines: String,
+    val seconds: Int,
+    val tokens: Int,
+    val costUsd: Double,
+)
+
 @Dao
 interface NexusDao {
+    // Informes
+    @Insert suspend fun insert(r: Report): Long
+    @Query("SELECT * FROM reports ORDER BY id DESC") fun reports(): Flow<List<Report>>
+    @Query("DELETE FROM reports WHERE id = :id") suspend fun deleteReport(id: Long)
+
     // Tareas
     @Insert suspend fun insert(t: TaskRecord): Long
     @Query("SELECT * FROM tasks ORDER BY id DESC LIMIT 200") fun tasks(): Flow<List<TaskRecord>>
@@ -172,9 +195,9 @@ interface NexusDao {
 }
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class, Report::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class NexusDatabase : RoomDatabase() {
     abstract fun dao(): NexusDao

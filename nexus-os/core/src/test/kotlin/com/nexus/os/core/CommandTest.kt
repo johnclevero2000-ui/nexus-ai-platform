@@ -79,6 +79,14 @@ class CommandTest {
         assertNull(Schedule.next(seven, emptySet(), now))
     }
 
+    @Test fun investigaciones() {
+        for (s in listOf("Haz un informe sobre el volcán Huaynaputina", "investiga el volcán Huaynaputina", "Investiga en internet sobre el volcán Huaynaputina",
+            "busca en la red el volcán Huaynaputina y haz un informe", "Busca información sobre el volcán Huaynaputina y hazme un informe", "Nexus, quiero un informe detallado sobre el volcán Huaynaputina",
+            "busca en internet el volcán Huaynaputina para hacer un informe completo")) assertEquals(s, LocalCommand.Research("el volcán Huaynaputina"), p(s))
+        assertEquals(LocalCommand.WebSearch("volcanes"), p("busca volcanes"))
+        assertEquals(LocalCommand.SummarizeFile("informe.txt"), p("resume el archivo informe.txt"))
+    }
+
     @Test fun ordenesDeArchivos() {
         assertEquals(LocalCommand.CreateNote("compras", "Leche y pan"), p("crea una nota llamada compras que diga Leche y pan"))
         assertEquals(LocalCommand.CreateNote("nota 2026-12-28 21.00", "llamar a Luz"), p("crea una nota que diga llamar a Luz"))

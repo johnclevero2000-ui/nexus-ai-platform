@@ -27,6 +27,12 @@ import com.nexus.os.device.PowerMeter
 import com.nexus.os.diagnostics.Diagnostics
 import com.nexus.os.files.DocumentReader
 import com.nexus.os.files.FileStore
+import com.nexus.os.research.ReportPdf
+import com.nexus.os.research.ResearchEngine
+import com.nexus.os.research.ResearchService
+import com.nexus.os.research.SearchProvider
+import com.nexus.os.research.WebReader
+import com.nexus.os.research.WebSearch
 import com.nexus.os.screen.NexusAccessibilityService
 import com.nexus.os.screen.Ocr
 import com.nexus.os.screen.PageReader
@@ -85,7 +91,13 @@ open class NexusApp : Application() {
 }
 
 /** Dependencias de la aplicación, creadas una sola vez y sin bibliotecas de inyección. */
-class AppGraph(app: Application, baseUrl: String = OpenUncensoredClient.BASE_URL) {
+class AppGraph(
+    app: Application,
+    baseUrl: String = OpenUncensoredClient.BASE_URL,
+    /** Solo para pruebas: páginas de un servidor en el propio teléfono y un buscador simulado. */
+    localPages: Boolean = false,
+    search: SearchProvider = WebSearch(),
+) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val visible = VisibleActivity()
     private val database = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").build()
@@ -114,7 +126,9 @@ class AppGraph(app: Application, baseUrl: String = OpenUncensoredClient.BASE_URL
     val diagnostics by lazy { Diagnostics(app, this) }
     val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)
     val agent: AgentController = AgentController(scope, screen, ai, secrets::hasApiKey, settings, dao, power, log, SessionNotice(app), app.packageName) { action, service -> commands.open(action, service) }
-    val assistant = AssistantEngine(scope, dao, ai, commands, agent, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
+    val research = ResearchEngine(scope, WebReader(app, localPages), search, ai, secrets::hasApiKey, dao, log) { on -> ResearchService.keepAlive(app, on) }
+    val reportPdf = ReportPdf(app)
+    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
     /** Reprograma una rutina cuando su ejecución actual ya terminó. */
     fun scheduleLater(r: Routine) { scope.launch { delay(3_000); dao.routine(r.id)?.let(routines::schedule) } }

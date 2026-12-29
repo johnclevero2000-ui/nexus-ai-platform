@@ -56,6 +56,7 @@ enum class Check(val title: String, val about: String, val ai: Boolean = false, 
     ACCESSIBILITY("Accesibilidad y lectura de pantalla", "Abre los ajustes de Android, los lee y vuelve"),
     AGENT("Agente sin IA", "Tarea real de dos pasos, sin tokens"),
     WEB("Navegación web", "Abre example.com y comprueba que lo lee"),
+    RESEARCH("Búsqueda para informes", "Busca en internet y lee dos páginas, sin gastar"),
     CAPTURE("Captura de pantalla", "Si iniciaste una sesión de captura"),
     TERMUX("Termux", "Ejecuta una orden inofensiva y recoge la salida"),
     SPEECH("Voz de salida", "Genera audio y mide el resultado"),
@@ -97,6 +98,7 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
                 Check.AGENT -> agent("abre Ajustes y baja")
                 Check.WEB -> web()
                 Check.CAPTURE -> capture()
+                Check.RESEARCH -> research()
                 Check.TERMUX -> termux()
                 Check.SPEECH -> speech()
                 Check.USAGE -> usage()
@@ -243,6 +245,16 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
         comeBack()
         return if (seen != null) Outcome(Level.OK, "Abrí y leí la página en ${seen.appLabel}")
         else Outcome(Level.FAIL, "Se abrió el navegador, pero no pude leer la página en 25 s. Si apareció una bienvenida o un aviso, acéptalo tú y repite")
+    }
+
+    private suspend fun research(): Outcome {
+        val (engine, hits, read) = graph.research.probe("historia de Moquegua")
+        return when {
+            hits == 0 -> Outcome(Level.FAIL, "Ningún buscador respondió. Comprueba tu conexión")
+            read == 0 -> Outcome(Level.FAIL, "$engine dio $hits resultados, pero no pude leer ninguna página")
+            engine == "Wikipedia" -> Outcome(Level.WARN, "Solo respondió Wikipedia; los buscadores no. Los informes tendrán menos fuentes")
+            else -> Outcome(Level.OK, "$engine: $hits resultados. Páginas leídas: $read")
+        }
     }
 
     private suspend fun termux(): Outcome {

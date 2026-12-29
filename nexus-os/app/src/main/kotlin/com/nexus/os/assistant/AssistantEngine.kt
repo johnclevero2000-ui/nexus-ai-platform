@@ -11,6 +11,7 @@ import com.nexus.os.core.command.LocalCommand
 import com.nexus.os.core.command.LocalCommandParser
 import com.nexus.os.core.memory.MemoryExtractor
 import com.nexus.os.core.memory.MemoryRanker
+import com.nexus.os.core.research.Depth
 import com.nexus.os.core.safety.Redactor
 import com.nexus.os.core.util.clip
 import com.nexus.os.core.util.fold
@@ -20,6 +21,7 @@ import com.nexus.os.data.Memory
 import com.nexus.os.data.Message
 import com.nexus.os.data.NexusDao
 import com.nexus.os.data.SettingsStore
+import com.nexus.os.research.ResearchEngine
 import com.nexus.os.voice.Speaker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +47,7 @@ class AssistantEngine(
     private val ai: AiEngine,
     private val commands: CommandExecutor,
     private val agent: AgentController,
+    private val research: ResearchEngine,
     private val settings: SettingsStore,
     private val speaker: Speaker,
     private val log: EventLog,
@@ -58,7 +61,7 @@ class AssistantEngine(
 
     fun open(id: Long?) { if (!_turn.value.busy) _conversation.value = id }
 
-    fun stop() { job?.cancel(); agent.stop("Detenido por ti"); speaker.stop() }
+    fun stop() { job?.cancel(); agent.stop("Detenido por ti"); research.cancel(); speaker.stop() }
 
     /** [spoken] indica que la orden llegó por voz: entonces se contesta también en voz alta. */
     fun send(input: String, mode: Mode = Mode.AUTO, spoken: Boolean = false, fromOverlay: Boolean = false) {
@@ -68,7 +71,7 @@ class AssistantEngine(
         val safe = Redactor.redact(text)
         val local = if (mode == Mode.CHAT) null else LocalCommandParser.parse(text, LocalDateTime.now())
         val stopping = local == LocalCommand.Stop
-        val wasActive = _turn.value.busy || agent.state.value.running
+        val wasActive = _turn.value.busy || agent.state.value.running || research.state.value.running
         if (stopping) stop() else if (_turn.value.busy) return
         val previous = job
         _turn.value = TurnState(busy = true)
@@ -80,6 +83,7 @@ class AssistantEngine(
                 val userMessage = dao.add(Message(conversationId = id, role = "user", text = safe, createdAt = now()))
                 when {
                     stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
+                    local is LocalCommand.Research -> investigate(id, safe, spoken, fromOverlay)
                     local != null -> commands.run(local, background = fromOverlay).let {
                         reply(id, it.text, it.source, it.speak || spoken)
                         if (fromOverlay) show(it.text)
@@ -100,6 +104,21 @@ class AssistantEngine(
         }
     }
 
+    /** El tema se vuelve a sacar del texto ya sin secretos: es lo que saldrá hacia el buscador. */
+    private suspend fun investigate(id: Long, text: String, spoken: Boolean, fromOverlay: Boolean) {
+        val topic = (LocalCommandParser.parse(text, LocalDateTime.now()) as? LocalCommand.Research)?.topic ?: text
+        val wide = Regex("\\b(detallad[oa]|complet[oa]|profund[oa]|a fondo)\\b").containsMatchIn(text.fold())
+        val depth = if (wide) Depth.DEEP else if (settings.value.saver) Depth.QUICK else Depth.NORMAL
+        val error = research.start(topic, depth) { report, problem ->
+            val message = if (report != null) "Informe listo: ${report.title}" + (if (report.model.isEmpty()) "\nLo hice sin IA: son fragmentos de cada fuente." else "") else problem
+            reply(id, message, if (report != null) "$REPORT${report.id}" else "error", spoken)
+            if (fromOverlay) show(message)
+        }
+        val answer = error ?: "Investigo «${topic.clip(80)}» en ${depth.sources} fuentes. Tardaré entre uno y tres minutos; puedes seguir usando el teléfono."
+        reply(id, answer, if (error == null) "local" else "error", false)
+        if (fromOverlay) show(answer)
+    }
+
     private suspend fun task(id: Long, text: String, spoken: Boolean) {
         val error = agent.start(text) { result ->
             reply(id, AgentController.text(result), "agente", spoken)
@@ -110,7 +129,7 @@ class AssistantEngine(
     private suspend fun chat(id: Long, userMessage: Long, text: String, spoken: Boolean): String {
         val c = dao.conversation(id) ?: return ""
         val profile = settings.value.profile
-        val history = dao.messagesAfter(id, c.summarizedUpTo).filter { it.id != userMessage && it.source !in NOT_CONTEXT }
+        val history = dao.messagesAfter(id, c.summarizedUpTo).filter { it.id != userMessage && inContext(it) }
         val memories = dao.allMemories().let { all -> MemoryRanker.rank(text, all.map { it.text }, profile.memories).map { all[it].text } }
         val messages = ContextBuilder.build(
             system = SYSTEM + (if (settings.value.saver) " Contesta en menos de 80 palabras salvo que pidan detalle." else "") + " Hoy es ${LocalDate.now()}.",
@@ -151,7 +170,7 @@ class AssistantEngine(
     /** Cuando la conversación crece, sustituye lo antiguo por un resumen. Si falla se intenta en el siguiente turno. */
     private suspend fun compress(id: Long) {
         val c = dao.conversation(id) ?: return
-        val pending = dao.messagesAfter(id, c.summarizedUpTo).filter { it.source !in NOT_CONTEXT }
+        val pending = dao.messagesAfter(id, c.summarizedUpTo).filter { inContext(it) }
         val n = Compressor.countToCompress(pending.map { ChatMessage(it.role, it.text) }, settings.value.profile.compressAt)
         if (n == 0) return
         try {
@@ -171,11 +190,14 @@ class AssistantEngine(
         if (speak) withContext(Dispatchers.Main) { speaker.speak(text) }
     }
 
+    private fun inContext(m: Message) = m.source !in NOT_CONTEXT && !m.source.startsWith(REPORT)
     private fun now() = System.currentTimeMillis()
 
-    private companion object {
-        val NOT_CONTEXT = setOf("error", "local", "agente")
-        const val SYSTEM = "Eres NEXUS, asistente personal en un teléfono Android. Responde en español, claro y breve, sin tablas. " +
+    companion object {
+        /** Prefijo del origen de un mensaje que enlaza con un informe. */
+        const val REPORT = "informe:"
+        private val NOT_CONTEXT = setOf("error", "local", "agente")
+        private const val SYSTEM = "Eres NEXUS, asistente personal en un teléfono Android. Responde en español, claro y breve, sin tablas. " +
             "No afirmes haber hecho acciones en el teléfono: desde esta conversación no puedes. Si no sabes algo o puede haber cambiado, dilo."
     }
 }

@@ -19,6 +19,7 @@ sealed interface LocalCommand {
     data class CreateNote(val name: String, val text: String) : LocalCommand
     data class ReadFile(val name: String) : LocalCommand
     data class SummarizeFile(val name: String) : LocalCommand
+    data class Research(val topic: String) : LocalCommand
     data object ListFiles : LocalCommand
     data object Diagnose : LocalCommand
     data class Scroll(val down: Boolean) : LocalCommand
@@ -50,6 +51,12 @@ object LocalCommandParser {
     private val FORGET = Regex("^(?:olvida|olvidate de|borra de (?:tu )?memoria)\\s+(?:que\\s+|lo de\\s+)?(.+)$")
     private val SAY = Regex("^(?:di|lee en voz alta|anuncia)\\s+(.+)$")
     private val NOTE = Regex("^(?:crea|haz|escribe|guarda) (?:una |un )?(?:nota|archivo)(?: (?:llamad[ao]|con (?:el )?nombre) ([a-z0-9_ .-]{1,40}?))?(?: (?:que diga|con el texto|con)|:) (.+)$")
+    private val RESEARCH = listOf(
+        Regex("^(?:busca|buscar|buscame|investiga|averigua|consulta)(?: informacion)?(?: en (?:la red|internet|la web|google))?(?: (?:sobre|de|acerca de))? (.+?),? (?:y|para) (?:haz|hazme|hacer|hacerme|crea|creame|crear|dame|prepara|preparame|preparar|escribe|genera) (?:con eso |con ello )?(?:un |el )?(?:informe|reporte|resumen completo)(?: .{0,30})?$"),
+        Regex("^(?:haz|hazme|crea|creame|prepara|preparame|genera|generame|escribe|escribeme|redacta|redactame|dame|quiero|necesito) (?:un |una )?(?:informe|reporte|investigacion)(?: (?:completo|completa|detallado|detallada|breve|corto|corta))? (?:sobre|de|del|acerca de|acerca del) (.+)$"),
+        Regex("^(?:informe|reporte|investigacion) (?:sobre|de|acerca de) (.+)$"),
+        Regex("^investiga(?:me)?(?: en (?:la red|internet|la web))?(?: (?:sobre|acerca de))? (.+)$"),
+    )
     private val READ_FILE = Regex("^(?:lee|leeme|abre|muestra|muestrame) (?:el archivo|la nota|el documento) (.+)$")
     private val SUM_FILE = Regex("^(?:resume|resumeme) (?:el archivo|la nota|el documento) (.+)$")
     private val LIST_FILES = Regex("^(?:lista|listame|muestra|muestrame|que|ver)(?: mis| los| hay en mis)? (?:archivos|notas|documentos)(?: tengo)?$")
@@ -86,6 +93,7 @@ object LocalCommandParser {
             return if (time == null) LocalCommand.RemindWithoutTime(text) else LocalCommand.Remind(text.ifEmpty { "Recordatorio" }, time.at)
         }
         REMEMBER.find(s)?.let { return LocalCommand.Remember(original(input, it.groupValues[1])) }
+        RESEARCH.firstNotNullOfOrNull { it.find(s) }?.let { return LocalCommand.Research(original(input, it.groupValues[1])) }
         FORGET.find(s)?.let { return LocalCommand.Forget(it.groupValues[1]) }
         VOLUME_SET.find(s)?.let { return LocalCommand.SetVolume(it.groupValues[1].toInt().coerceIn(0, 100)) }
         TORCH.find(s)?.let { return LocalCommand.Torch(it.groupValues[1] !in setOf("apaga", "desactiva")) }
