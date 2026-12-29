@@ -10,7 +10,10 @@ import kotlin.concurrent.thread
 /** Servidor HTTP mínimo con el mismo formato que OpenUncensored. */
 class FakeProvider : AutoCloseable {
     private val socket = ServerSocket(0, 20, InetAddress.getByName("127.0.0.1"))
-    val url = "http://127.0.0.1:${socket.localPort}/v1"
+    val site = "http://127.0.0.1:${socket.localPort}"
+    val url = "$site/v1"
+    /** Páginas web de mentira: ruta → HTML. */
+    val pages = java.util.concurrent.ConcurrentHashMap<String, String>()
     val chats = CopyOnWriteArrayList<String>()
     @Volatile var status = 200
     @Volatile var answer: (String) -> String = { "respuesta de prueba" }
@@ -39,6 +42,8 @@ class FakeProvider : AutoCloseable {
         while (n < length) { val r = input.read(raw, n, length - n); if (r < 0) break; n += r }
         val body = raw.decodeToString()
         val (code, out) = when {
+            pages.containsKey(request.split(' ').getOrNull(1)) -> 200 to pages.getValue(request.split(' ')[1])
+            "/favicon" in request -> 404 to ""
             "/models" in request -> 200 to CATALOG
             "/credits" in request -> status to """{"object":"credits","data":{"remaining_usd":4.18}}"""
             status != 200 -> { chats += body; status to """{"error":{"code":"x","message":"y"}}""" }
@@ -52,7 +57,7 @@ class FakeProvider : AutoCloseable {
         }
         val bytes = out.toByteArray()
         s.getOutputStream().apply {
-            write("HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            write("HTTP/1.1 $code X\r\nContent-Type: ${if (request.startsWith("GET /p/")) "text/html; charset=utf-8" else "application/json"}\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
             write(bytes); flush()
         }
     }
