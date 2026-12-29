@@ -24,6 +24,9 @@ if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/term
   adb shell run-as com.termux cat files/home/.termux/termux.properties
   adb shell am force-stop com.termux
 fi
+# Chrome sin su pantalla de bienvenida, para poder probar una habilidad en él desde el principio.
+adb shell "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"
+adb shell am set-debug-app --persistent com.android.chrome
 adb logcat -c
 adb shell am instrument --no-hidden-api-checks -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 # Se guarda ahora: el reinicio del final borra el registro.

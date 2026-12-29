@@ -531,6 +531,11 @@ class DeviceTest {
             db.query("SELECT COUNT(*) FROM tasks").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
             db.query("SELECT COUNT(*) FROM reports").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
         }
+        // De la 0.3 publicada a la que trae habilidades.
+        helper.runMigrationsAndValidate("migracion.db", 4, true).use { db ->
+            db.query("SELECT text FROM memories").use { c -> assertTrue(c.moveToFirst()); assertEquals("de la versión anterior", c.getString(0)) }
+            db.query("SELECT COUNT(*) FROM skills").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
     }
 
     @Test fun h3_documentosLocales(): Unit = runBlocking {
@@ -582,7 +587,7 @@ class DeviceTest {
         shot("i1-diagnostico"); device.swipe(500, 1900, 500, 500, 20); shot("i1-diagnostico-2")
         val r = graph.diagnostics.results.value
         r.forEach { (c, o) -> android.util.Log.i("NEXUS-TEST", "diagnóstico ${o.level} ${c.title}: ${o.detail.replace('\n', '|')}") }
-        for (c in listOf(Check.CATALOG, Check.OCR, Check.ACCESSIBILITY, Check.AGENT, Check.WEB, Check.USAGE)) assertEquals("${c.title}: ${r[c]}", Level.OK, r[c]!!.level)
+        for (c in listOf(Check.CATALOG, Check.OCR, Check.ACCESSIBILITY, Check.AGENT, Check.SKILLS, Check.WEB, Check.USAGE)) assertEquals("${c.title}: ${r[c]}", Level.OK, r[c]!!.level)
         if (graph.termux.installed()) assertEquals("${r[Check.TERMUX]}", Level.OK, r[Check.TERMUX]!!.level)
         assertEquals("sin sesión no presume", Level.SKIPPED, r[Check.CAPTURE]!!.level)
         val report = graph.diagnostics.report()
