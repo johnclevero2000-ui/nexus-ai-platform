@@ -108,6 +108,16 @@ class NexusAccessibilityService : AccessibilityService() {
         ScreenSnapshot(pkg, labelOf(pkg), reader.nodes)
     }
 
+    /** Todas las ventanas de aplicaciones a la vista: con pantalla dividida o un aviso encima, la captura las incluye a todas. */
+    suspend fun allVisible(): List<ScreenSnapshot> = withContext(Dispatchers.Default) {
+        clearCache()
+        windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.mapNotNull { w ->
+            val root = w.root ?: return@mapNotNull null
+            val pkg = root.packageName?.toString() ?: return@mapNotNull null
+            ScreenSnapshot(pkg, labelOf(pkg), NodeReader().read(root).nodes)
+        }
+    }
+
     private fun labelOf(pkg: String) = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
 
     fun click(id: Int): Boolean {

@@ -21,6 +21,8 @@ class ScreenReader(private val ocr: Ocr, private val settings: SettingsStore) {
         val sparse = tree.nodes.count { it.label.isNotBlank() } < 4
         if (!sparse || capture == null || tree.packageName == service.packageName || detector().blockedScreen(tree) != null) return tree
 
+        // La imagen abarca toda la pantalla: basta una ventana protegida a la vista para no capturar nada.
+        if (service.allVisible().any { it.packageName == service.packageName || detector().blockedScreen(it) != null }) return tree
         val bitmap = capture.grab() ?: return tree
         val lines = runCatching { ocr.read(bitmap, service.overlay.bounds()) }.getOrDefault(emptyList())
         val seen = tree.copy(nodes = lines, fromOcr = true)

@@ -2,6 +2,8 @@
 # Ejecuta las pruebas instrumentadas en el dispositivo conectado y guarda informe, capturas y registro.
 set -uo pipefail
 out=device-report; mkdir -p "$out"
+# El emulador a veces tapa la pantalla con «System UI isn't responding».
+adb shell settings put global hide_error_dialogs 1
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
