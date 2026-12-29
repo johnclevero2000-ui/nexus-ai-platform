@@ -29,15 +29,15 @@ class PointerOverlay(private val service: NexusAccessibilityService) {
         main.removeCallbacksAndMessages(null)
         val v = view ?: PointerView(service).also { view = it; wm.addView(it, params(touchable = false)) }
         v.box = RectF(b.left - 4 * density, b.top - 4 * density, b.right + 4 * density, b.bottom + 4 * density)
-        v.x0 = b.centerX.toFloat(); v.y0 = b.centerY.toFloat(); v.pressed = false
+        v.x0 = b.centerX.toFloat(); v.y0 = b.centerY.toFloat(); v.marking = false
         v.invalidate()
     }
 
     /** Marca el toque un momento y deja solo el cursor. */
     fun pressed() {
         val v = view ?: return
-        v.pressed = true; v.invalidate()
-        main.postDelayed({ v.box = null; v.pressed = false; v.invalidate() }, 450)
+        v.marking = true; v.invalidate()
+        main.postDelayed({ v.box = null; v.marking = false; v.invalidate() }, 450)
     }
 
     /** Verdadero si estaba a la vista. */
@@ -80,7 +80,7 @@ class PointerOverlay(private val service: NexusAccessibilityService) {
         var box: RectF? = null
         var x0 = 0f
         var y0 = 0f
-        var pressed = false
+        var marking = false
         private val d = resources.displayMetrics.density
         private val place = IntArray(2)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * d; color = Color.parseColor("#1FE5D0") }
@@ -94,8 +94,8 @@ class PointerOverlay(private val service: NexusAccessibilityService) {
             getLocationOnScreen(place)
             c.translate(-place[0].toFloat(), -place[1].toFloat())
             box?.let { c.drawRoundRect(it, 12 * d, 12 * d, fill); c.drawRoundRect(it, 12 * d, 12 * d, stroke) }
-            if (pressed) c.drawCircle(x0, y0, 30 * d, fill)
-            c.drawCircle(x0, y0, (if (pressed) 20 else 11) * d, stroke)
+            if (marking) c.drawCircle(x0, y0, 30 * d, fill)
+            c.drawCircle(x0, y0, (if (marking) 20 else 11) * d, stroke)
             c.drawCircle(x0, y0, 4 * d, core)
         }
     }
