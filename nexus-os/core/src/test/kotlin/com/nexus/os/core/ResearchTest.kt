@@ -57,6 +57,8 @@ class ResearchTest {
         assertEquals("", Passages.relevant("a\nb", "x", 100))
     }
 
+    @Test fun quitaLasNotasDeLaPagina() = assertEquals("Un volcán activo. Historia", Passages.withoutNotes("Un volcán[1][23] activo.[cita requerida] Historia[editar]"))
+
     @Test fun planificaAunqueElModeloFalle() {
         assertEquals(listOf("volcán Huaynaputina historia", "erupción 1600 efectos"), ResearchPrompts.queries("```json\n{\"queries\":[\"volcán Huaynaputina historia\",\"erupción 1600 efectos\",\"x\"]}\n```", 3))
         assertEquals(emptyList<String>(), ResearchPrompts.queries("no sé", 3))

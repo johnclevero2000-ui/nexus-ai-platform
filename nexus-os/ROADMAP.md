@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 29 de diciembre de 2026, versión 0.2.
+Estado al 29 de diciembre de 2026, versión 0.3.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
@@ -22,6 +22,17 @@ clave real · ⬜ pendiente
 - ✅ Memoria persistente que aprende datos claros, sustituye los que quedan viejos y avisa
 - 🧪 Caché, también para la misma pregunta escrita de otra forma
 - 🟡 Respuestas, visión y planificación de modelos reales: hasta ahora se probó contra un proveedor simulado con el mismo formato
+
+## Investigar en internet
+
+- ✅ Busca en DuckDuckGo, Bing o Wikipedia y lee las páginas en el teléfono, sin gastar
+- ✅ Informe sin clave: recopilación de fragmentos breves con sus fuentes. Probado con páginas reales
+- ✅ Informe con IA: planifica búsquedas, envía solo lo relevante y redacta con citas. Probado con un proveedor simulado
+- 🟡 Calidad de la redacción con un modelo real
+- ✅ Comprueba en el teléfono que las citas existan y que las cifras estén en la fuente citada; marca con ⚠ lo que no cuadra
+- ✅ Retira de las páginas los textos que dan órdenes a la IA
+- ✅ Informes guardados, PDF para compartir o guardar, y lectura en voz alta
+- ⬜ Leer PDF encontrados en internet y mostrar gráficos
 
 ## Agente
 
@@ -50,7 +61,7 @@ clave real · ⬜ pendiente
 ## Interfaz y diagnóstico
 
 - ✅ Panel flotante con etapas, versión reducida y animaciones; historial de tareas con duración, tokens, coste y batería
-- ✅ Diagnóstico interno con 16 pruebas; lo que no se puede ejecutar sale como «sin probar»
+- ✅ Diagnóstico interno con 17 pruebas; lo que no se puede ejecutar sale como «sin probar»
 - 🟡 Consumo de batería: NEXUS lo mide, pero falta una medición en uso diario
 
 ## Siguiente

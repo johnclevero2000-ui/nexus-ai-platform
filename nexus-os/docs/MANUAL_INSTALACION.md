@@ -52,6 +52,7 @@ Para que las rutinas no se retrasen, quita a NEXUS de las aplicaciones en suspen
 - **Órdenes sin gasto:** «enciende la linterna», «recuérdame llamar a mamá mañana a las 8», «recuerda que soy alérgico al polvo», «abre YouTube».
 - **Conversar:** escribe o toca el micrófono.
 - **Tareas de varios pasos:** «abre YouTube y busca huaynos». Verás cada paso en el panel flotante.
+- **Hacer un informe:** «haz un informe sobre el volcán Huaynaputina», o *Rutinas → Investigar* para elegir la profundidad. Se guarda y se comparte en PDF.
 - **Leer o resumir una página:** ábrela y toca el botón flotante **N**.
 - **Parar:** botón rojo **DETENER**, bajar el volumen con el botón físico, o decir «detente» en NEXUS.
 

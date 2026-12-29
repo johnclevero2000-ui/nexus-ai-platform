@@ -20,6 +20,9 @@ enum class Depth(val label: String, val queries: Int, val sources: Int, val char
 data class Source(val number: Int, val title: String, val url: String, val text: String, val suspicious: Boolean = false)
 
 object Passages {
+    private val NOTES = Regex("\\[(?:\\d{1,3}|nota \\d+|editar(?: · editar código)?|cita requerida|note \\d+|citation needed|edit)]\u200B?")
+    fun withoutNotes(text: String): String = NOTES.replace(text, "")
+
     /** Trozos de lectura cómoda, sin menús ni líneas sueltas. */
     fun split(text: String, size: Int = 480): List<String> {
         val out = mutableListOf<String>()

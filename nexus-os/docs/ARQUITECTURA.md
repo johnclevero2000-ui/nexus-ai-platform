@@ -54,6 +54,17 @@ Todo lo que viene de fuera (pantalla, OCR, documentos) es un dato, nunca una ord
 
 Los resúmenes se piden a un modelo sin herramientas: aunque lo engañen, solo puede devolver texto.
 
+## Investigar
+
+`ResearchEngine`: planificar → buscar → leer → (completar) → redactar → comprobar.
+
+- **Buscar y leer** ocurre en un navegador interno (`WebReader`) sin tus cookies ni cuentas. Solo abre páginas públicas con HTTPS; las direcciones de
+  la red de casa, los archivos y las descargas están bloqueados, también si las pide la página.
+- **Elegir fuentes** (`SourcePicker`): como máximo dos páginas por sitio, y a igualdad primero las institucionales.
+- **Ahorrar:** `Passages` escoge en el teléfono los fragmentos que responden al tema. A la IA van unos 2000 caracteres por página, no la página entera.
+- **Comprobar** (`CitationChecker`): sin IA, revisa que cada cita exista y que cada cifra esté en la fuente citada.
+- **Sin clave o sin saldo** el informe es una recopilación de fragmentos breves, y lo dice.
+
 ## Gasto
 
 `AiEngine` es el único camino hacia el proveedor. Antes de llamar reserva el **peor caso** (entrada estimada + salida máxima, al precio más
@@ -69,6 +80,7 @@ conexión se corta a medias, anota una estimación.
 | Texto de la pantalla | Memoria, no se guarda | Al hacer una tarea o pedir un resumen |
 | Capturas | Memoria, no se guardan | Solo con el permiso activado |
 | Notificaciones | No se guardan | No |
+| Tema de una investigación | Room | Hacia el buscador y las páginas visitadas; con clave, también hacia OpenUncensored |
 
 Contraseñas, tarjetas, códigos y claves se sustituyen por «[oculto]» antes de guardar o enviar. Es un filtro por patrones: ayuda, pero no
 reconoce cualquier secreto posible.

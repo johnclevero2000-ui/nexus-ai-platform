@@ -18,6 +18,11 @@
 
 ## Límites conocidos
 
+- **Informes:** NEXUS comprueba citas y cifras, no la interpretación. Un informe puede estar bien citado y aun así equivocarse; revisa lo importante
+  en las fuentes.
+- **Buscadores:** pueden pedir verificar que eres una persona. NEXUS no intenta saltárselo: usa el siguiente o se queda con Wikipedia.
+- **Páginas de pago o con sesión** no se leen: el lector no usa tus cuentas. Los PDF de internet tampoco, por ahora.
+- **La copia de seguridad** todavía no incluye los informes; guárdalos en PDF.
 - **Ningún modelo real ha respondido todavía.** Hace falta tu clave: se prueba desde *Ajustes → Diagnóstico*.
 - **«Comprobado en pantalla»** significa que se ve el texto esperado. No garantiza que la otra aplicación terminara bien, por ejemplo que un mensaje se
   entregara.

@@ -7,6 +7,7 @@ import com.nexus.os.core.ai.Role
 import com.nexus.os.core.research.CitationChecker
 import com.nexus.os.core.research.Depth
 import com.nexus.os.core.research.Hit
+import com.nexus.os.core.research.Passages
 import com.nexus.os.core.research.PlainReport
 import com.nexus.os.core.research.ReportFormat
 import com.nexus.os.core.research.ResearchPrompts
@@ -52,6 +53,8 @@ class ResearchEngine(
     private val hasKey: () -> Boolean,
     private val dao: NexusDao,
     private val log: EventLog,
+    /** Páginas por sitio, para no depender de una sola voz. */
+    private val perDomain: Int = 2,
     /** Mantiene viva la app mientras trabaja, aunque el usuario cambie a otra. */
     private val keepAlive: (Boolean) -> Unit,
 ) {
@@ -116,7 +119,7 @@ class ResearchEngine(
                     stage("Buscando «${q.clip(60)}»")
                     provider.search(this, q).also { if (it.engine.isNotEmpty()) engines += it.engine }.hits
                 }
-                val candidates = SourcePicker.pick(searches, target * 2 + 2, exclude = visited)
+                val candidates = SourcePicker.pick(searches, target * 2 + 2, perDomain, visited)
                 for (h in candidates) {
                     if (found.size >= target) break
                     visited += h.url
@@ -135,7 +138,7 @@ class ResearchEngine(
 
         val notes = mutableListOf<String>()
         if (sources.any { it.suspicious }) notes += "Una fuente contenía texto que intentaba dar órdenes a la IA. Se retiró."
-        if (sources.size < 3) notes += "Solo se pudieron leer ${sources.size} fuentes: toma el informe con cautela."
+        if (sources.size < 3) notes += "Fuentes leídas: ${sources.size}. Son pocas: toma el informe con cautela."
         var model = ""
         val markdown = if (noAi == null) try {
             stage("Redactando con ${sources.size} fuentes")
@@ -171,7 +174,8 @@ class ResearchEngine(
         if (problem != null) return null
         val p = page.getOrThrow()
         val title = InjectionGuard.clean(p.title)
-        val text = InjectionGuard.clean(p.text)
+        // Las llamadas a notas de la propia página («[3]») se confundirían con las citas del informe.
+        val text = InjectionGuard.clean(Passages.withoutNotes(p.text))
         return Source(number, if (title.suspicious) domain else p.title, p.url, text.text, text.suspicious || title.suspicious)
     }
 

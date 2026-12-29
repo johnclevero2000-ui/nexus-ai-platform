@@ -126,7 +126,7 @@ class AppGraph(
     val diagnostics by lazy { Diagnostics(app, this) }
     val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)
     val agent: AgentController = AgentController(scope, screen, ai, secrets::hasApiKey, settings, dao, power, log, SessionNotice(app), app.packageName) { action, service -> commands.open(action, service) }
-    val research = ResearchEngine(scope, WebReader(app, localPages), search, ai, secrets::hasApiKey, dao, log) { on -> ResearchService.keepAlive(app, on) }
+    val research = ResearchEngine(scope, WebReader(app, localPages), search, ai, secrets::hasApiKey, dao, log, perDomain = if (localPages) 9 else 2) { on -> ResearchService.keepAlive(app, on) }
     val reportPdf = ReportPdf(app)
     val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
