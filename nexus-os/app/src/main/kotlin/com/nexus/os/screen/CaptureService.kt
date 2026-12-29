@@ -79,6 +79,7 @@ class CaptureService : Service() {
                 withTimeoutOrNull(4_000) {
                     // Con la pantalla quieta, Android puede no dibujar nada nuevo y la imagen no llega nunca: se provoca un redibujo del panel.
                     val nudge = launch { while (true) { delay(200); NexusAccessibilityService.current.value?.overlay?.redraw() } }
+                    var blank = 0
                     suspendCancellableCoroutine<Bitmap> { c ->
                         r.setOnImageAvailableListener({ source ->
                             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
@@ -88,6 +89,8 @@ class CaptureService : Service() {
                                 val full = Bitmap.createBitmap(stride, it.height, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(plane.buffer) }
                                 if (stride == it.width) full else Bitmap.createBitmap(full, 0, 0, it.width, it.height)
                             }
+                            // El primer fotograma puede llegar vacío. Una aplicación protegida también sale así: por eso solo se descartan unos pocos.
+                            if (uniform(bitmap) && blank++ < 4) return@setOnImageAvailableListener
                             if (c.isActive) c.resume(bitmap)
                         }, Handler(Looper.getMainLooper()))
                         d.surface = r.surface
@@ -99,6 +102,13 @@ class CaptureService : Service() {
                 generateSequence { runCatching { r.acquireNextImage() }.getOrNull() }.take(2).forEach { it.close() }
             }
         }
+    }
+
+    private fun uniform(b: Bitmap): Boolean {
+        val first = b.getPixel(b.width / 2, b.height / 2)
+        // Se salta la barra de estado: su reloj no dice nada del resto.
+        for (y in 1..24) for (x in 0..15) if (b.getPixel(b.width * x / 16, b.height * (y + 2) / 28) != first) return false
+        return true
     }
 
     private fun notification(): Notification = Notification.Builder(this, Channels.SESSION)

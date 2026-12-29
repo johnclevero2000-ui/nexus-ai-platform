@@ -89,7 +89,7 @@ class SkillDeviceTest {
 
     /** Toca ENSEÑAR sobre la aplicación abierta, la autoriza y espera a que empiece. */
     private fun startTeaching(authorized: Boolean = false) {
-        press("ENSEÑAR")
+        find(By.text("ENSEÑAR")); if (!authorized) shot("k0-boton"); press("ENSEÑAR")
         press(if (authorized) "Empezar" else "Autorizar y empezar")
         find(By.textStartsWith("APRENDIENDO"), "el indicador")
         Thread.sleep(2_500)

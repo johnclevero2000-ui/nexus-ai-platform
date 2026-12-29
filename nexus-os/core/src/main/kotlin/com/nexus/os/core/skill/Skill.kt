@@ -50,7 +50,8 @@ data class Target(
     fun name(): String = when {
         pick == Pick.LIST_POSITION -> "el $order.º de la lista"
         label.isNotEmpty() -> "«${label.clip(50)}»"
-        hint.isNotEmpty() -> "«${hint.clip(40)}»"
+        // La pista incluye al final el identificador, que sirve para reconocer el campo pero no le dice nada a una persona.
+        hint.isNotEmpty() -> "«${hint.removeSuffix(viewId.replace('_', ' ')).trim().ifEmpty { hint }.clip(40)}»"
         viewId.isNotEmpty() -> "«${viewId.replace('_', ' ').clip(40)}»"
         else -> "un punto de la pantalla"
     }

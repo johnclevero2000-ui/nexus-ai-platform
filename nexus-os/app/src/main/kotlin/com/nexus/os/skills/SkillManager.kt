@@ -254,6 +254,8 @@ class SkillManager(
         }
     }
 
+    private companion object { const val PAUSED = "En pausa" }
+
     /** Botón PAUSAR: se detiene antes del siguiente paso. */
     fun pause() { pauseRequested = true; NexusAccessibilityService.current.value?.overlay?.step(agent.state.value.let { it.copy(steps = it.steps + "Pausa al terminar este paso…") }) }
 
@@ -270,7 +272,7 @@ class SkillManager(
         override suspend fun checkpoint(number: Int, step: SkillStep): Help? {
             if (!pauseRequested) return null
             pauseRequested = false
-            return ask(number, step, "En pausa", "Siguiente paso, $number: ${Template.fill(step.describe(), values)}", false, "Seguir")
+            return ask(number, step, PAUSED, "Siguiente paso, $number: ${Template.fill(step.describe(), values)}", false, "Seguir")
         }
 
         override suspend fun help(number: Int, step: SkillStep, reason: String, done: Boolean): Help =
@@ -281,7 +283,8 @@ class SkillManager(
             while (true) {
                 val answer = CompletableDeferred<String>()
                 val options = buildList {
-                    add("Enseñar el paso"); add(go); add("Saltar")
+                    if (title == PAUSED) { add(go); add("Enseñar el paso") } else { add("Enseñar el paso"); add(go) }
+                    add("Saltar")
                     if (!done && hasKey() && step.target != null && !step.target!!.onlyPosition) add("Preguntar a la IA")
                 }
                 withContext(Dispatchers.Main) { service.overlay.choose(title, message, options.map { o -> o to { answer.complete(o); Unit } }) }

@@ -15,6 +15,7 @@ import com.nexus.os.core.skill.Recording
 import com.nexus.os.core.skill.StepKind
 import com.nexus.os.data.EventLog
 import com.nexus.os.data.SettingsStore
+import com.nexus.os.screen.CaptureService
 import com.nexus.os.screen.NexusAccessibilityService
 import com.nexus.os.screen.NodeReader
 import com.nexus.os.screen.ScreenReader
@@ -76,6 +77,7 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
         try {
             notice.teaching(label)
             service.setTeaching(true)
+            service.pointer.hide()
             service.setEmergencyKey(true)
             service.overlay.teaching(_state.value)
             if (values == null) { check(open()) { "Android no permitió abrir $label" }; r.begin(pkg) } else r.resume(pkg)
@@ -119,23 +121,30 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
         val r = recorder ?: return
         service.pointer.pick { x, y ->
             scope.launch(Dispatchers.Main) {
-                val s = screen.observe()
-                if (s == null || !r.isAllowed(s.packageName) || screen.detector().blockedScreen(s) != null || service.overlay.bounds()?.contains(x, y) == true) { hint("Ahí no puedo señalar."); return@launch }
-                r.screen(s, service.keyboardVisible())
-                val node = s.nodes.filter { !it.password && (it.clickable || it.editable) && x in it.box.left..it.box.right && y in it.box.top..it.box.bottom }
+                screen.newTask()
+                var s = screen.observe()
+                // Donde la accesibilidad no ve nada hace falta el OCR, y la primera captura puede no estar lista.
+                for (i in 1..3) { if (s == null || CaptureService.current.value == null || s.nodes.any { it.contains(x, y) && it.label.isNotEmpty() }) break; delay(500); s = screen.observe() }
+                val seen = s
+                if (seen == null || !r.isAllowed(seen.packageName) || screen.detector().blockedScreen(seen) != null || service.overlay.bounds()?.contains(x, y) == true) { hint("Ahí no puedo señalar."); return@launch }
+                r.screen(seen, service.keyboardVisible())
+                val node = seen.nodes.filter { !it.password && (it.clickable || it.editable) && it.contains(x, y) }
                     .minByOrNull { (it.box.right - it.box.left).toLong() * (it.box.bottom - it.box.top) }
                     // Algo que cubre casi toda la pantalla no identifica nada.
-                    ?.takeIf { (it.box.right - it.box.left).toLong() * (it.box.bottom - it.box.top) < s.width.toLong() * s.height * 6 / 10 }
+                    ?.takeIf { (it.box.right - it.box.left).toLong() * (it.box.bottom - it.box.top) < seen.width.toLong() * seen.height * 6 / 10 }
                     ?: ScreenNode(0, "zona", "", Box(x - 24, y - 24, x + 24, y + 24), clickable = true, ocr = true)
                 ignoreClicksUntil = System.currentTimeMillis() + 1_500
-                if (!r.click(s.packageName, node, marked = true)) { hint("Ahora no estoy registrando."); return@launch }
+                if (!r.click(seen.packageName, node, marked = true)) { hint("Ahora no estoy registrando."); return@launch }
                 val ok = if (node.ocr) service.tapAt(x, y) else service.click(node.id)
                 if (!ok) { r.undo(); hint("Ese elemento no respondió.") } else hint("")
                 touch()
+                log.add(EventLog.SKILL, "Señalado: ${r.lastStep().orEmpty()}" + if (seen.fromOcr) " (leído con OCR)" else "")
                 show()
             }
         }
     }
+
+    private fun ScreenNode.contains(x: Int, y: Int) = x in box.left..box.right && y in box.top..box.bottom
 
     /** Lo llama el servicio de accesibilidad con cada aviso de Android. Fuera de una demostración no hace nada. */
     fun onEvent(e: AccessibilityEvent) {
