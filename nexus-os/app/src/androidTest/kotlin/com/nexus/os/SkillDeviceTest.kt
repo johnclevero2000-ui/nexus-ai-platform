@@ -295,7 +295,7 @@ class SkillDeviceTest {
         device.click(400, 1_744)
         runBlocking { withTimeout(15_000) { graph.teacher.state.first { it.count == 2 } } }
         val l = save(finishTeaching(), "Tocar dibujo")
-        assertTrue("${l.skill.steps}", l.skill.steps[1].target!!.label.startsWith("PULSAR"))
+        assertTrue("${l.skill.steps} ${runBlocking { graph.dao.log().first().take(6).map { it.text } }}", l.skill.steps[1].target!!.label.startsWith("PULSAR"))
         val r = start(l, emptyMap()).get()
         assertTrue("$r ${graph.agent.state.value.steps}", r is AgentResult.Completed)
         shot("k7-tocado")

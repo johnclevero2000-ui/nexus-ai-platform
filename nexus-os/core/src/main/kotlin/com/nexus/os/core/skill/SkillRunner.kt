@@ -219,9 +219,10 @@ class SkillRunner(
             val after = look() ?: break
             if (check(after)) here = after else if (after.fingerprint == s.fingerprint) break
         }
-        if (found == null && p.kind == StepKind.TAP && target.role == "campo") {
+        if (found == null && p.kind == StepKind.TAP) {
             // Tocar un campo solo servía para llegar al siguiente, donde se escribe. Si ese ya está a la vista, sobra.
             val next = steps.getOrNull(i + 1)?.takeIf { it.kind == StepKind.TYPE && it.app == p.app }
+                ?.takeIf { target.role == "campo" || Locator.similarity(target.label, it.target!!.hint) >= 0.5 }
             val s = look()
             if (next != null && s != null && s.packageName == p.app && Locator.find(next.target!!, s, editable = true) is Match.Found) {
                 supervisor.onStep(n, "Me adapto: ${target.name()} no hace falta, el campo ya está a la vista")

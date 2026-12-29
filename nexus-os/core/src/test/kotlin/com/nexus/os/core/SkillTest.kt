@@ -249,6 +249,16 @@ class SkillTest {
         assertEquals(250, r.finish().steps[1].target!!.y)
     }
 
+    @Test fun saltaElToqueQueSoloLlevabaAlCampo() {
+        val base = teach(Shop(), "zapatillas")
+        val extra = SkillStep(StepKind.TAP, SHOP, Target(role = "elemento", label = "Buscar producto", x = 500, y = 900))
+        val hint = base.copy(steps = listOf(base.steps[0], extra) + base.steps.drop(1))
+        val shop = Shop(noButton = false)
+        // Aquí «Buscar producto» no es un botón, pero el campo donde se escribe ya se ve.
+        val (o, _) = run(hint, shop, mapOf("producto" to "gorras"))
+        assertTrue("${o.result} ${shop.done}", o.result is AgentResult.Completed)
+    }
+
     @Test fun notaUnToqueQueAndroidNoComunica() {
         val shop = Shop().apply { app = SHOP }
         val r = DemoRecorder(detector, policy, now = { clock })

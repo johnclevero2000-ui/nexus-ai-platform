@@ -26,7 +26,9 @@ import com.nexus.os.graph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -75,7 +77,9 @@ class CaptureService : Service() {
         withContext(Dispatchers.Main.immediate) {
             try {
                 withTimeoutOrNull(4_000) {
-                    suspendCancellableCoroutine { c ->
+                    // Con la pantalla quieta, Android puede no dibujar nada nuevo y la imagen no llega nunca: se provoca un redibujo del panel.
+                    val nudge = launch { while (true) { delay(200); NexusAccessibilityService.current.value?.overlay?.redraw() } }
+                    suspendCancellableCoroutine<Bitmap> { c ->
                         r.setOnImageAvailableListener({ source ->
                             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                             val bitmap = image.use {
@@ -87,8 +91,8 @@ class CaptureService : Service() {
                             if (c.isActive) c.resume(bitmap)
                         }, Handler(Looper.getMainLooper()))
                         d.surface = r.surface
-                    }
-                }
+                    }.also { nudge.cancel() }
+                } ?: null.also { graph.log.add(com.nexus.os.data.EventLog.ERROR, "La captura no devolvió ninguna imagen") }
             } finally {
                 d.surface = null
                 r.setOnImageAvailableListener(null, null)

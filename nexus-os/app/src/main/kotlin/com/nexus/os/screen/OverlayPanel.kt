@@ -61,6 +61,9 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
         Rect(p[0], p[1], p[0] + v.width, p[1] + v.height)
     }
 
+    /** Cambio imperceptible que obliga a Android a componer un fotograma nuevo. */
+    fun redraw() { root?.let { it.alpha = if (it.alpha == 1f) 0.99f else 1f } }
+
     fun setBubbleEnabled(enabled: Boolean) {
         bubble = enabled
         // Si ya hay algo importante en pantalla (una tarea, un permiso, un resultado) no se toca.
