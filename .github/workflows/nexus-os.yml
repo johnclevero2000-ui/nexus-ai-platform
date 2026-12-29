@@ -104,7 +104,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { cache-read-only: false }
       - name: Compilar pruebas
-        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease -PnexusAbi=x86_64
       - name: Liberar disco y activar aceleración
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk"

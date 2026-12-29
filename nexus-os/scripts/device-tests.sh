@@ -17,6 +17,12 @@ if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/term
 fi
 adb logcat -c
 adb shell am instrument --no-hidden-api-checks -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
+
+# La misma APK optimizada que se entrega: R8 puede romper cosas que la variante de pruebas no muestra.
+adb uninstall com.nexus.os.test; adb uninstall com.nexus.os
+adb install -g app/build/outputs/apk/release/app-release.apk
+python3 scripts/release-smoke.py | tee "$out/version-final.txt"
+
 adb pull /sdcard/nexus-shots "$out/" || true
 # Copia reducida de cada captura en el registro, para revisarla sin descargar el artefacto.
 python3 -m pip install -q pillow 2>/dev/null || python3 -m pip install -q --break-system-packages pillow || true
@@ -24,4 +30,4 @@ python3 scripts/print-shots.py "$out/nexus-shots" || true
 adb logcat -d > "$out/logcat.txt"
 grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
 # «am instrument» termina con 0 aunque falle una prueba: se mira el resumen.
-grep -q '^OK (' "$out/resultado.txt"
+grep -q '^OK (' "$out/resultado.txt" && grep -q '^FINAL OK' "$out/version-final.txt"

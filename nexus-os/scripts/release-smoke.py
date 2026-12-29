@@ -1,0 +1,62 @@
+"""Recorre la APK final como un usuario, solo con toques y texto. Termina con «FINAL OK» si todo respondió."""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+
+def adb(*args, check=False):
+    return subprocess.run(["adb", *args], capture_output=True, text=True, check=check).stdout
+
+
+def nodes():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    xml = adb("exec-out", "cat", "/sdcard/ui.xml")
+    try:
+        return list(ET.fromstring(xml).iter("node"))
+    except ET.ParseError:
+        return []
+
+
+def find(text, seconds=20):
+    """Busca un texto o descripción, exacto o como fragmento si empieza por «~»."""
+    end = time.time() + seconds
+    while time.time() < end:
+        for n in nodes():
+            for value in (n.get("text", ""), n.get("content-desc", "")):
+                if value == text or (text.startswith("~") and re.search(text[1:], value)):
+                    return n, value
+        time.sleep(1)
+    print("Textos visibles:", [n.get("text") for n in nodes() if n.get("text")])
+    sys.exit(f"FINAL FALLO: no apareció «{text}»")
+
+
+def tap(text):
+    n, _ = find(text)
+    a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+    adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
+    time.sleep(1.5)
+
+
+adb("logcat", "-c")
+adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity")
+find("¿Qué hacemos?", 40)
+tap("Escribe o habla")
+adb("shell", "input", "text", "que%shora%ses")
+time.sleep(1)
+tap("Enviar")
+print("Orden local:", find("~^Son las")[1])
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+tap("Ajustes")
+tap("Actualizar catálogo")
+# Consulta real y gratuita al catálogo público de OpenUncensored.
+print("Catálogo real:", find("~Catálogo actualizado|\\d+ disponibles", 40)[1])
+print("Modelo automático:", [n.get("text") for n in nodes() if n.get("text", "").startswith("Automático")])
+adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-catalogo.png")
+crash = adb("logcat", "-d", "-b", "crash")
+if "com.nexus.os" in crash:
+    print(crash[:4000])
+    sys.exit("FINAL FALLO: la aplicación se cerró")
+print("FINAL OK")

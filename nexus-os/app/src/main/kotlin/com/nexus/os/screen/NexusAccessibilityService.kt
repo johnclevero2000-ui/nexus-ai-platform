@@ -88,6 +88,8 @@ class NexusAccessibilityService : AccessibilityService() {
     /** Mientras una aplicación se abre, Android puede no tener ventana todavía: se espera un poco antes de rendirse. */
     private suspend fun awaitRoot(): AccessibilityNodeInfo? {
         repeat(8) {
+            // Android guarda copias de los elementos y puede servir la pantalla anterior. Decidir sobre ella sería peligroso.
+            clearCache()
             appRoot()?.takeIf { it.childCount > 0 }?.let { return it }
             delay(400)
         }

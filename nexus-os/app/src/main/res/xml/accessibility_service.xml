@@ -7,5 +7,5 @@
     android:canRequestFilterKeyEvents="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_description"
-    android:notificationTimeout="1000"
+    android:notificationTimeout="200"
     android:settingsActivity="com.nexus.os.MainActivity" />

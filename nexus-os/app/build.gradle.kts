@@ -39,7 +39,8 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keystore != null) signingConfigs.getByName("ci") else signingConfigs.getByName("debug")
             // Los Samsung con Android 14+ son arm64: dejar fuera el resto reduce mucho la APK.
-            ndk { abiFilters += "arm64-v8a" }
+            // La prueba en el emulador pide x86_64 con -PnexusAbi.
+            ndk { abiFilters += (findProperty("nexusAbi") as String?) ?: "arm64-v8a" }
         }
     }
 
