@@ -25,6 +25,8 @@ data class ScreenNode(
     val hint: String = "",
     /** Se vio en la imagen, no en el árbol de accesibilidad: solo se puede tocar por coordenadas. */
     val ocr: Boolean = false,
+    /** Identificador del control dentro de su aplicación, sin el paquete. Suele sobrevivir a cambios de idioma y de diseño. */
+    val viewId: String = "",
 ) {
     val interactive get() = clickable || editable || scrollable
 }
@@ -36,6 +38,9 @@ data class ScreenSnapshot(
     val fromOcr: Boolean = false,
     /** Captura reducida en JPEG. Solo existe si el usuario permitió enviar imágenes al proveedor. */
     val imageJpegBase64: String? = null,
+    /** Tamaño de la pantalla, para guardar posiciones relativas. Cero si no se conoce. */
+    val width: Int = 0,
+    val height: Int = 0,
 ) {
     fun node(id: Int?) = nodes.firstOrNull { it.id == id }
 

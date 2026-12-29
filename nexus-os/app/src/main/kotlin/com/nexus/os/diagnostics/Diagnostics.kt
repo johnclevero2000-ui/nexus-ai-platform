@@ -22,6 +22,10 @@ import com.nexus.os.core.ai.Role
 import com.nexus.os.core.safety.Redactor
 import com.nexus.os.core.terminal.CommandReviewer
 import com.nexus.os.core.terminal.Review
+import com.nexus.os.core.skill.AppRef
+import com.nexus.os.core.skill.Skill
+import com.nexus.os.core.skill.SkillStep
+import com.nexus.os.core.skill.StepKind
 import com.nexus.os.core.util.clip
 import com.nexus.os.core.util.words
 import com.nexus.os.data.EventLog
@@ -55,6 +59,7 @@ enum class Check(val title: String, val about: String, val ai: Boolean = false, 
     OCR("OCR dentro del teléfono", "Lee una imagen de prueba"),
     ACCESSIBILITY("Accesibilidad y lectura de pantalla", "Abre los ajustes de Android, los lee y vuelve"),
     AGENT("Agente sin IA", "Tarea real de dos pasos, sin tokens"),
+    SKILLS("Habilidades sin IA", "Repite una rutina de prueba en los ajustes de Android y comprueba que no gasta"),
     WEB("Navegación web", "Abre example.com y comprueba que lo lee"),
     RESEARCH("Búsqueda para informes", "Busca en internet y lee dos páginas, sin gastar"),
     CAPTURE("Captura de pantalla", "Si iniciaste una sesión de captura"),
@@ -97,6 +102,7 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
                 Check.ACCESSIBILITY -> accessibility()
                 Check.AGENT -> agent("abre Ajustes y baja")
                 Check.WEB -> web()
+                Check.SKILLS -> skills()
                 Check.CAPTURE -> capture()
                 Check.RESEARCH -> research()
                 Check.TERMUX -> termux()
@@ -245,6 +251,18 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
         comeBack()
         return if (seen != null) Outcome(Level.OK, "Abrí y leí la página en ${seen.appLabel}")
         else Outcome(Level.FAIL, "Se abrió el navegador, pero no pude leer la página en 25 s. Si apareció una bienvenida o un aviso, acéptalo tú y repite")
+    }
+
+    private suspend fun skills(): Outcome {
+        val settings = "com.android.settings"
+        val s = Skill("Prueba de habilidades", apps = listOf(AppRef(settings, "Ajustes")), steps = listOf(SkillStep(StepKind.OPEN_APP, settings), SkillStep(StepKind.SCROLL, settings), SkillStep(StepKind.SCROLL, settings, down = false)))
+        val done = CompletableDeferred<AgentResult>()
+        val start = System.currentTimeMillis()
+        graph.skills.trial(s) { done.complete(it) }?.let { return Outcome(Level.FAIL, it) }
+        val r = withTimeoutOrNull(60_000) { done.await() } ?: run { graph.agent.stop("El diagnóstico superó su tiempo"); done.await() }
+        comeBack()
+        val tokens = graph.dao.tokensSince(start)
+        return if (r is AgentResult.Completed && tokens == 0) Outcome(Level.OK, "Tres pasos repetidos sin IA. 0 tokens.") else Outcome(Level.FAIL, com.nexus.os.assistant.AgentController.text(r) + " $tokens tokens.")
     }
 
     private suspend fun research(): Outcome {

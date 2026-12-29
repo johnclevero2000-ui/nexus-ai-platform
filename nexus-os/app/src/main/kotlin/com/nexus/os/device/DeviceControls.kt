@@ -54,6 +54,16 @@ class DeviceControls(private val context: Context) {
         return start(from, intent)
     }
 
+    /** Abre la aplicación desde su pantalla principal, no donde se quedó: así una habilidad empieza siempre igual. */
+    fun openFresh(packageName: String, from: Context): Boolean {
+        val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        return start(from, intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+
+    /** La pantalla de inicio del teléfono no es una aplicación que se pueda enseñar. */
+    fun isHome(packageName: String): Boolean =
+        context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName == packageName
+
     fun openUrl(url: String, from: Context): Boolean = start(from, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
 
     fun search(query: String, from: Context): Boolean = openUrl("https://www.google.com/search?q=" + Uri.encode(query), from)

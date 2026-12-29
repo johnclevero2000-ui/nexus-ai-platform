@@ -29,12 +29,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexus.os.AppGraph
 
 enum class Tab(val label: String, val title: String, val icon: ImageVector) {
@@ -45,7 +47,7 @@ enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     SETTINGS("Ajustes", "Configuración", Icons.Rounded.Tune),
 }
 
-enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad"), RESEARCH("Investigar") }
+enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad"), RESEARCH("Investigar"), SKILLS("Mis habilidades") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,6 +55,8 @@ fun NexusRoot(graph: AppGraph) {
     var tab by rememberSaveable { mutableStateOf(Tab.ASSISTANT) }
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     var report by rememberSaveable { mutableStateOf<Long?>(null) }
+    val goTo by graph.goTo.collectAsStateWithLifecycle()
+    LaunchedEffect(goTo) { goTo?.let { page = it; tab = Tab.AUTOMATION; graph.goTo.value = null } }
     BackHandler(enabled = page != null || tab != Tab.ASSISTANT) { if (page != null) page = null else tab = Tab.ASSISTANT }
 
     Scaffold(
@@ -85,6 +89,7 @@ fun NexusRoot(graph: AppGraph) {
                     Page.DIAGNOSTICS -> DiagnosticsScreen(graph)
                     Page.BACKUP -> BackupScreen(graph)
                     Page.RESEARCH -> ResearchScreen(graph, report) { report = it }
+                    Page.SKILLS -> SkillsScreen(graph)
                     null -> when (t) {
                         Tab.ASSISTANT -> AssistantScreen(graph, onReport = { report = it; page = Page.RESEARCH }) { tab = Tab.SETTINGS }
                         Tab.HISTORY -> HistoryScreen(graph) { graph.assistant.open(it); tab = Tab.ASSISTANT }

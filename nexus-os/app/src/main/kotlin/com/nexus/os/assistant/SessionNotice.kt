@@ -27,8 +27,24 @@ class SessionNotice(private val context: Context) {
         )
     }
 
+    /** Aviso fijo mientras dura una demostración: aprender nunca ocurre a escondidas. */
+    fun teaching(app: String) {
+        val finish = PendingIntent.getBroadcast(context, 3, Intent(context, FinishTeachingReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(
+            TEACHING,
+            Notification.Builder(context, Channels.SESSION).setSmallIcon(R.drawable.ic_logo).setContentTitle("NEXUS está aprendiendo")
+                .setContentText("Registra lo que haces en $app").setOngoing(true)
+                .addAction(Notification.Action.Builder(null, "Finalizar", finish).build()).build(),
+        )
+    }
+
+    fun hideTeaching() = manager.cancel(TEACHING)
     fun hide() = manager.cancel(ID)
-    private companion object { const val ID = 21 }
+    private companion object { const val ID = 21; const val TEACHING = 22 }
+}
+
+class FinishTeachingReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) { context.graph.teacher.finish() }
 }
 
 class StopReceiver : BroadcastReceiver() {

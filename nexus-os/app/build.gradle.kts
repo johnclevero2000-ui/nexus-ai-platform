@@ -19,7 +19,7 @@ android {
         minSdk = 34
         targetSdk = 35
         versionCode = build
-        versionName = "0.3.$build"
+        versionName = "0.4.$build"
         // Verdadero solo si la APK se firma con la clave guardada en los Secrets del repositorio.
         buildConfigField("boolean", "PERMANENT_SIGNATURE", (System.getenv("NEXUS_PERMANENT") == "true").toString())
         testInstrumentationRunner = "com.nexus.os.NexusTestRunner"

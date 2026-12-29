@@ -32,27 +32,44 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 /**
- * Ojos y manos de NEXUS. No reacciona a los eventos del sistema: la pantalla solo se consulta cuando el usuario pide
- * algo, lo que además evita gastar batería.
+ * Ojos y manos de NEXUS. La pantalla solo se consulta cuando el usuario pide algo. Los avisos de lo que hace el usuario se ignoran
+ * siempre, salvo mientras dura una demostración que él inició con ENSEÑAR.
  */
 class NexusAccessibilityService : AccessibilityService() {
     private var scope: CoroutineScope? = null
     lateinit var overlay: OverlayPanel
+        private set
+    lateinit var pointer: PointerOverlay
         private set
     @Volatile private var refs: Map<Int, AccessibilityNodeInfo> = emptyMap()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         overlay = OverlayPanel(this, graph)
+        pointer = PointerOverlay(this)
         instance.value = this
         scope = MainScope().also { s ->
             // Dentro de NEXUS la burbuja sobra y taparía contenido.
-            s.launch { combine(graph.settings.flow, graph.visible.isShown) { c, shown -> c.bubble && !shown }.distinctUntilChanged().collect(overlay::setBubbleEnabled) }
+            s.launch { combine(graph.settings.flow, graph.visible.isShown) { c, shown -> (c.bubble && !shown) to c.teachButton }.distinctUntilChanged().collect { overlay.setBubbleEnabled(it.first) } }
         }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
-    override fun onInterrupt() { graph.agent.stop("Android interrumpió el servicio") }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) { if (event != null) graph.teacher.onEvent(event) }
+
+    /** Los tipos de aviso que hacen falta para aprender se piden solo mientras dura la demostración. */
+    fun setTeaching(on: Boolean) {
+        serviceInfo = serviceInfo.apply {
+            eventTypes = if (on) AccessibilityEvent.TYPE_VIEW_CLICKED or AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED or
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            notificationTimeout = if (on) 0 else 200
+        }
+    }
+
+    /** Aplicación que está a la vista, sin leer su contenido. */
+    fun activeApp(): Pair<String, String>? = appRoot()?.packageName?.toString()?.let { it to labelOf(it) }
+    fun keyboardVisible() = windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    override fun onInterrupt() { graph.agent.stop("Android interrumpió el servicio"); graph.teacher.cancel() }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean { shutdown(); return super.onUnbind(intent) }
     override fun onDestroy() { shutdown(); super.onDestroy() }
@@ -61,8 +78,10 @@ class NexusAccessibilityService : AccessibilityService() {
         if (instance.value !== this) return
         instance.value = null
         graph.agent.stop("El servicio de accesibilidad se desactivó")
+        graph.teacher.cancel()
         scope?.cancel()
         overlay.remove()
+        pointer.remove()
     }
 
     /** Con una tarea en marcha, bajar el volumen funciona como parada de emergencia física. */
@@ -74,8 +93,8 @@ class NexusAccessibilityService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN || !graph.agent.state.value.running) return false
-        if (event.action == KeyEvent.ACTION_DOWN) graph.agent.stop("Parada de emergencia con el botón de volumen")
+        if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN || !graph.agent.state.value.running && !graph.teacher.state.value.active) return false
+        if (event.action == KeyEvent.ACTION_DOWN) { graph.agent.stop("Parada de emergencia con el botón de volumen"); graph.teacher.cancel() }
         return true
     }
 
@@ -105,7 +124,8 @@ class NexusAccessibilityService : AccessibilityService() {
         }
         val reader = NodeReader(includeOffscreen).read(root)
         refs = reader.refs
-        ScreenSnapshot(pkg, labelOf(pkg), reader.nodes)
+        val m = getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
+        ScreenSnapshot(pkg, labelOf(pkg), reader.nodes, width = m.width(), height = m.height())
     }
 
     /**

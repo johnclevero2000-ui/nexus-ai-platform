@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import com.nexus.os.automation.Reminders
 import com.nexus.os.automation.Routines
+import com.nexus.os.core.skill.LearningPolicy
+import com.nexus.os.core.skill.SkillCodec
+import com.nexus.os.core.skill.SkillValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -21,7 +24,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /** Copia en un archivo que elige el usuario. Nunca incluye la clave de OpenUncensored. */
-class Backup(private val context: Context, private val dao: NexusDao, private val settings: SettingsStore, private val routines: Routines, private val reminders: Reminders) {
+class Backup(private val context: Context, private val dao: NexusDao, private val settings: SettingsStore, private val routines: Routines, private val reminders: Reminders, private val policy: () -> LearningPolicy) {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
     suspend fun export(to: Uri): String = withContext(Dispatchers.IO) {
@@ -30,6 +33,7 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
         val messages = dao.allMessages().groupBy { it.conversationId }
         val routineList = dao.allRoutines()
         val pending = dao.pendingRemindersNow()
+        val skills = dao.allSkills()
         val s = settings.value
         val body = buildJsonObject {
             put("app", "NEXUS OS"); put("version", 1); put("createdAt", System.currentTimeMillis())
@@ -40,6 +44,7 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             }
             putJsonArray("memories") { memories.forEach { m -> addJsonObject { put("text", m.text); put("at", m.createdAt) } } }
             putJsonArray("routines") { routineList.forEach { r -> addJsonObject { put("name", r.name); put("minute", r.minuteOfDay); put("days", r.days); put("commands", r.commands); put("enabled", r.enabled) } } }
+            putJsonArray("skills") { skills.forEach { s -> addJsonObject { put("name", s.name); put("json", s.json) } } }
             putJsonArray("reminders") { pending.forEach { r -> addJsonObject { put("text", r.text); put("at", r.at) } } }
             putJsonArray("conversations") {
                 conversations.forEach { c ->
@@ -51,7 +56,7 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             }
         }
         (context.contentResolver.openOutputStream(to, "wt") ?: error("No se pudo escribir el archivo")).use { it.write(json.encodeToString(JsonObject.serializer(), body).toByteArray()) }
-        "Guardado: ${memories.size} recuerdos, ${conversations.size} conversaciones, ${routineList.size} rutinas y ${pending.size} recordatorios."
+        "Guardado: ${memories.size} recuerdos, ${conversations.size} conversaciones, ${routineList.size} rutinas, ${skills.size} habilidades y ${pending.size} recordatorios."
     }
 
     /** Añade lo que falte sin borrar nada. Repetir la importación no duplica recuerdos, rutinas, recordatorios ni conversaciones. */
@@ -80,6 +85,15 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
                 days = (o.num("days") ?: 0).toInt() and 127, commands = o.str("commands").orEmpty(), enabled = o.flag("enabled") ?: false)
             r.takeIf { (it.name to it.commands) !in names && Routines.invalidLine(it.commands) == null }
         }.onEach { routines.save(it) }
+        // El archivo pudo cambiarse fuera: las habilidades vuelven sin aprobar y hay que revisarlas antes de usarlas.
+        val have = dao.allSkills().map { it.name }.toSet()
+        val now = System.currentTimeMillis()
+        val learned = root.list("skills").mapNotNull { o -> runCatching { SkillCodec.decode(o.str("json").orEmpty()) }.getOrNull()?.takeIf { it.name !in have && SkillValidator.problems(it, policy()).isEmpty() } }
+            .onEach { s ->
+                val json = SkillCodec.encode(s)
+                val id = dao.insert(SkillRecord(name = s.name, json = json, version = 1, approved = false, createdAt = now, updatedAt = now))
+                dao.insert(SkillVersion(skillId = id, version = 1, json = json, at = now, note = "Recuperada de una copia"))
+            }
         val pending = dao.pendingRemindersNow().map { it.text to it.at }.toSet()
         val alarms = root.list("reminders").mapNotNull { o -> o.str("text")?.let { t -> o.num("at")?.let { t to it } } }
             .filter { it !in pending && it.second > System.currentTimeMillis() }.onEach { reminders.add(it.first, it.second) }
@@ -88,7 +102,7 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             val id = dao.insert(Conversation(title = o.str("title").orEmpty(), updatedAt = o.num("at") ?: 0))
             o.list("messages").forEach { m -> dao.insert(Message(conversationId = id, role = if (m.str("role") == "user") "user" else "assistant", text = m.str("text").orEmpty(), createdAt = m.num("at") ?: 0, source = m.str("source").orEmpty())) }
         }
-        "Recuperado: ${memories.size} recuerdos, ${restored.size} conversaciones, ${added.size} rutinas y ${alarms.size} recordatorios."
+        "Recuperado: ${memories.size} recuerdos, ${restored.size} conversaciones, ${added.size} rutinas, ${learned.size} habilidades (revísalas para poder usarlas) y ${alarms.size} recordatorios."
     }
 
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull

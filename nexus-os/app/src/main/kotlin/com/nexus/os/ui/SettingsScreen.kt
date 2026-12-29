@@ -140,6 +140,7 @@ fun SettingsScreen(graph: AppGraph, onPage: (Page) -> Unit) {
             NexusCard {
                 SwitchRow("Enviar capturas a OpenUncensored", "Permite que un modelo de visión vea la imagen de la pantalla durante una tarea. Apagado, la imagen no sale del teléfono", s.allowImages) { v -> graph.settings.update { it.copy(allowImages = v) } }
                 SwitchRow("Botón flotante", "Leer o resumir la página que estés viendo", s.bubble) { v -> graph.settings.update { it.copy(bubble = v) } }
+                if (s.bubble) SwitchRow("Botón ENSEÑAR", "Junto al botón flotante, para enseñar una tarea en la aplicación que estés usando", s.teachButton) { v -> graph.settings.update { it.copy(teachButton = v) } }
                 SwitchRow("Leer respuestas en voz alta", "También cuando escribes", s.speakReplies) { v -> graph.settings.update { it.copy(speakReplies = v) } }
                 SwitchRow("Caché de respuestas", "Repetir una pregunta idéntica no gasta tokens durante 7 días", s.cacheEnabled) { v -> graph.settings.update { it.copy(cacheEnabled = v) } }
                 SwitchRow("Memoria automática", "Guarda datos claros que cuentas de ti, como «vivo en Moquegua», y te avisa", s.autoMemory) { v -> graph.settings.update { it.copy(autoMemory = v) } }

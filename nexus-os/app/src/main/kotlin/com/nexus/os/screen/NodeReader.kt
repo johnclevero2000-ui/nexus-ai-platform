@@ -45,7 +45,7 @@ class NodeReader(private val includeOffscreen: Boolean = false) {
                     box = Box(box.left, box.top, box.right, box.bottom),
                     clickable = clickable, editable = editable, scrollable = scrollable, password = password,
                     checked = if (n.isCheckable) n.isChecked else null,
-                    hint = if (editable) listOfNotNull(n.hintText?.toString(), n.viewIdResourceName?.substringAfterLast('/')?.replace('_', ' ')).joinToString(" ") else "",
+                    hint = if (editable) hint(n) else "", viewId = viewId(n),
                 )
                 if (clickable && own.isEmpty()) nowCovered = covered + label.split(" · ")
             }
@@ -53,6 +53,19 @@ class NodeReader(private val includeOffscreen: Boolean = false) {
         if (password) return
         for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it, nowCovered, depth + 1) }
     }
+
+    /** Un solo elemento, tal como quedaría en una lectura completa. Lo usa el aprendizaje. */
+    fun single(n: AccessibilityNodeInfo): ScreenNode {
+        val password = n.isPassword || isPasswordType(n.inputType)
+        val editable = n.isEditable
+        val own = if (password || editable) "" else (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString()).orEmpty().trim()
+        val label = if (own.isEmpty() && !editable && !password) childText(n, 0).distinct().take(4).joinToString(" · ") else own
+        val b = Rect().also(n::getBoundsInScreen)
+        return ScreenNode(0, role(n, editable, true, n.isScrollable), label, Box(b.left, b.top, b.right, b.bottom), clickable = true, editable = editable, password = password, hint = if (editable) hint(n) else "", viewId = viewId(n))
+    }
+
+    private fun viewId(n: AccessibilityNodeInfo) = n.viewIdResourceName?.substringAfterLast('/').orEmpty()
+    private fun hint(n: AccessibilityNodeInfo) = listOf(n.hintText?.toString().orEmpty(), viewId(n).replace('_', ' ')).filter { it.isNotEmpty() }.joinToString(" ")
 
     private fun childText(n: AccessibilityNodeInfo, depth: Int): List<String> {
         if (depth > 3) return emptyList()

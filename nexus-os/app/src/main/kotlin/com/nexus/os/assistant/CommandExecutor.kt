@@ -93,6 +93,7 @@ class CommandExecutor(
             // Lo atiende AssistantEngine; una rutina no puede lanzarlo.
             is LocalCommand.Research -> fail("Pídelo desde la conversación o en Rutinas → Investigar.")
             LocalCommand.ListFiles -> withFolders { f -> files.search("", f, 40).let { l -> if (l.isEmpty()) ok("Tus carpetas autorizadas están vacías.") else ok(l.joinToString("\n") { "• ${it.name}" }) } }
+            is LocalCommand.FindFiles -> withFolders { f -> files.search(c.name, f, 20).let { l -> if (l.isEmpty()) fail("No encontré «${c.name}» en tus carpetas autorizadas.") else ok("Encontré ${l.size}:\n" + l.joinToString("\n") { "• ${it.name}" }) } }
             is LocalCommand.CreateNote -> withFolders { f ->
                 val name = c.name.let { if ('.' in it.takeLast(5)) it else "$it.txt" }
                 val file = files.createText(f.first().uri, name)
@@ -184,6 +185,7 @@ class CommandExecutor(
         const val HELP = "Sin gastar tokens puedo: abrir aplicaciones, buscar en internet, cambiar el volumen, usar la linterna, crear recordatorios " +
             "(«recuérdame llamar a mamá mañana a las 8»), guardar recuerdos («recuerda que…»), leer notificaciones, decir la hora o la batería, crear y leer notas («crea una nota que diga…»), bajar, " +
             "subir, volver atrás, ir al inicio y hacer tareas claras de varios pasos («abre YouTube y busca huaynos»).\n\n" +
+            "Puedes enseñarme tareas con el botón ENSEÑAR y repetirlas sin gastar («ejecuta la habilidad…»).\n\n" +
             "También busco en internet y preparo informes con sus fuentes («haz un informe sobre el volcán Huaynaputina»).\n\n" +
             "Con OpenUncensored puedo conversar, resumir pantallas y documentos, y hacer tareas más complejas."
     }

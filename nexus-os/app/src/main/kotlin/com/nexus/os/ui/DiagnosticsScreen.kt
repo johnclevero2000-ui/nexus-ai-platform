@@ -105,7 +105,7 @@ fun BackupScreen(graph: AppGraph) {
         item {
             NexusCard {
                 Text("Guardar")
-                Hint("Recuerdos, conversaciones, rutinas, recordatorios y ajustes. Tu clave de OpenUncensored no se incluye. El archivo no va cifrado: guárdalo en un lugar privado.")
+                Hint("Recuerdos, conversaciones, rutinas, habilidades, recordatorios y ajustes. Tu clave de OpenUncensored no se incluye. El archivo no va cifrado: guárdalo en un lugar privado.")
                 Button(onClick = { save.launch("nexus-copia-${LocalDate.now()}.json") }) { Text("Crear copia") }
             }
         }

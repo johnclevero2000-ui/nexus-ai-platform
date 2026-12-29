@@ -118,8 +118,62 @@ data class Report(
     val costUsd: Double,
 )
 
+/** Una habilidad aprendida o creada a mano. [json] es la versión en uso; las anteriores están en [SkillVersion]. */
+@Entity(tableName = "skills")
+data class SkillRecord(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val json: String,
+    val version: Int,
+    /** Falso hasta que el usuario la revisa, por ejemplo si llegó en un archivo. Sin aprobar no se puede ejecutar. */
+    val approved: Boolean,
+    val createdAt: Long,
+    val updatedAt: Long,
+    /** Cambio propuesto después de una corrección. No se usa hasta que el usuario lo aprueba. */
+    val proposal: String? = null,
+    val proposalNote: String? = null,
+    /** Últimos valores de las variables que no son privadas, en JSON. */
+    val lastValues: String = "{}",
+)
+
+@Entity(tableName = "skill_versions", foreignKeys = [ForeignKey(SkillRecord::class, ["id"], ["skillId"], onDelete = ForeignKey.CASCADE)], indices = [Index("skillId")])
+data class SkillVersion(@PrimaryKey(autoGenerate = true) val id: Long = 0, val skillId: Long, val version: Int, val json: String, val at: Long, val note: String)
+
+/** Una ejecución. De aquí salen las estadísticas, los errores frecuentes y el consumo de cada habilidad. */
+@Entity(tableName = "skill_runs", foreignKeys = [ForeignKey(SkillRecord::class, ["id"], ["skillId"], onDelete = ForeignKey.CASCADE)], indices = [Index("skillId")])
+data class SkillRun(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val skillId: Long,
+    val at: Long,
+    val version: Int,
+    /** "completada", "sin comprobar", "necesita ayuda" o "detenida". */
+    val status: String,
+    /** Cero si terminó. */
+    val failedStep: Int,
+    val reason: String,
+    val adapted: String,
+    val seconds: Int,
+    val tokens: Int,
+    val costUsd: Double,
+)
+
 @Dao
 interface NexusDao {
+    // Habilidades
+    @Insert suspend fun insert(s: SkillRecord): Long
+    @Update suspend fun update(s: SkillRecord)
+    @Query("SELECT * FROM skills ORDER BY name COLLATE NOCASE") fun skills(): Flow<List<SkillRecord>>
+    @Query("SELECT * FROM skills ORDER BY id") suspend fun allSkills(): List<SkillRecord>
+    @Query("SELECT * FROM skills WHERE id = :id") suspend fun skill(id: Long): SkillRecord?
+    @Query("DELETE FROM skills WHERE id = :id") suspend fun deleteSkill(id: Long)
+    @Query("UPDATE skills SET lastValues = :values WHERE id = :id") suspend fun setLastValues(id: Long, values: String)
+    @Query("UPDATE skills SET proposal = :json, proposalNote = :note WHERE id = :id") suspend fun setProposal(id: Long, json: String?, note: String?)
+    @Insert suspend fun insert(v: SkillVersion): Long
+    @Query("SELECT * FROM skill_versions WHERE skillId = :id ORDER BY version DESC") fun skillVersions(id: Long): Flow<List<SkillVersion>>
+    @Insert suspend fun insert(r: SkillRun): Long
+    @Query("SELECT * FROM skill_runs ORDER BY id DESC") fun skillRuns(): Flow<List<SkillRun>>
+    @Query("SELECT COUNT(*) FROM skill_runs WHERE skillId = :id AND at >= :since") suspend fun skillRunsSince(id: Long, since: Long): Int
+
     // Informes
     @Insert suspend fun insert(r: Report): Long
     @Query("SELECT * FROM reports ORDER BY id DESC") fun reports(): Flow<List<Report>>
@@ -195,9 +249,9 @@ interface NexusDao {
 }
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class, Report::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class, Report::class, SkillRecord::class, SkillVersion::class, SkillRun::class],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class NexusDatabase : RoomDatabase() {
     abstract fun dao(): NexusDao

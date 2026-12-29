@@ -14,6 +14,9 @@ import com.nexus.os.core.safety.SensitiveDetector
 import com.nexus.os.core.util.clip
 import com.nexus.os.data.SettingsStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Mira la pantalla de lo más barato a lo más caro: accesibilidad, OCR dentro del teléfono y, solo si el usuario lo permitió y el
@@ -42,6 +45,8 @@ class ScreenReader(private val ocr: Ocr, private val settings: SettingsStore) {
         // La imagen abarca toda la pantalla: basta una ventana protegida a la vista para no capturar nada.
         if (service.allVisible().any { it.packageName == service.packageName || detector().blockedScreen(it) != null }) return tree
         val area = service.partialArea()
+        // El cursor de NEXUS también saldría en la imagen.
+        if (withContext(Dispatchers.Main) { service.pointer.hide() }) delay(120)
         val full = capture.grab() ?: return tree
         val bitmap = when {
             area == null -> full

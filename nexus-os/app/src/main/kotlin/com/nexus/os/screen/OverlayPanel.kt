@@ -38,7 +38,7 @@ import kotlin.math.abs
  * Durante una tarea siempre está visible con el botón DETENER. Todos sus métodos se llaman desde el hilo principal.
  */
 class OverlayPanel(private val service: NexusAccessibilityService, private val graph: AppGraph) {
-    private enum class Mode { NONE, BUBBLE, MENU, WORKING, CONFIRM, RESULT }
+    private enum class Mode { NONE, BUBBLE, MENU, WORKING, CONFIRM, RESULT, TEACH, CHOICE }
 
     private val wm = service.getSystemService(WindowManager::class.java)
     private val density = service.resources.displayMetrics.density
@@ -78,14 +78,21 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
                 setOnClickListener { menu() }
             })
+            if (graph.settings.value.teachButton) addView(text("ENSEÑAR", 10f, ACCENT).apply {
+                gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD; isClickable = true
+                setOnClickListener { graph.skills.offerTeaching(service) }
+            }, LinearLayout.LayoutParams(dp(56), dp(40)))
         }
     }
 
     private fun menu() = show(Mode.MENU) {
         header("NEXUS", dot = false)
         row(button("Hablar", ACCENT) { idle(); launch(VoiceActivity::class.java) }, button("Leer") { readAloud() }, button("Resumir") { summarize() })
+        row(button("Enseñar") { graph.skills.offerTeaching(service) }, button("Habilidades") { openSkills() })
         row(button("Abrir NEXUS") { idle(); launch(MainActivity::class.java) }, button("Cerrar") { idle() })
     }
+
+    fun openSkills() { graph.goTo.value = com.nexus.os.ui.Page.SKILLS; idle(); launch(MainActivity::class.java) }
 
     private fun launch(activity: Class<*>) =
         service.startActivity(Intent(service, activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
@@ -108,6 +115,45 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
         row(button("Escuchar") { graph.speaker.speak(text) }, button("Callar") { graph.speaker.stop() }, button("Cerrar") { graph.speaker.stop(); idle() })
     }
 
+    /** Pide autorización para aprender en una aplicación. Explica qué se registra y qué no antes de empezar. */
+    fun consent(label: String, authorized: Boolean, start: () -> Unit) = show(Mode.CHOICE) {
+        header("¿Aprender en $label?", dot = false)
+        body("Se abrirá desde el principio. Registraré qué controles usas, el texto final de los campos y los desplazamientos, solo hasta que pulses FINALIZAR.\n\nNo registro contraseñas, códigos, datos bancarios ni conversaciones.").maxLines = 12
+        row(button(if (authorized) "Empezar" else "Autorizar y empezar", ACCENT) { start() }.apply { filterTouchesWhenObscured = true }, button("Cancelar") { idle() })
+    }
+
+    private var teachLine: TextView? = null
+    private var teachDetail: TextView? = null
+    private var teachCandidate = false
+
+    /** Indicador permanente de aprendizaje. Se puede mover, pero no ocultar. */
+    fun teaching(s: com.nexus.os.skills.TeachState) {
+        val candidate = s.candidate != null
+        if (mode != Mode.TEACH || candidate != teachCandidate) {
+            teachCandidate = candidate
+            show(Mode.TEACH) {
+                val top = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
+                top.addView(dot(DANGER))
+                teachLine = text("", 13f, Color.WHITE).also { it.typeface = Typeface.DEFAULT_BOLD; it.maxLines = 1; top.addView(it, LinearLayout.LayoutParams(0, dp(26), 1f)) }
+                addView(top)
+                teachDetail = text("", 12f, MIST).also { it.maxLines = 3; addView(it) }
+                if (candidate) row(button("Autorizar", ACCENT) { graph.teacher.authorizeCandidate() }.apply { filterTouchesWhenObscured = true }, button("FINALIZAR", DANGER) { graph.teacher.finish() })
+                else row(button("SEÑALAR") { graph.teacher.mark(service) }, button("Deshacer") { graph.teacher.undo() }, button("FINALIZAR", DANGER) { graph.teacher.finish() })
+            }
+        }
+        teachLine?.text = if (s.paused != null) "EN PAUSA" else "${if (s.correcting) "ENSÉÑAME EL PASO" else "APRENDIENDO"} · ${s.count} ${if (s.count == 1) "paso" else "pasos"}"
+        teachLine?.setTextColor(if (s.paused != null) WARNING else Color.WHITE)
+        teachDetail?.text = s.paused?.let { "No registro nada: $it." } ?: s.hint.ifEmpty { s.last.ifEmpty { s.app } }
+    }
+
+    /** Pregunta con varias salidas. La última fila siempre permite detener la tarea. */
+    fun choose(title: String, text: String, options: List<Pair<String, () -> Unit>>) = show(Mode.CHOICE) {
+        header(title, dot = false)
+        body(text)
+        options.chunked(2).forEach { pair -> row(*pair.map { (label, action) -> button(label, if (label == options[0].first) ACCENT else IDLE) { action() } }.toTypedArray()) }
+        row(stop())
+    }
+
     fun working(state: AgentState) {
         background?.cancel()
         show(Mode.WORKING) {
@@ -123,7 +169,8 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
                 header("Controlando el teléfono", dot = true)
                 headline = text("", 12f, MIST).also { addView(it) }
                 detail = body("")
-                row(button("Reducir") { small = true; working(graph.agent.state.value) }, stop())
+                if (state.pausable) row(button("Reducir") { small = true; working(graph.agent.state.value) }, button("PAUSAR") { graph.skills.pause() }, stop())
+                else row(button("Reducir") { small = true; working(graph.agent.state.value) }, stop())
             }
             fill(state)
         }
@@ -168,7 +215,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
 
     fun remove() {
         pulse?.cancel(); pulse = null
-        headline = null; detail = null
+        headline = null; detail = null; teachLine = null; teachDetail = null
         root?.let { runCatching { wm.removeViewImmediate(it) } }
         root = null
         mode = Mode.NONE
@@ -186,7 +233,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
             setPadding(dp(if (wide) 16 else 4), dp(if (wide) 12 else 4), dp(if (wide) 16 else 4), dp(if (wide) 12 else 4))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#F20B1730"), Color.parseColor("#F2070B16"))).apply {
                 cornerRadius = dp(if (wide) 24 else 28).toFloat()
-                setStroke(dp(1), if (next == Mode.CONFIRM) WARNING else Color.parseColor("#802F7BFF"))
+                setStroke(dp(1), if (next == Mode.CONFIRM || next == Mode.CHOICE) WARNING else if (next == Mode.TEACH) DANGER else Color.parseColor("#802F7BFF"))
             }
             elevation = dp(8).toFloat()
             content()
@@ -238,8 +285,8 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
     })
 
     /** Punto que late mientras hay actividad. */
-    private fun dot() = View(service).apply {
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ACCENT) }
+    private fun dot(color: Int = ACCENT) = View(service).apply {
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
         layoutParams = LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(8) }
         if (ValueAnimator.areAnimatorsEnabled()) pulse = ObjectAnimator.ofFloat(this, View.ALPHA, 1f, 0.25f).apply { duration = 700; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() }
     }
@@ -256,7 +303,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
         buttons.forEach { addView(it, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) }
     })
 
-    private fun button(label: String, color: Int = Color.parseColor("#1B2A44"), onClick: () -> Unit) = text(label, 14f, if (color == ACCENT) Color.parseColor("#05080F") else Color.WHITE).apply {
+    private fun button(label: String, color: Int = IDLE, onClick: () -> Unit) = text(label, 14f, if (color == ACCENT) Color.parseColor("#05080F") else Color.WHITE).apply {
         gravity = Gravity.CENTER
         typeface = Typeface.DEFAULT_BOLD
         background = GradientDrawable().apply { setColor(color); cornerRadius = dp(16).toFloat() }
@@ -266,6 +313,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
 
     private companion object {
         val ACCENT = Color.parseColor("#1FE5D0")
+        val IDLE = Color.parseColor("#1B2A44")
         val DANGER = Color.parseColor("#D92D4A")
         val WARNING = Color.parseColor("#FFB454")
         val MIST = Color.parseColor("#A9B8D3")

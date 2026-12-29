@@ -47,6 +47,8 @@ data class AgentState(
     val stage: Int = 0,
     /** Se encontró en pantalla un texto que intentaba dar órdenes a la IA. */
     val alert: Boolean = false,
+    /** Una habilidad se puede pausar para corregirla; el agente, no. */
+    val pausable: Boolean = false,
 )
 
 /** Une el bucle del agente con el teléfono real. Solo hay una tarea a la vez y siempre con el panel visible. */
@@ -69,17 +71,27 @@ class AgentController(
     private var stopReason: String? = null
 
     /** Motivo por el que no puede empezar, o null si empezó. [onFinish] recibe siempre el resultado real. */
-    @Synchronized
     fun start(task: String, onFinish: suspend (AgentResult) -> Unit): String? {
-        if (_state.value.running) return "Ya hay una tarea en marcha."
-        val service = NexusAccessibilityService.current.value
-            ?: return "Para manejar aplicaciones activa el servicio de accesibilidad de NEXUS en Ajustes → Permisos."
+        if (_state.value.running) return BUSY
+        if (NexusAccessibilityService.current.value == null) return NEEDS_ACCESS
         val remote = if (hasKey()) aiPlanner() else null
         val local = LocalPlanner.forTask(task, remote)
         val planner = local ?: remote
             ?: return "Esa tarea necesita la IA y falta tu clave de OpenUncensored. Sin clave puedo hacer tareas como «abre YouTube y busca huaynos»."
+        return session(AgentState(running = true, task = task, plan = local?.plan.orEmpty(), stage = if (local != null) 1 else 0), onFinish) { execute(task, planner, it) }
+    }
+
+    /**
+     * Toma el control del teléfono con todas las garantías: una sola tarea a la vez, panel y aviso visibles, parada de emergencia y registro.
+     * La usan el agente y las habilidades aprendidas.
+     */
+    @Synchronized
+    fun session(initial: AgentState, onFinish: suspend (AgentResult) -> Unit, body: suspend (NexusAccessibilityService) -> AgentResult): String? {
+        if (_state.value.running) return BUSY
+        val service = NexusAccessibilityService.current.value ?: return NEEDS_ACCESS
+        val task = initial.task
         stopReason = null
-        _state.value = AgentState(running = true, task = task, plan = local?.plan.orEmpty(), stage = if (local != null) 1 else 0)
+        _state.value = initial.copy(running = true)
         job = scope.launch(Dispatchers.Main.immediate) {
             val started = System.currentTimeMillis()
             val charge = power.chargeMah()
@@ -89,7 +101,7 @@ class AgentController(
                 service.overlay.working(_state.value)
                 service.setEmergencyKey(true)
                 log.add(EventLog.AGENT, "Tarea: $task")
-                withContext(Dispatchers.Default) { execute(task, planner, service) }
+                withContext(Dispatchers.Default) { body(service) }
             } catch (e: CancellationException) {
                 AgentResult.Stopped(stopReason ?: "Tarea cancelada")
             } catch (e: Exception) {
@@ -100,7 +112,7 @@ class AgentController(
                 val steps = _state.value.steps
                 _state.update { it.copy(running = false) }
                 session.hide()
-                runCatching { service.setEmergencyKey(false); service.overlay.finished(result) }
+                runCatching { service.setEmergencyKey(false); service.pointer.remove(); service.overlay.finished(result) }
                 log.add(EventLog.AGENT, "Resultado: $result")
                 dao.insert(
                     TaskRecord(
@@ -153,11 +165,16 @@ class AgentController(
         ).run(task)
     }
 
+    fun environment(service: NexusAccessibilityService): AgentEnvironment = PhoneEnvironment(service)
+    fun supervisor(service: NexusAccessibilityService): Supervisor = OverlaySupervisor(service)
+
     private inner class PhoneEnvironment(private val service: NexusAccessibilityService) : AgentEnvironment {
         override suspend fun observe(): ScreenSnapshot? = screen.observe()
 
         override suspend fun perform(action: AgentAction, on: ScreenSnapshot): String? = withContext(Dispatchers.Main) {
             fun result(ok: Boolean, error: String) = if (ok) null else error
+            val target = when (action) { is AgentAction.Tap -> on.node(action.id); is AgentAction.TypeText -> on.node(action.id); else -> null }
+            if (target != null) { service.pointer.target(target.box); delay(350) }
             when (action) {
                 is AgentAction.Tap -> if (on.node(action.id)?.ocr == true) {
                     val box = on.node(action.id)!!.box
@@ -170,7 +187,7 @@ class AgentController(
                 AgentAction.Wait -> { delay(1_500); null }
                 is AgentAction.OpenApp, is AgentAction.WebSearch, is AgentAction.OpenUrl -> open(action, service)
                 is AgentAction.Done, is AgentAction.Ask -> null
-            }
+            }.also { if (target != null) service.pointer.pressed() }
         }
     }
 
@@ -206,6 +223,9 @@ class AgentController(
     }
 
     companion object {
+        private const val BUSY = "Ya hay una tarea en marcha."
+        private const val NEEDS_ACCESS = "Para manejar aplicaciones activa el servicio de accesibilidad de NEXUS en Ajustes → Permisos."
+
         fun status(r: AgentResult) = when (r) {
             is AgentResult.Completed -> if (r.verified) "completada" else "sin comprobar"
             is AgentResult.NeedsUser -> "necesita ayuda"

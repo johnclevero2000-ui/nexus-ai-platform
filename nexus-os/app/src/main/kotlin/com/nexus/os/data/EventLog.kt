@@ -27,5 +27,6 @@ class EventLog(private val dao: NexusDao, private val scope: CoroutineScope) {
         const val DIAGNOSTIC = "diagnóstico"
         const val RESEARCH = "investigación"
         const val SECURITY = "seguridad"
+        const val SKILL = "habilidad"
     }
 }

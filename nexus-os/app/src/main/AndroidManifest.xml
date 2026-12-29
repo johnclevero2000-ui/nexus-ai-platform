@@ -20,6 +20,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="com.termux" />
@@ -91,6 +95,7 @@
 
         <receiver android:name=".automation.ReminderReceiver" android:exported="false" />
         <receiver android:name=".assistant.StopReceiver" android:exported="false" />
+        <receiver android:name=".assistant.FinishTeachingReceiver" android:exported="false" />
         <receiver android:name=".terminal.TermuxReceiver" android:exported="false" />
         <receiver android:name=".automation.BootReceiver" android:exported="false">
             <intent-filter>

@@ -20,6 +20,7 @@ sealed interface LocalCommand {
     data class ReadFile(val name: String) : LocalCommand
     data class SummarizeFile(val name: String) : LocalCommand
     data class Research(val topic: String) : LocalCommand
+    data class FindFiles(val name: String) : LocalCommand
     data object ListFiles : LocalCommand
     data object Diagnose : LocalCommand
     data class Scroll(val down: Boolean) : LocalCommand
@@ -59,6 +60,7 @@ object LocalCommandParser {
     )
     private val READ_FILE = Regex("^(?:lee|leeme|abre|muestra|muestrame) (?:el archivo|la nota|el documento) (.+)$")
     private val SUM_FILE = Regex("^(?:resume|resumeme) (?:el archivo|la nota|el documento) (.+)$")
+    private val FIND_FILE = Regex("^(?:busca|buscar|buscame|encuentra) (?:el |la |los |las |mi |mis |un |una )?(?:archivos?|documentos?|notas?) (?:llamad[ao]s? |con (?:el )?nombre |de |del |sobre )?(.+)$")
     private val LIST_FILES = Regex("^(?:lista|listame|muestra|muestrame|que|ver)(?: mis| los| hay en mis)? (?:archivos|notas|documentos)(?: tengo)?$")
     private val DIAGNOSE = Regex("^(?:diagnostico|haz (?:un )?diagnostico|prueba (?:el )?sistema|revisa (?:el )?sistema)$")
     private val READ_SCREEN = Regex("^(?:lee|leeme|que dice|que hay en) (?:la |esta |en la )?(?:pantalla|pagina|articulo)$|^que (?:dice|hay) aqui$")
@@ -120,6 +122,7 @@ object LocalCommandParser {
         }
         SUM_FILE.find(s)?.let { return LocalCommand.SummarizeFile(it.groupValues[1]) }
         READ_FILE.find(s)?.let { return LocalCommand.ReadFile(it.groupValues[1]) }
+        if (!MULTI_STEP.containsMatchIn(s)) FIND_FILE.find(s)?.let { return LocalCommand.FindFiles(original(input, it.groupValues[1])) }
         SAY.find(s)?.let { return LocalCommand.Say(original(input, it.groupValues[1])) }
         if (MULTI_STEP.containsMatchIn(s)) return null
         OPEN.find(s)?.let { m ->

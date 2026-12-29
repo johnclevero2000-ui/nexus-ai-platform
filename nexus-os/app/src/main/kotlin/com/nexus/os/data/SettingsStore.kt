@@ -25,6 +25,10 @@ data class Settings(
     val saver: Boolean = true,
     /** Guardar sin preguntar datos inequívocos que cuentas de ti («vivo en…»). */
     val autoMemory: Boolean = true,
+    /** Aplicaciones en las que se permite enseñar y ejecutar habilidades. Vacío: ninguna. */
+    val learnApps: Set<String> = emptySet(),
+    /** Botón ENSEÑAR junto a la burbuja. */
+    val teachButton: Boolean = true,
 ) {
     val profile: Profile get() = Profile.of(saver)
 }
@@ -50,6 +54,8 @@ class SettingsStore(context: Context) {
             blockedPackages = prefs.getStringSet("blockedPackages", null)?.toSet() ?: d.blockedPackages,
             saver = prefs.getBoolean("saver", d.saver),
             autoMemory = prefs.getBoolean("autoMemory", d.autoMemory),
+            learnApps = prefs.getStringSet("learnApps", null)?.toSet() ?: d.learnApps,
+            teachButton = prefs.getBoolean("teachButton", d.teachButton),
         )
     }
 
@@ -70,6 +76,8 @@ class SettingsStore(context: Context) {
             putStringSet("blockedPackages", s.blockedPackages)
             putBoolean("saver", s.saver)
             putBoolean("autoMemory", s.autoMemory)
+            putStringSet("learnApps", s.learnApps)
+            putBoolean("teachButton", s.teachButton)
         }
         state.value = s
     }

@@ -22,6 +22,8 @@ import com.nexus.os.data.Message
 import com.nexus.os.data.NexusDao
 import com.nexus.os.data.SettingsStore
 import com.nexus.os.research.ResearchEngine
+import com.nexus.os.skills.Learned
+import com.nexus.os.skills.SkillManager
 import com.nexus.os.voice.Speaker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +50,7 @@ class AssistantEngine(
     private val commands: CommandExecutor,
     private val agent: AgentController,
     private val research: ResearchEngine,
+    private val skills: SkillManager,
     private val settings: SettingsStore,
     private val speaker: Speaker,
     private val log: EventLog,
@@ -71,6 +74,8 @@ class AssistantEngine(
         val safe = Redactor.redact(text)
         val local = if (mode == Mode.CHAT) null else LocalCommandParser.parse(text, LocalDateTime.now())
         val stopping = local == LocalCommand.Stop
+        // Lo que enseñaste tiene preferencia: es más concreto que una orden general.
+        val skill = if (mode == Mode.CHAT || stopping) null else skills.match(safe)
         val wasActive = _turn.value.busy || agent.state.value.running || research.state.value.running
         if (stopping) stop() else if (_turn.value.busy) return
         val previous = job
@@ -83,6 +88,7 @@ class AssistantEngine(
                 val userMessage = dao.add(Message(conversationId = id, role = "user", text = safe, createdAt = now()))
                 when {
                     stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
+                    skill != null -> skill(id, skill.first, skill.second, spoken, fromOverlay)
                     local is LocalCommand.Research -> investigate(id, safe, spoken, fromOverlay)
                     local != null -> commands.run(local, background = fromOverlay).let {
                         reply(id, it.text, it.source, it.speak || spoken)
@@ -117,6 +123,16 @@ class AssistantEngine(
         val answer = error ?: "Investigo «${topic.clip(80)}» en ${depth.sources} fuentes. Tardaré entre uno y tres minutos; puedes seguir usando el teléfono."
         reply(id, answer, if (error == null) "local" else "error", false)
         if (fromOverlay) show(answer)
+    }
+
+    private suspend fun skill(id: Long, s: Learned, given: Map<String, String>, spoken: Boolean, fromOverlay: Boolean) {
+        val used = skills.values(s, given)
+        val error = skills.run(s, given) { result -> reply(id, AgentController.text(result), "agente", spoken) }
+        val shown = s.skill.variables.filter { it.remember }.joinToString(", ") { "${it.name.replace('_', ' ')} «${used[it.name].orEmpty()}»" }
+        val help = if (s.skill.variables.isEmpty()) "" else "\nDímelo así: «ejecuta la habilidad ${s.skill.name} con ${s.skill.variables.joinToString(" y ") { it.name.replace('_', ' ') + " …" }}»."
+        val answer = if (error == null) "Ejecuto «${s.skill.name}»" + (if (shown.isEmpty()) "" else " con $shown") + ". Sin gastar tokens." else error + if (error.startsWith("Falta") || error.startsWith("«")) help else ""
+        reply(id, answer, if (error == null) "agente" else "error", false)
+        if (error != null && fromOverlay) show(answer)
     }
 
     private suspend fun task(id: Long, text: String, spoken: Boolean) {

@@ -16,6 +16,7 @@ import com.nexus.os.assistant.SessionNotice
 import com.nexus.os.automation.Reminders
 import com.nexus.os.automation.Routines
 import com.nexus.os.core.ai.OpenUncensoredClient
+import com.nexus.os.core.skill.LearningPolicy
 import com.nexus.os.data.Backup
 import com.nexus.os.data.EventLog
 import com.nexus.os.data.NexusDatabase
@@ -38,8 +39,11 @@ import com.nexus.os.screen.Ocr
 import com.nexus.os.screen.PageReader
 import com.nexus.os.screen.ScreenReader
 import com.nexus.os.screen.Summarizer
+import com.nexus.os.skills.SkillManager
+import com.nexus.os.skills.Teacher
 import com.nexus.os.terminal.CommandProposer
 import com.nexus.os.terminal.Termux
+import com.nexus.os.ui.Page
 import com.nexus.os.voice.Listener
 import com.nexus.os.voice.Speaker
 import kotlinx.coroutines.CoroutineScope
@@ -122,13 +126,18 @@ class AppGraph(
     private val summarizer = Summarizer(ai, settings)
     val pageReader = PageReader(screen, summarizer)
     val documents = DocumentReader(app, files, ocr)
-    val backup = Backup(app, dao, settings, routines, reminders)
+    val backup = Backup(app, dao, settings, routines, reminders) { LearningPolicy(screen.detector(), app.packageName) }
     val diagnostics by lazy { Diagnostics(app, this) }
     val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)
-    val agent: AgentController = AgentController(scope, screen, ai, secrets::hasApiKey, settings, dao, power, log, SessionNotice(app), app.packageName) { action, service -> commands.open(action, service) }
+    private val notice = SessionNotice(app)
+    val agent: AgentController = AgentController(scope, screen, ai, secrets::hasApiKey, settings, dao, power, log, notice, app.packageName) { action, service -> commands.open(action, service) }
+    /** Página que debe mostrar la aplicación al abrirse desde el panel flotante. */
+    val goTo = MutableStateFlow<Page?>(null)
+    val teacher = Teacher(app, scope, screen, settings, log, notice)
+    val skills: SkillManager = SkillManager(app, scope, dao, settings, agent, teacher, screen, ai, secrets::hasApiKey, commands, device, log) { it.overlay.openSkills() }
     val research = ResearchEngine(scope, WebReader(app, localPages), search, ai, secrets::hasApiKey, dao, log, perDomain = if (localPages) 9 else 2) { on -> ResearchService.keepAlive(app, on) }
     val reportPdf = ReportPdf(app)
-    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
+    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
     /** Reprograma una rutina cuando su ejecución actual ya terminó. */
     fun scheduleLater(r: Routine) { scope.launch { delay(3_000); dao.routine(r.id)?.let(routines::schedule) } }
