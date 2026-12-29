@@ -55,7 +55,13 @@ class PointerOverlay(private val service: NexusAccessibilityService) {
         cancelPick()
         val v = object : View(service) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 18 * density; textAlign = Paint.Align.CENTER }
-            override fun onDraw(c: Canvas) { c.drawColor(Color.parseColor("#331FE5D0")); c.drawText("Toca el elemento que quieres usar", width / 2f, height - 90 * density, paint) }
+            private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2070B16") }
+            override fun onDraw(c: Canvas) {
+                c.drawColor(Color.parseColor("#331FE5D0"))
+                val y = height - 90 * density
+                c.drawRoundRect(RectF(width / 2f - 165 * density, y - 30 * density, width / 2f + 165 * density, y + 18 * density), 24 * density, 24 * density, back)
+                c.drawText("Toca el elemento que quieres usar", width / 2f, y, paint)
+            }
         }
         v.contentDescription = "Toca el elemento que quieres usar"
         v.setOnTouchListener { _, e ->

@@ -74,6 +74,10 @@ class SkillRunner(
 ) {
     private class Halt(val result: AgentResult, val reason: String) : Exception()
 
+    /** Paso en curso, desde 1, y último tropiezo. Permiten saber dónde se quedó aunque se cancele. */
+    @Volatile var position = 0; private set
+    @Volatile var problem = ""; private set
+
     private lateinit var skill: Skill
     private lateinit var values: Map<String, String>
     /** Los valores tal como se enseñan y se registran: los privados, ocultos. */
@@ -101,6 +105,7 @@ class SkillRunner(
         try {
             while (i < steps.size) {
                 currentCoroutineContext().ensureActive()
+                position = i + 1; problem = ""
                 if ((now() - started - paused) / 1000 > s.maxSeconds) throw Halt(AgentResult.Stopped("Llegué al límite de ${s.maxSeconds} segundos"), "límite de tiempo")
                 waiting { coach.checkpoint(i + 1, steps[i]) }?.let { h -> i = apply(h, i, done = false) } ?: run { i = step(i) }
             }
@@ -195,13 +200,13 @@ class SkillRunner(
         val target = p.target!!.let { it.copy(label = Template.fill(it.label, values)) }
         val editable = p.kind == StepKind.TYPE
         var found: Pair<ScreenSnapshot, Match.Found>? = null
-        var problem = "no encuentro ${target.name()}"
+        var why = "no encuentro ${target.name()}"
         fun check(s: ScreenSnapshot): Boolean {
-            if (s.packageName != p.app) { problem = "se abrió ${s.appLabel} en lugar de ${skill.label(p.app)}"; return false }
+            if (s.packageName != p.app) { why = "se abrió ${s.appLabel} en lugar de ${skill.label(p.app)}"; return false }
             return when (val m = Locator.find(target, s, editable)) {
                 is Match.Found -> { found = s to m; true }
-                is Match.Doubt -> { problem = "no encuentro ${target.name()}: ${m.reason}"; false }
-                Match.Missing -> { problem = "no encuentro ${target.name()}"; false }
+                is Match.Doubt -> { why = "no encuentro ${target.name()}: ${m.reason}"; false }
+                Match.Missing -> { why = "no encuentro ${target.name()}"; false }
             }
         }
         var here = await(patience(p)) { check(it) }
@@ -224,7 +229,7 @@ class SkillRunner(
                 return i + 1
             }
         }
-        var (screen, match) = found ?: return trouble(i, problem, done = false)
+        var (screen, match) = found ?: return trouble(i, why, done = false)
 
         val text = if (editable) Template.fill(p.text, values) else ""
         fun action(node: ScreenNode) = if (editable) AgentAction.TypeText(node.id, text, p.submit) else AgentAction.Tap(node.id)
@@ -278,7 +283,8 @@ class SkillRunner(
         val want = Template.fill(p.expect, values)
         val typed = if (p.kind == StepKind.TYPE && !p.submit) Template.fill(p.text, values) else ""
         val ok = await(patience(p)) { s -> if (want.isNotEmpty()) s.shows(want) else if (typed.isNotEmpty()) s.shows(typed) else s.fingerprint != before.fingerprint }
-        if (ok != null) { proofs++; return i + 1 }
+        // Que algo haya cambiado basta para seguir, pero no demuestra que saliera como se quería.
+        if (ok != null) { if (want.isNotEmpty() || typed.isNotEmpty()) proofs++; return i + 1 }
         val after = look()
         // No apareció el texto esperado, pero el siguiente paso ya se puede hacer: era un detalle, no un fallo.
         val next = steps.getOrNull(i + 1)
@@ -294,6 +300,7 @@ class SkillRunner(
 
     private suspend fun trouble(i: Int, reason: String, done: Boolean): Int {
         val p = steps[i]
+        problem = reason
         supervisor.onStep(i + 1, "Problema: $reason")
         return when (p.onFail) {
             OnFail.SKIP -> { if (!done) skipped++; i + 1 }

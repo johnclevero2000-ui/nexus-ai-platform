@@ -182,7 +182,7 @@ class SkillDeviceTest {
         press("DETENER")
         assertTrue(stopped.get() is AgentResult.Stopped)
         assertNull("no siguió por su cuenta", device.findObject(By.textStartsWith("Resultados")))
-        assertEquals(3, lastRun().failedStep)
+        assertEquals(3, lastRun().failedStep); assertTrue(lastRun().reason, lastRun().reason.contains("no encuentro «Buscar»"))
 
         val fixed = start(l, mapOf("producto" to "gorras"))
         find(By.text("Necesito tu ayuda"), ms = 60_000)
@@ -243,7 +243,8 @@ class SkillDeviceTest {
         val l = save(Draft(s), "Mi documento")
         graph.settings.update { it.copy(bubble = true) }
         val denied = start(l, emptyMap())
-        find(By.text("Necesito tu ayuda")); assertNotNull(find(By.textContains("autoriza una carpeta"))); press("DETENER"); denied.get()
+        find(By.text("Necesito tu ayuda")); assertNotNull(find(By.textContains("autoriza una carpeta"))); press("DETENER"); denied.get(); Thread.sleep(500)
+        instrumentation.runOnMainSync { NexusAccessibilityService.current.value!!.overlay.idle() }
 
         shell("am start -W -n com.nexus.os/.MainActivity")
         press("Rutinas"); press("Archivos"); press("Autorizar una carpeta")
@@ -285,13 +286,13 @@ class SkillDeviceTest {
         runBlocking { withTimeout(15_000) { CaptureService.current.first { it != null } } }
         variant("dibujo")
         startTeaching()
-        device.click(400, 1_470); Thread.sleep(1_500)
+        device.click(400, 1_744); Thread.sleep(1_500)
         assertEquals("Android no informa de ese toque", 1, graph.teacher.state.value.count)
         // Se vuelve a empezar, ahora señalando.
         graph.teacher.cancel(); runBlocking { withTimeout(8_000) { graph.teacher.state.first { !it.active } } }
         variant("dibujo"); startTeaching(authorized = true)
         press("SEÑALAR"); Thread.sleep(800); shot("k7-senalar")
-        device.click(400, 1_470)
+        device.click(400, 1_744)
         runBlocking { withTimeout(15_000) { graph.teacher.state.first { it.count == 2 } } }
         val l = save(finishTeaching(), "Tocar dibujo")
         assertTrue("${l.skill.steps}", l.skill.steps[1].target!!.label.startsWith("PULSAR"))

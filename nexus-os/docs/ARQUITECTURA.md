@@ -54,6 +54,21 @@ Todo lo que viene de fuera (pantalla, OCR, documentos) es un dato, nunca una ord
 
 Los resúmenes se piden a un modelo sin herramientas: aunque lo engañen, solo puede devolver texto.
 
+## Aprender por demostración
+
+`Teacher` (Android) → `DemoRecorder` (código puro) → revisión del usuario → `SkillManager` → `SkillRunner`.
+
+- **Observar.** Los avisos de accesibilidad se piden solo mientras dura la demostración, y lo primero que se mira es si la aplicación está autorizada; de
+  las demás no se lee nada. Se guarda qué control se usó y el texto final de cada campo, no las teclas. Si aparece una pantalla protegida se olvida lo
+  hecho en ella. No se guardan capturas.
+- **Generalizar.** Lo escrito se convierte en variable y se sustituye en los textos posteriores. Tras una búsqueda, los resultados se recuerdan por su
+  lugar en la lista. Los campos que parecen privados se guardan sin valor.
+- **Localizar** (`Locator`). Suma identificador, texto, tipo, pista y posición. Un botón con el mismo identificador y otro texto no se pulsa: se pregunta.
+- **Repetir** (`SkillRunner`). Sin IA ni red. Usa la misma `ActionPolicy` que el agente, así que lo sensible pide permiso siempre. Una acción ya ejecutada
+  no se repite: solo se vuelve a mirar.
+- **Corregir.** Los pasos que enseñas sustituyen al que falló y se guardan como propuesta. La habilidad no cambia hasta que la apruebas.
+- **Guardar.** Es un documento con una lista cerrada de acciones, no código. Un archivo importado pasa por suma de control, validación y aprobación.
+
 ## Investigar
 
 `ResearchEngine`: planificar → buscar → leer → (completar) → redactar → comprobar.
@@ -80,6 +95,7 @@ conexión se corta a medias, anota una estimación.
 | Texto de la pantalla | Memoria, no se guarda | Al hacer una tarea o pedir un resumen |
 | Capturas | Memoria, no se guardan | Solo con el permiso activado |
 | Notificaciones | No se guardan | No |
+| Habilidades, versiones y estadísticas | Room | No. Al exportar, sin tus valores. Si pides «Preguntar a la IA», el texto visible de esa pantalla va a OpenUncensored |
 | Tema de una investigación | Room | Hacia el buscador y las páginas visitadas; con clave, también hacia OpenUncensored |
 
 Contraseñas, tarjetas, códigos y claves se sustituyen por «[oculto]» antes de guardar o enviar. Es un filtro por patrones: ayuda, pero no

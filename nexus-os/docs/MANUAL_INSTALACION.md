@@ -53,6 +53,10 @@ Para que las rutinas no se retrasen, quita a NEXUS de las aplicaciones en suspen
 - **Conversar:** escribe o toca el micrófono.
 - **Tareas de varios pasos:** «abre YouTube y busca huaynos». Verás cada paso en el panel flotante.
 - **Hacer un informe:** «haz un informe sobre el volcán Huaynaputina», o *Rutinas → Investigar* para elegir la profundidad. Se guarda y se comparte en PDF.
+- **Enseñar una tarea:** abre la aplicación, toca **ENSEÑAR** junto al botón flotante, hazla una vez y pulsa **FINALIZAR**. Revisa los pasos, ponle nombre y
+  apruébala. Está en *Rutinas → Mis habilidades*.
+- **Repetirla:** «ejecuta la habilidad buscar producto con producto zapatillas», o el botón ▶. No gasta tokens.
+- **Si se equivoca:** **PAUSAR** → *Enseñar el paso*. Después apruebas o descartas el cambio.
 - **Leer o resumir una página:** ábrela y toca el botón flotante **N**.
 - **Parar:** botón rojo **DETENER**, bajar el volumen con el botón físico, o decir «detente» en NEXUS.
 

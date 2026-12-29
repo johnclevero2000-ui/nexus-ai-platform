@@ -240,6 +240,15 @@ class SkillTest {
         assertThrows(InvalidSkill::class.java) { SkillCodec.decode("""{"name":"x","steps":[{"kind":"SHELL","text":"rm -rf /"}]}""") }
     }
 
+    @Test fun reconoceUnElementoQueYaDesaparecio() {
+        val shop = Shop().apply { app = SHOP }
+        val r = DemoRecorder(detector, policy, now = { clock })
+        r.allow(SHOP, "Tienda"); r.begin(SHOP); clock += 600; r.screen(shop.screen(), false); clock += 500
+        r.click(SHOP, ScreenNode(0, "boton", "Buscar", Box(0, 0, 0, 0), clickable = true))
+        assertEquals("boton_buscar", r.finish().steps[1].target!!.viewId)
+        assertEquals(250, r.finish().steps[1].target!!.y)
+    }
+
     @Test fun notaUnToqueQueAndroidNoComunica() {
         val shop = Shop().apply { app = SHOP }
         val r = DemoRecorder(detector, policy, now = { clock })

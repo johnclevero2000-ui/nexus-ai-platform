@@ -205,13 +205,14 @@ class SkillManager(
         val values = s.variables.associate { it.name to Template.resolve(it, raw.getValue(it.name), LocalDate.now()) }
         val started = System.currentTimeMillis()
         var outcome: SkillOutcome? = null
+        var runner: SkillRunner? = null
         pauseRequested = false
         val error = withContext(Dispatchers.Main) {
             agent.session(AgentState(task = s.name, pausable = true), { result ->
-                record(l, started, result, outcome)
+                record(l, started, result, outcome, runner)
                 onFinish(result)
             }) { service ->
-                val o = play(service, s, values).also { outcome = it }
+                val o = play(service, s, values) { runner = it }.also { outcome = it }
                 val r = o.result
                 if (o.proposal != null && r is AgentResult.Completed) r.copy(message = r.message + "\nTienes un cambio por aprobar en Mis habilidades.") else r
             }
@@ -229,19 +230,19 @@ class SkillManager(
         return withContext(Dispatchers.Main) { agent.session(AgentState(task = s.name), onFinish) { play(it, s, emptyMap()).result } }
     }
 
-    private suspend fun play(service: NexusAccessibilityService, s: Skill, values: Map<String, String>): SkillOutcome {
+    private suspend fun play(service: NexusAccessibilityService, s: Skill, values: Map<String, String>, onReady: (SkillRunner) -> Unit = {}): SkillOutcome {
         screen.newTask()
         val detector = screen.detector()
-        return SkillRunner(Phone(service, agent.environment(service)), ActionPolicy(detector, context.packageName), detector, agent.supervisor(service), PhoneCoach(service, values), policy()).run(s, values)
+        return SkillRunner(Phone(service, agent.environment(service)), ActionPolicy(detector, context.packageName), detector, agent.supervisor(service), PhoneCoach(service, values), policy()).also(onReady).run(s, values)
     }
 
-    private suspend fun record(l: Learned, started: Long, result: AgentResult, o: SkillOutcome?) {
+    private suspend fun record(l: Learned, started: Long, result: AgentResult, o: SkillOutcome?, runner: SkillRunner?) {
         // La habilidad pudo borrarse mientras se ejecutaba.
         val current = dao.skill(l.id) ?: return
         dao.insert(
             SkillRun(
-                skillId = l.id, at = started, version = l.record.version, status = AgentController.status(result), failedStep = o?.failedStep ?: if (result is AgentResult.Completed) 0 else 1,
-                reason = o?.reason ?: (result as? AgentResult.Stopped)?.reason.orEmpty(), adapted = o?.adapted.orEmpty().joinToString("\n"),
+                skillId = l.id, at = started, version = l.record.version, status = AgentController.status(result), failedStep = o?.failedStep ?: runner?.position ?: 1,
+                reason = o?.reason ?: runner?.problem?.ifEmpty { null } ?: (result as? AgentResult.Stopped)?.reason.orEmpty(), adapted = o?.adapted.orEmpty().joinToString("\n"),
                 seconds = ((System.currentTimeMillis() - started) / 1000).toInt(), tokens = dao.tokensSince(started), costUsd = dao.costSince(started),
             ),
         )

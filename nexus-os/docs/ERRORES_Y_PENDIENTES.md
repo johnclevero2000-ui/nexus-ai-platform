@@ -14,10 +14,29 @@
 | «Escribe hola y envíalo» se tomaba como texto literal al resolverlo sin IA | Android emulado | Si detrás de la «y» hay otra orden, decide la IA |
 | «Compartir informe» podía cerrar la aplicación | Android emulado | El texto con «%» ya no se interpreta como formato |
 | El script de firma podía sobrescribir una firma si GitHub no respondía, y su respaldo no iba cifrado | Revisión pedida por el usuario | Se detiene ante la duda; respaldo cifrado; 18 pruebas |
+| Una habilidad se paraba porque Chrome abría en otra página | Android emulado | Si el campo donde se escribe ya está a la vista, se salta el toque previo |
+| Un toque no comunicado se tomaba como parte del paso anterior | Android emulado | Se avisa durante la demostración y al revisarla |
 | El agente pedía permiso hasta para navegar por los ajustes | Android emulado | Solo pregunta en botones e interruptores |
+
+## Lo que Android no deja observar al aprender
+
+- **Toques que la aplicación no comunica.** Android solo informa si la aplicación avisa. No lo hacen los juegos, lo que se dibuja a mano y algunas
+  pantallas que cambian en el mismo instante del toque. NEXUS lo nota a menudo y te lo dice; usa **SEÑALAR** y ese toque lo recibe NEXUS, que lo aprende
+  y lo hace por ti. Si el elemento no tiene ni texto ni identificador, al repetirlo se pide permiso, porque solo queda su posición.
+- **La tecla Intro del teclado.** Se deduce de lo que pasa después. Al revisar, comprueba «Pulsar Intro después».
+- **El gesto de volver atrás.** Se deduce cuando reaparece la pantalla anterior. Dentro de una misma pantalla no se nota.
+- **Pulsación larga, arrastrar, pellizcar y dibujar:** no se aprenden.
+- **Contraseñas, códigos, huella, avisos de permisos del sistema y pantallas bancarias:** no se registran nunca. Ese tramo lo haces tú.
+- **Mensajería, correo, teléfono y contactos:** no se pueden enseñar, para no registrar conversaciones.
+- **Páginas web:** el navegador informa de los toques en enlaces y botones, pero una página puede tener controles sin nombre.
+- **Aplicaciones con protección de captura:** el OCR no puede ayudar ahí.
+- **Resultados de una búsqueda:** se aprende «el primero de la lista», no ese producto. Cámbialo al revisar si querías ese en concreto.
+- **Una aplicación actualizada a fondo** puede necesitar que le enseñes el paso otra vez.
 
 ## Límites conocidos
 
+- **Habilidades importadas:** la suma de control detecta archivos dañados, no quién los hizo. Por eso se validan y las apruebas tú, paso a paso.
+- **Habilidades y horario:** no se lanzan solas a una hora; necesitan que estés delante.
 - **Informes:** NEXUS comprueba citas y cifras, no la interpretación. Un informe puede estar bien citado y aun así equivocarse; revisa lo importante
   en las fuentes.
 - **Buscadores:** pueden pedir verificar que eres una persona. NEXUS no intenta saltárselo: usa el siguiente o se queda con Wikipedia.

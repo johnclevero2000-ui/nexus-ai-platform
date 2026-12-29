@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 29 de diciembre de 2026, versión 0.3.
+Estado al 29 de diciembre de 2026, versión 0.4.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
@@ -22,6 +22,21 @@ clave real · ⬜ pendiente
 - ✅ Memoria persistente que aprende datos claros, sustituye los que quedan viejos y avisa
 - 🧪 Caché, también para la misma pregunta escrita de otra forma
 - 🟡 Respuestas, visión y planificación de modelos reales: hasta ahora se probó contra un proveedor simulado con el mismo formato
+
+## Aprender por demostración
+
+- ✅ ENSEÑAR observa solo las aplicaciones autorizadas, con indicador fijo, aviso y FINALIZAR siempre a la vista
+- ✅ Convierte la demostración en pasos editables con variables, condiciones, resultados esperados, límites y qué hacer si algo falla
+- ✅ Nada se guarda sin tu aprobación; cada cambio crea una versión y las anteriores se restauran
+- ✅ Repite sin IA y con 0 tokens, señalando cada objetivo antes de tocarlo y comprobando el resultado
+- ✅ Se adapta si un botón cambia de texto o de sitio; si desaparece, se detiene y pregunta
+- ✅ PAUSAR o «Enseñar el paso» para corregirla; la corrección queda propuesta, no aplicada
+- ✅ No registra contraseñas, códigos, tarjetas ni otras aplicaciones; mensajería y correo no se pueden enseñar
+- ✅ SEÑALAR para las aplicaciones que no informan de sus toques, con OCR local al repetir
+- ✅ Mis habilidades: crear a mano, editar, duplicar, categorías, historial, tokens, voz, exportar e importar con validación
+- 🧪 «Preguntar a la IA» por un elemento que cambió: una sola consulta, solo si la pides, y confirmas su respuesta
+- 🟡 Aplicaciones reales de tu Samsung: cada una informa de sus toques a su manera
+- ⬜ Grabar gestos con dos dedos, arrastrar y pulsación larga
 
 ## Investigar en internet
 
@@ -61,7 +76,7 @@ clave real · ⬜ pendiente
 ## Interfaz y diagnóstico
 
 - ✅ Panel flotante con etapas, versión reducida y animaciones; historial de tareas con duración, tokens, coste y batería
-- ✅ Diagnóstico interno con 17 pruebas; lo que no se puede ejecutar sale como «sin probar»
+- ✅ Diagnóstico interno con 18 pruebas; lo que no se puede ejecutar sale como «sin probar»
 - 🟡 Consumo de batería: NEXUS lo mide, pero falta una medición en uso diario
 
 ## Siguiente

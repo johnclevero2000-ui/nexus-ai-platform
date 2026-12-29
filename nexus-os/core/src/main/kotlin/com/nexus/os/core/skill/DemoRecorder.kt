@@ -85,7 +85,11 @@ class DemoRecorder(
         if (!accepts(pkg) || node.password) return false
         val before = last?.takeIf { it.packageName == pkg }
         // La pantalla ya leída suele describir mejor el elemento que el aviso, que llega cuando ya está cambiando.
-        val known = before?.nodes?.firstOrNull { it.box == node.box && it.role == node.role && it.clickable } ?: node
+        val options = before?.nodes?.filter { it.clickable && !it.ocr || it.box == node.box }.orEmpty()
+        val known = options.firstOrNull { it.box == node.box && it.role == node.role }
+            // Si el elemento ya desapareció, el aviso solo trae su texto: se busca por él, y solo vale si no hay dos iguales.
+            ?: options.filter { node.label.isNotEmpty() && it.label.fold() == node.label.fold() }.singleOrNull().takeIf { node.box.right <= node.box.left }
+            ?: node
         var target = Locator.target(clean(known), before)
         if (before != null && !known.editable) {
             val list = Locator.siblings(known, before)
