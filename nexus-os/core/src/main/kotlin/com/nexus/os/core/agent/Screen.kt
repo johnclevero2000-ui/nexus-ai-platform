@@ -62,7 +62,7 @@ data class ScreenSnapshot(
         return if (fresh.isEmpty()) this else copy(nodes = nodes + fresh.mapIndexed { i, l -> l.copy(id = first + i, ocr = true) }, fromOcr = true)
     }
 
-    fun shows(text: String): Boolean = text.fold().let { t -> t.isNotEmpty() && nodes.any { it.label.fold().contains(t) } }
+    fun shows(text: String): Boolean = text.fold().let { t -> t.isNotEmpty() && nodes.any { n -> n.label.fold().let { it.contains(t) || n.ocr && it.replace(" ", "").contains(t.replace(" ", "")) } } }
 }
 
 /** Convierte la pantalla en texto breve para el modelo, sin datos sensibles y con un tope de tamaño. */

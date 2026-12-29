@@ -59,7 +59,7 @@ object Locator {
     }
 
     private fun difference(t: Target, n: ScreenNode, s: ScreenSnapshot, editable: Boolean): String = when {
-        !editable && !n.editable && t.label.isNotEmpty() && t.label.fold() != n.label.fold() -> "«${t.label.take(40)}» ahora dice «${n.label.take(40)}»"
+        !editable && !n.editable && t.label.isNotEmpty() && tight(t.label.fold()) != tight(n.label.fold()) -> "«${t.label.take(40)}» ahora dice «${n.label.take(40)}»"
         t.viewId.isNotEmpty() && n.viewId.isNotEmpty() && t.viewId != n.viewId -> "${t.name()} cambió por dentro"
         distance(t, n, s) >= 250 -> "${t.name()} cambió de sitio"
         else -> ""
@@ -96,10 +96,13 @@ object Locator {
     private fun wide(s: ScreenSnapshot) = s.width.takeIf { it > 0 } ?: s.nodes.maxOfOrNull { it.box.right }?.coerceAtLeast(1) ?: 1
     private fun tall(s: ScreenSnapshot) = s.height.takeIf { it > 0 } ?: s.nodes.maxOfOrNull { it.box.bottom }?.coerceAtLeast(1) ?: 1
 
+    private fun tight(s: String) = s.replace(" ", "")
+
     /** Parecido entre dos textos, de 0 a 1, por palabras. «Buscar» y «Buscar ahora» se parecen; «Guardar» y «Eliminar», nada. */
     fun similarity(a: String, b: String): Double {
         val fa = a.fold(); val fb = b.fold()
-        if (fa == fb) return 1.0
+        // El OCR a veces junta o separa palabras: «PULSARAQUI» es «PULSAR AQUI».
+        if (tight(fa) == tight(fb)) return 1.0
         val x = a.words().toSet(); val y = b.words().toSet()
         if (x.isEmpty() || y.isEmpty()) return 0.0
         fun near(p: String, q: String) = p == q || p.length > 4 && q.length > 4 && p.take(5) == q.take(5)

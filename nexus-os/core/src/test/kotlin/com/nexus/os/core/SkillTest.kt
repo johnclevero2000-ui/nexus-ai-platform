@@ -259,6 +259,11 @@ class SkillTest {
         assertTrue("${o.result} ${shop.done}", o.result is AgentResult.Completed)
     }
 
+    @Test fun toleraEspaciosMalLeidos() {
+        val s = ScreenSnapshot(SHOP, "Tienda", listOf(ScreenNode(1, "texto", "PULSARAQUI", Box(158, 1710, 697, 1785), clickable = true, ocr = true)), width = 1080, height = 2400)
+        assertEquals(Match.Found(s.nodes[0]), Locator.find(Target("", "texto", "PULSAR AQUI", x = 395, y = 728), s))
+    }
+
     @Test fun notaUnToqueQueAndroidNoComunica() {
         val shop = Shop().apply { app = SHOP }
         val r = DemoRecorder(detector, policy, now = { clock })

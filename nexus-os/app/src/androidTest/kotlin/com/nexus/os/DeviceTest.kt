@@ -243,8 +243,8 @@ class DeviceTest {
         val script: (String) -> String = { body ->
             val s = prompt(body)
             sawImage = sawImage || "image_url" in body
-            if ("ZONA TOCADA" in s) """{"action":"done","text":"ok","expect":"ZONA TOCADA","confidence":1}"""
-            else """{"action":"tap","id":${id(s, "\"PULSAR AQU[IÍ]\"")},"expect":"ZONA TOCADA","confidence":1}"""
+            if (Regex("ZONA ?TOCADA") in s) """{"action":"done","text":"ok","expect":"ZONA TOCADA","confidence":1}"""
+            else """{"action":"tap","id":${id(s, "\"PULSAR ?AQU[IÍ]\"")},"expect":"ZONA TOCADA","confidence":1}"""
         }
         provider.answer = script
         assertEquals(AgentResult.Completed("ok", verified = true), begin("pulsa la zona").get())
