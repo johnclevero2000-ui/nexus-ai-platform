@@ -50,11 +50,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin") }
-    sourceSets {
-        getByName("test").kotlin.srcDir("src/sharedTest/kotlin")
-        getByName("androidTest").kotlin.srcDir("src/sharedTest/kotlin")
-    }
-    testOptions { unitTests.isIncludeAndroidResources = true }
     lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = false; textReport = true }
 }
 
@@ -78,10 +73,6 @@ dependencies {
     implementation(libs.documentfile)
     implementation(libs.mlkit.text)
 
-    testImplementation(libs.junit)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.test.core)
-    testImplementation(libs.work.testing)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)

@@ -14,7 +14,7 @@ GitHub Actions compila, prueba y firma la APK en cada cambio dentro de `nexus-os
 En una computadora con JDK 17 y el SDK de Android:
 
 ```
-./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug
+./gradlew :core:test :app:assembleDebug
 ```
 
 El mensaje del commit decide lo que tarda más:

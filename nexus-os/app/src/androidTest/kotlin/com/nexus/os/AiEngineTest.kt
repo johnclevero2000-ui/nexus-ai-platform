@@ -2,7 +2,8 @@ package com.nexus.os
 
 import android.content.Context
 import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.nexus.os.ai.AiEngine
 import com.nexus.os.ai.CatalogRepository
 import com.nexus.os.automation.Routines
@@ -15,6 +16,7 @@ import com.nexus.os.data.Conversation
 import com.nexus.os.data.Message
 import com.nexus.os.data.NexusDatabase
 import com.nexus.os.data.Routine
+import com.nexus.os.data.Settings
 import com.nexus.os.data.SettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,13 +32,13 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.time.LocalDateTime
 
-@RunWith(RobolectricTestRunner::class)
+/** El motor de IA contra un proveedor simulado: límites, registro del gasto y caché, sobre una base de datos y unos ajustes reales. */
+@RunWith(AndroidJUnit4::class)
 class AiEngineTest {
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val db = Room.inMemoryDatabaseBuilder(context, NexusDatabase::class.java).allowMainThreadQueries().build()
     private val dao = db.dao()
     private val provider = FakeProvider()
@@ -46,7 +48,7 @@ class AiEngineTest {
     private val ai = AiEngine(client, catalog, dao, settings)
     private val hello = listOf(ChatMessage("user", "hola"))
 
-    @After fun close() { provider.close(); db.close() }
+    @After fun close() { provider.close(); db.close(); settings.update { Settings() } }
 
     @Test fun registraElCosteReal(): Unit = runBlocking {
         assertEquals("respuesta de prueba", ai.complete(Role.CHAT, hello, 100).text)
