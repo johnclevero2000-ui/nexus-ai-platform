@@ -2,6 +2,7 @@ package com.nexus.os.research
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.http.SslError
 import android.view.View
 import android.webkit.CookieManager
@@ -54,6 +55,8 @@ class WebReader(private val context: Context, private val allowLocal: Boolean = 
     @SuppressLint("SetJavaScriptEnabled")
     inner class Session internal constructor() {
         private var finished: CompletableDeferred<String?> = CompletableDeferred()
+        /** El aviso de fin de la página anterior puede llegar tarde: solo vale el de una página que ya empezó. */
+        private var started = false
         private val web = WebView(context).apply {
             settings.apply {
                 javaScriptEnabled = true
@@ -74,7 +77,8 @@ class WebReader(private val context: Context, private val allowLocal: Boolean = 
             measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY))
             layout(0, 0, 1080, 2200)
             webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) { if (url != "about:blank") finished.complete(null) }
+                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) { started = true }
+                override fun onPageFinished(view: WebView, url: String) { if (started && url != "about:blank") finished.complete(null) }
                 override fun onReceivedError(view: WebView, r: WebResourceRequest, e: WebResourceError) { if (r.isForMainFrame) finished.complete("no cargó (${e.description})") }
                 override fun onReceivedHttpError(view: WebView, r: WebResourceRequest, e: WebResourceResponse) { if (r.isForMainFrame) finished.complete("el sitio respondió ${e.statusCode}") }
                 override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, e: SslError) { handler.cancel(); finished.complete("su certificado no es válido") }
@@ -97,6 +101,7 @@ class WebReader(private val context: Context, private val allowLocal: Boolean = 
             return withContext(Dispatchers.Main) {
                 finished = CompletableDeferred()
                 web.stopLoading()
+                started = false
                 web.loadUrl(url)
                 val done = withTimeoutOrNull(TIMEOUT) { finished.await() ?: "" }
                 // Una página lenta puede tener ya su texto aunque siga cargando anuncios.

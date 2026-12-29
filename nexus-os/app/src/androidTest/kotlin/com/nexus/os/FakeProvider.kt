@@ -44,6 +44,8 @@ class FakeProvider : AutoCloseable {
         val (code, out) = when {
             pages.containsKey(request.split(' ').getOrNull(1)) -> 200 to pages.getValue(request.split(' ')[1])
             "/favicon" in request -> 404 to ""
+            // Una página de error con mucho texto: no debe acabar como fuente.
+            request.startsWith("GET /p/") -> 404 to "<html><title>No encontrada</title><body><article>${"<p>Esta página no existe, visita nuestras ofertas del mes.</p>".repeat(20)}</article></body></html>"
             "/models" in request -> 200 to CATALOG
             "/credits" in request -> status to """{"object":"credits","data":{"remaining_usd":4.18}}"""
             status != 200 -> { chats += body; status to """{"error":{"code":"x","message":"y"}}""" }
