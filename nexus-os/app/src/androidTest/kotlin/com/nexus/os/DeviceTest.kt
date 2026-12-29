@@ -282,7 +282,7 @@ class DeviceTest {
         withTimeout(15_000) { while (NotificationReader.current == null) kotlinx.coroutines.delay(300) }
         shell("cmd notification post -t Reunion uno Llega_a_las_5")
         shell("cmd notification post -t Codigo_de_verificacion dos 482913")
-        val all = withTimeout(10_000) { var l = NotificationReader.current!!.read(SensitiveDetector()); while (l.size < 2) { kotlinx.coroutines.delay(300); l = NotificationReader.current!!.read(SensitiveDetector()) }; l.toString() }
+        val all = withTimeout(10_000) { var l = NotificationReader.current!!.read(SensitiveDetector()); while (l.none { "Reunion" in it.title } || l.none { "Codigo" in it.title }) { kotlinx.coroutines.delay(300); l = NotificationReader.current!!.read(SensitiveDetector()) }; l.toString() }
         assertTrue(all, all.contains("Reunion"))
         assertFalse(all, all.contains("482913"))
     }

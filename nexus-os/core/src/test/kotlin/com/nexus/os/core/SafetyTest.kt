@@ -69,6 +69,7 @@ class SafetyTest {
         fun j(a: AgentAction, on: ScreenSnapshot = s, task: String = "") = policy.judge(a, on, task)
         for (id in listOf(1, 2, 4, 7)) assertTrue("$id", j(AgentAction.Tap(id)) is Verdict.Confirm)
         assertEquals(Verdict.Allow, j(AgentAction.Tap(3)))
+        assertEquals("tocar un campo de texto", Verdict.Allow, j(AgentAction.Tap(5)))
         assertTrue(j(AgentAction.Tap(99)) is Verdict.Block)
         assertTrue(j(AgentAction.Tap(8)) is Verdict.Block)
         assertEquals(Verdict.Allow, j(AgentAction.TypeText(5, "hola", false), task = "escribe hola"))

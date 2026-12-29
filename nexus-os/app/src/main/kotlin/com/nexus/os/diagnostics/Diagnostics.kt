@@ -302,7 +302,7 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
             else -> {
                 // Android pide microamperios, pero algunos Samsung informan miliamperios.
                 val avg = samples.map { kotlin.math.abs(it) }.average().let { if (it > 10_000) it / 1000 else it }
-                "Batería al ${graph.power.percent()} %. Consumo del teléfono con NEXUS en reposo: %.0f mA".format(avg)
+                "Batería al ${graph.power.percent()} %. Consumo del teléfono con NEXUS en reposo: ${avg.toInt()} mA"
             }
         }
         return Outcome(if (month > s.monthlyUsd * 0.85) Level.WARN else Level.OK, lines.joinToString("\n"))
@@ -342,7 +342,7 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
         Check.entries.forEach { c ->
             val r = state.value[c]
             append("${r?.level?.mark ?: "–"} ${c.title}")
-            append(if (r == null) ": sin probar\n" else " (%.1f s)\n   ${r.detail.replace("\n", "\n   ")}\n".format(r.seconds))
+            append(if (r == null) ": sin probar\n" else " (${"%.1f".format(r.seconds)} s)\n   ${r.detail.replace("\n", "\n   ")}\n")
         }
     }
 

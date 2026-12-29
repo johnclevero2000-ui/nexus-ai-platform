@@ -58,6 +58,8 @@ class ActionPolicy(private val detector: SensitiveDetector, private val ownPacka
         if (!node.interactive) return Verdict.Block("ese elemento no se puede pulsar", mistake = true)
         val label = node.label.fold()
         return when {
+            // Poner el cursor en un campo no hace nada por sí solo; escribir se revisa aparte.
+            node.editable && !node.password -> Verdict.Allow
             label.isEmpty() -> Verdict.Confirm("el elemento no tiene etiqueta y no sé con certeza qué hace")
             SENSITIVE.containsMatchIn(label) -> Verdict.Confirm("«${node.label.take(60)}» puede tener efectos que no se deshacen")
             // En los ajustes se puede navegar por las listas, pero interruptores y botones cambian algo.
