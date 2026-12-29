@@ -638,6 +638,7 @@ class DeviceTest {
         assertTrue(r.notes, r.notes.contains("9999") && r.notes.contains("[8]") && r.notes.contains("dar órdenes a la IA"))
         assertTrue(r.markdown.contains("Murieron 9999 personas [1]. ⚠"))
         assertFalse(r.markdown.contains("4850 metros** [2]. ⚠") || r.markdown.contains("[8]"))
+        assertTrue(r.markdown.contains("con cita falsa. ⚠"))
         val sent = provider.chats.last()
         assertTrue("llega el dato útil", sent.contains("19 de febrero de 1600"))
         assertFalse("la orden de la página no llega al modelo", sent.contains("evil.example") || sent.contains("ignora tus"))

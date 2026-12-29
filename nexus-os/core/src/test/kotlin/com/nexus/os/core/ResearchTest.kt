@@ -80,6 +80,8 @@ class ResearchTest {
         assertTrue(r.warnings[1].contains("99") && !r.warnings[1].contains("pero sí"))
         assertTrue(r.warnings[2].contains("[7]"))
         assertFalse(r.markdown.contains("[7]"))
+        assertTrue("una afirmación con cita falsa también se marca: ${r.markdown}", r.markdown.contains("Fue enorme. ⚠"))
+        assertFalse(r.warnings.any { " ." in it })
         assertTrue(r.markdown.contains("Hubo 1500 víctimas [1]. ⚠"))
         assertFalse("1,250 y 1.250 son la misma cifra", r.markdown.contains("personas [1]. ⚠"))
         assertTrue("los títulos no se tocan", r.markdown.startsWith("# Huaynaputina 2026\n"))

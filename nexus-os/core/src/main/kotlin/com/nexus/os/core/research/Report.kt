@@ -118,6 +118,8 @@ data class Checked(val markdown: String, val warnings: List<String>, val cited: 
 object CitationChecker {
     private val CITE = Regex("\\[(\\d{1,2})]")
     private val SENTENCE = Regex("(?:[^.!?]|[.!?](?!\\s|$|\\[))+(?:[.!?]+)?(?:\\s*\\[\\d{1,2}])*[.!?]?")
+    /** Espacio que queda suelto antes del punto al quitar una cita. */
+    private val LOOSE = Regex("\\s+([.,;:!?])")
     private val NUMBER = Regex("\\d+(?:[.,]\\d+)*")
 
     fun check(markdown: String, sources: List<Source>): Checked {
@@ -133,17 +135,17 @@ object CitationChecker {
                 val refs = CITE.findAll(s).map { it.groupValues[1].toInt() }.toList()
                 val unknown = refs.filter { it !in byNumber }.distinct()
                 if (unknown.isNotEmpty()) {
-                    s = CITE.replace(s) { if (it.groupValues[1].toInt() in unknown) "" else it.value }
+                    s = CITE.replace(s) { if (it.groupValues[1].toInt() in unknown) "" else it.value }.replace(LOOSE, "$1")
                     warnings += "Se quitó una cita a una fuente que no existe (${unknown.joinToString { "[$it]" }}): «${plain(s).clip(90)}»"
                 }
                 val valid = refs.filter { it in byNumber }.distinct()
                 if (plain(s).count(Char::isLetter) >= 20) { total++; if (valid.isNotEmpty()) cited++ }
                 val missing = digits(CITE.replace(s, " ")).filter { n -> n.length > 1 && valid.isNotEmpty() && valid.none { n in numbers.getValue(it) } }
+                if (missing.isNotEmpty() || (unknown.isNotEmpty() && valid.isEmpty())) s = s.trimEnd() + " ⚠" + if (m.value.endsWith(" ")) " " else ""
                 if (missing.isNotEmpty()) {
                     val elsewhere = sources.filter { src -> src.number !in valid && missing.all { it in numbers.getValue(src.number) } }.map { "[${it.number}]" }
                     warnings += "La cifra ${missing.joinToString(" y ") { shown(it, s) }} no aparece en la fuente citada" +
                         (if (elsewhere.isEmpty()) "" else ", pero sí en ${elsewhere.joinToString(", ")}") + ": «${plain(s).clip(90)}»"
-                    s = s.trimEnd() + " ⚠" + if (m.value.endsWith(" ")) " " else ""
                 }
                 s
             }
@@ -154,7 +156,7 @@ object CitationChecker {
     /** «1.250,50» y «1,250.50» son la misma cifra: se comparan solo los dígitos. */
     private fun digits(text: String): Set<String> = NUMBER.findAll(text).map { it.value.filter(Char::isDigit) }.toSet()
     private fun shown(digits: String, s: String) = NUMBER.findAll(s).map { it.value }.firstOrNull { it.filter(Char::isDigit) == digits } ?: digits
-    private fun plain(s: String) = CITE.replace(s, "").replace(Regex("[*#`]"), "").trim().removePrefix("- ").trim()
+    private fun plain(s: String) = CITE.replace(s, "").replace("⚠", "").replace(LOOSE, "$1").replace(Regex("[*#`]"), "").trim().removePrefix("- ").trim()
 }
 
 /** Recopilación sin IA: fragmentos literales y breves de cada fuente. Sirve sin clave y no gasta. */
