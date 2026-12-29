@@ -4,6 +4,15 @@ set -uo pipefail
 out=device-report; mkdir -p "$out"
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+# Termux auténtico, instalado después de NEXUS como lo haría cualquiera. Si no se puede descargar, su prueba se omite.
+if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
+  adb install -r -g "$(ls /tmp/termux/*.apk | head -1)"
+  adb shell am start -W -n com.termux/.app.TermuxActivity
+  for _ in $(seq 1 40); do adb shell run-as com.termux ls files/usr/bin/bash >/dev/null 2>&1 && break; sleep 2; done
+  adb shell "run-as com.termux sh -c 'mkdir -p files/home/.termux; echo allow-external-apps=true > files/home/.termux/termux.properties'"
+  adb shell am force-stop com.termux
+fi
 adb logcat -c
 adb shell am instrument -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 adb pull /sdcard/nexus-shots "$out/" || true

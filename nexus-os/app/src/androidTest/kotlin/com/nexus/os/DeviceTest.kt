@@ -20,6 +20,8 @@ import com.nexus.os.automation.Routines
 import com.nexus.os.core.agent.AgentResult
 import com.nexus.os.core.command.LocalCommand
 import com.nexus.os.core.safety.SensitiveDetector
+import com.nexus.os.core.terminal.CommandReviewer
+import com.nexus.os.core.terminal.Review
 import com.nexus.os.data.Memory
 import com.nexus.os.data.Routine
 import com.nexus.os.data.SecretStore
@@ -42,6 +44,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Test
@@ -328,5 +331,18 @@ class DeviceTest {
         press("Ajustes"); shot("6-ajustes")
         device.swipe(500, 1900, 500, 500, 20); shot("7-ajustes-permisos")
         device.swipe(500, 1900, 500, 500, 20); shot("8-ajustes-privacidad")
+    }
+
+    @Test fun f1_termuxEjecutaSoloLoRevisado(): Unit = runBlocking {
+        assumeTrue("Termux no está instalado", graph.termux.installed())
+        shell("pm grant com.nexus.os com.termux.permission.RUN_COMMAND")
+        assertTrue(graph.termux.permitted())
+        shell("am start -W -n com.nexus.os/.MainActivity")
+        suspend fun run(line: String) = graph.termux.run(CommandReviewer.review(line) as Review.Accepted, "~")
+        val echo = run("echo 'hola desde termux, id'")
+        assertEquals(echo.output, 0, echo.exitCode); assertEquals("hola desde termux, id", echo.output)
+        assertEquals(0, run("mkdir proyecto").exitCode)
+        assertTrue(run("ls").output.contains("proyecto"))
+        assertTrue(run("ls no-existe").exitCode != 0)
     }
 }
