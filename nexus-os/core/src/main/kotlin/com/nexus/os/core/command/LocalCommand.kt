@@ -1,0 +1,119 @@
+package com.nexus.os.core.command
+
+import com.nexus.os.core.util.fold
+import java.time.LocalDateTime
+
+/** Órdenes que se resuelven dentro del teléfono, sin red ni tokens. */
+sealed interface LocalCommand {
+    data class OpenApp(val name: String) : LocalCommand
+    data class WebSearch(val query: String) : LocalCommand
+    data class OpenUrl(val url: String) : LocalCommand
+    data class SetVolume(val percent: Int) : LocalCommand
+    data class StepVolume(val up: Boolean) : LocalCommand
+    data class Torch(val on: Boolean) : LocalCommand
+    data class Remind(val text: String, val at: LocalDateTime) : LocalCommand
+    data class RemindWithoutTime(val text: String) : LocalCommand
+    data class Remember(val fact: String) : LocalCommand
+    data class Forget(val topic: String) : LocalCommand
+    data class Say(val text: String) : LocalCommand
+    data class Scroll(val down: Boolean) : LocalCommand
+    data object ReadScreen : LocalCommand
+    data object ReadNotifications : LocalCommand
+    data object Back : LocalCommand
+    data object Home : LocalCommand
+    data object Stop : LocalCommand
+    data object TellTime : LocalCommand
+    data object TellDate : LocalCommand
+    data object Battery : LocalCommand
+    data object Help : LocalCommand
+}
+
+object LocalCommandParser {
+    private val WAKE = Regex("^(?:(?:oye|hey|hola|ok) )?nexus[,:]?\\s+")
+    private val POLITE = Regex("^(?:por favor|porfa|puedes|podrias|quiero que|necesito que)[,]?\\s+|[,]?\\s+(?:por favor|porfa)$")
+    private val STOP = Regex("^(?:para|parate|detente|deten(?:er|te)?(?: todo)?|alto|cancela(?:r)?(?: todo)?|stop|emergencia)$")
+    private val OPEN = Regex("^(?:abre|abrir|abreme|lanza|inicia|ejecuta)\\s+(?:la app(?:licacion)? (?:de )?|la aplicacion (?:de )?|el |la )?(.+)$")
+    private val SEARCH = Regex("^(?:busca|buscar|buscame|googlea)(?: en (?:internet|google|la web))?\\s+(.+?)(?: en (?:internet|google|la web))?$")
+    private val URL = Regex("^(?:https?://)?(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:/\\S*)?$")
+    private val VOLUME_SET = Regex("^(?:pon|sube|baja|ajusta|cambia)?\\s*(?:el )?volumen (?:al|a) (\\d{1,3})\\s*(?:%|por ciento)?$")
+    private val VOLUME_UP = Regex("^(?:sube|subele|aumenta)(?: (?:el|al))? volumen$")
+    private val VOLUME_DOWN = Regex("^(?:baja|bajale|reduce|disminuye)(?: (?:el|al))? volumen$")
+    private val MUTE = Regex("^(?:silencio|silencia(?: (?:el )?(?:telefono|celular|volumen))?|quita el volumen)$")
+    private val TORCH = Regex("^(enciende|prende|activa|apaga|desactiva) (?:la )?(?:linterna|luz)$")
+    private val REMIND = Regex("^(?:recuerdame|recordarme|avisame|ponme un recordatorio(?: para)?|crea un recordatorio(?: para)?)\\s+(.+)$")
+    private val REMEMBER = Regex("^(?:recuerda|memoriza|guarda en (?:tu )?memoria|anota)\\s+(?:que\\s+)?(.+)$")
+    private val FORGET = Regex("^(?:olvida|olvidate de|borra de (?:tu )?memoria)\\s+(?:que\\s+|lo de\\s+)?(.+)$")
+    private val SAY = Regex("^(?:di|lee en voz alta|anuncia)\\s+(.+)$")
+    private val READ_SCREEN = Regex("^(?:lee|leeme|que dice|que hay en) (?:la |esta |en la )?(?:pantalla|pagina|articulo)$|^que (?:dice|hay) aqui$")
+    private val READ_NOTIFICATIONS = Regex("^(?:lee|leeme|muestra|dime|que)(?: mis| las)? (?:notificaciones|avisos)(?: tengo)?$")
+    private val SCROLL_DOWN = Regex("^(?:baja|desplaza(?:te)?(?: hacia)? abajo|sigue bajando|baja (?:la )?(?:pantalla|pagina))$")
+    private val SCROLL_UP = Regex("^(?:sube|desplaza(?:te)?(?: hacia)? arriba|sigue subiendo|sube (?:la )?(?:pantalla|pagina))$")
+    private val BACK = Regex("^(?:atras|vuelve(?: atras)?|regresa|ve atras)$")
+    private val HOME = Regex("^(?:inicio|ve al inicio|pantalla de inicio|ir a inicio|ve a inicio)$")
+    private val TIME = Regex("^(?:que hora es|dime la hora|la hora|hora)$")
+    private val DATE = Regex("^(?:que (?:fecha|dia) es(?: hoy)?|dime la fecha|fecha)$")
+    private val BATTERY = Regex("^(?:(?:cuanta|que|nivel de|como esta la|dime la) )?bateria(?: (?:tengo|me queda|queda))?$")
+    private val HELP = Regex("^(?:ayuda|que puedes hacer|comandos|ordenes)$")
+
+    /** «abre X y escribe…» son varios pasos: eso es trabajo del agente, no una orden sencilla. */
+    private val MULTI_STEP = Regex("(?:,| y| e| luego| despues| entonces) (?:luego |despues )?(?:abr|busc|escrib|envi|mand|pulsa|toca|entr|ve |dale|pon|reproduc|llam|sub|baj|revis|le[ea]|dime|desplaz|seleccion|copi|crea|haz|activ|desactiv)")
+    private val TASK_VERB = Regex("^(?:abre|abrir|entra|ve a|navega|busca|buscar|escribe|pulsa|toca|presiona|selecciona|activa|desactiva|reproduce|pon|crea|envia|manda|responde|rellena|completa|revisa|descarga|configura|haz|marca|agrega|anade|sigue)\\b")
+
+    fun clean(input: String): String {
+        var s = input.fold().trimEnd('.', '!', '?').trimStart('¡', '¿').trim()
+        repeat(2) { s = s.replace(WAKE, "").replace(POLITE, "").trim() }
+        return s
+    }
+
+    fun parse(input: String, now: LocalDateTime): LocalCommand? {
+        val s = clean(input)
+        if (s.isEmpty()) return null
+        if (STOP.matches(s)) return LocalCommand.Stop
+        REMIND.find(s)?.let { m ->
+            val body = m.groupValues[1]
+            val time = TimeParser.find(body, now)
+            val text = original(input, (time?.rest ?: body).removePrefix("que ").removePrefix("de ").removePrefix("para ").trim())
+            return if (time == null) LocalCommand.RemindWithoutTime(text) else LocalCommand.Remind(text.ifEmpty { "Recordatorio" }, time.at)
+        }
+        REMEMBER.find(s)?.let { return LocalCommand.Remember(original(input, it.groupValues[1])) }
+        FORGET.find(s)?.let { return LocalCommand.Forget(it.groupValues[1]) }
+        VOLUME_SET.find(s)?.let { return LocalCommand.SetVolume(it.groupValues[1].toInt().coerceIn(0, 100)) }
+        TORCH.find(s)?.let { return LocalCommand.Torch(it.groupValues[1] !in setOf("apaga", "desactiva")) }
+        when {
+            VOLUME_UP.matches(s) -> return LocalCommand.StepVolume(true)
+            VOLUME_DOWN.matches(s) -> return LocalCommand.StepVolume(false)
+            MUTE.matches(s) -> return LocalCommand.SetVolume(0)
+            READ_SCREEN.matches(s) -> return LocalCommand.ReadScreen
+            READ_NOTIFICATIONS.matches(s) -> return LocalCommand.ReadNotifications
+            SCROLL_DOWN.matches(s) -> return LocalCommand.Scroll(true)
+            SCROLL_UP.matches(s) -> return LocalCommand.Scroll(false)
+            BACK.matches(s) -> return LocalCommand.Back
+            HOME.matches(s) -> return LocalCommand.Home
+            TIME.matches(s) -> return LocalCommand.TellTime
+            DATE.matches(s) -> return LocalCommand.TellDate
+            BATTERY.matches(s) -> return LocalCommand.Battery
+            HELP.matches(s) -> return LocalCommand.Help
+        }
+        SAY.find(s)?.let { return LocalCommand.Say(original(input, it.groupValues[1])) }
+        if (MULTI_STEP.containsMatchIn(s)) return null
+        OPEN.find(s)?.let { m ->
+            val target = m.groupValues[1].trim()
+            if (URL.matches(target)) return LocalCommand.OpenUrl(if (target.startsWith("http")) target else "https://$target")
+            return if (target.split(' ').size <= 4) LocalCommand.OpenApp(target) else null
+        }
+        // «busca X en YouTube» necesita manejar esa aplicación.
+        SEARCH.find(s)?.let { m -> if (!Regex(" en (?:youtube|whatsapp|spotify|facebook|instagram|tiktok|maps|play store|gmail)$").containsMatchIn(s)) return LocalCommand.WebSearch(original(input, m.groupValues[1])) }
+        return null
+    }
+
+    /** Pide manejar el teléfono en varios pasos, en vez de solo conversar. */
+    fun looksLikeTask(input: String): Boolean = clean(input).let { TASK_VERB.containsMatchIn(it) && it.split(' ').size > 1 }
+
+    /** Recupera tildes y mayúsculas del texto original cuando el fragmento aparece entero en él. */
+    private fun original(input: String, fragment: String): String {
+        val source = input.replace(Regex("\\s+"), " ").trim()
+        val folded = source.fold()
+        val i = folded.indexOf(fragment)
+        return if (i >= 0 && folded.length == source.length && fragment.isNotEmpty()) source.substring(i, i + fragment.length) else fragment
+    }
+}

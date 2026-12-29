@@ -1,0 +1,88 @@
+name: NEXUS OS
+
+on:
+  push:
+    branches: [main, nexus-os]
+    paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
+  pull_request:
+    paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-os-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: nexus-os
+
+jobs:
+  apk:
+    name: Compilar y probar
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Firma estable para poder actualizar la app sin desinstalarla. Prioridad: secretos del repositorio.
+      # Si no existen, se genera una clave que vive solo en la caché privada de GitHub Actions, nunca en el código.
+      - name: Recuperar clave de firma
+        id: signing
+        uses: actions/cache@v4
+        with:
+          path: ~/nexus-signing
+          key: nexus-signing-v1
+      - name: Preparar clave de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.NEXUS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.NEXUS_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p ~/nexus-signing
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/nexus-signing/nexus.jks
+            echo "$KEYSTORE_PASSWORD" > ~/nexus-signing/password
+          elif [ ! -s ~/nexus-signing/nexus.jks ]; then
+            openssl rand -hex 24 > ~/nexus-signing/password
+            keytool -genkeypair -keystore ~/nexus-signing/nexus.jks -alias nexus -keyalg RSA -keysize 3072 -validity 10000 \
+              -storepass "$(cat ~/nexus-signing/password)" -keypass "$(cat ~/nexus-signing/password)" -dname "CN=NEXUS OS"
+          fi
+          echo "::add-mask::$(cat ~/nexus-signing/password)"
+          echo "NEXUS_KEYSTORE=$HOME/nexus-signing/nexus.jks" >> "$GITHUB_ENV"
+          echo "NEXUS_KEYSTORE_PASSWORD=$(cat ~/nexus-signing/password)" >> "$GITHUB_ENV"
+
+      - name: Pruebas, análisis y APK
+        run: |
+          set -o pipefail
+          ./gradlew --console=plain :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease 2>&1 | tee build.log
+      - name: Resumir errores
+        if: failure()
+        run: |
+          grep -hE '^e: |error:|FAILED|What went wrong|Caused by|Exception|^> |Error:' build.log | head -40 | sed 's/^/::error::/' || true
+
+      - name: Reunir APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/NEXUS-OS-0.1.${{ github.run_number }}.apk"
+          (cd dist && sha256sum *.apk | tee SHA256.txt)
+          ls -l dist >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-OS-APK
+          path: nexus-os/dist
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: informes
+          path: |
+            nexus-os/build.log
+            nexus-os/*/build/reports
+            nexus-os/app/schemas
+          retention-days: 7

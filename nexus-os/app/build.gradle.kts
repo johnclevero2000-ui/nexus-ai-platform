@@ -1,0 +1,85 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+}
+
+// La firma llega por variables de entorno desde GitHub Actions. En el repositorio no hay ninguna clave.
+val keystore = System.getenv("NEXUS_KEYSTORE")?.let(::file)?.takeIf { it.exists() }
+val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
+android {
+    namespace = "com.nexus.os"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.nexus.os"
+        minSdk = 34
+        targetSdk = 35
+        versionCode = build
+        versionName = "0.1.$build"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (keystore != null) create("ci") {
+            storeFile = keystore
+            storePassword = System.getenv("NEXUS_KEYSTORE_PASSWORD")
+            keyAlias = "nexus"
+            keyPassword = System.getenv("NEXUS_KEYSTORE_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = if (keystore != null) signingConfigs.getByName("ci") else signingConfigs.getByName("debug")
+            // Los Samsung con Android 14+ son arm64: dejar fuera el resto reduce mucho la APK.
+            ndk { abiFilters += "arm64-v8a" }
+        }
+    }
+
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true; buildConfig = true }
+    packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin") }
+    testOptions { unitTests.isIncludeAndroidResources = true }
+    lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = false; textReport = true }
+}
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+dependencies {
+    implementation(project(":core"))
+    implementation(libs.coroutines.android)
+    implementation(libs.core.ktx)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.icons)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    implementation(libs.work.runtime)
+    implementation(libs.documentfile)
+    implementation(libs.mlkit.text)
+    debugImplementation(libs.compose.test.manifest)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.work.testing)
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.uiautomator)
+}

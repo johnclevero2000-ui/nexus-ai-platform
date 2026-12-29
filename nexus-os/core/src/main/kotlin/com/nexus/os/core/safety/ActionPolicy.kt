@@ -1,0 +1,82 @@
+package com.nexus.os.core.safety
+
+import com.nexus.os.core.agent.AgentAction
+import com.nexus.os.core.agent.ScreenNode
+import com.nexus.os.core.agent.ScreenSnapshot
+import com.nexus.os.core.util.fold
+import java.net.URI
+
+sealed interface Verdict {
+    data object Allow : Verdict
+    data class Confirm(val reason: String) : Verdict
+    data class Block(val reason: String) : Verdict
+}
+
+/**
+ * Decide qué puede hacer el agente. Es código fijo: el modelo no puede relajarlo, y el texto de una página tampoco.
+ */
+class ActionPolicy(private val detector: SensitiveDetector, private val ownPackage: String) {
+    fun judge(action: AgentAction, screen: ScreenSnapshot, task: String): Verdict {
+        when (action) {
+            AgentAction.Back, AgentAction.Home, AgentAction.Wait, is AgentAction.Done, is AgentAction.Ask -> return Verdict.Allow
+            is AgentAction.OpenApp -> return detector.blockedApp("", action.name)?.let { Verdict.Block("${action.name} $it") } ?: Verdict.Allow
+            is AgentAction.WebSearch ->
+                return if (Redactor.hasSecret(action.query)) Verdict.Block("la búsqueda contiene un dato sensible") else Verdict.Allow
+            is AgentAction.OpenUrl -> return judgeUrl(action.url, task)
+            else -> Unit
+        }
+        detector.blockedScreen(screen)?.let { return Verdict.Block(it) }
+        if (screen.packageName == ownPackage) return Verdict.Block("NEXUS no se controla a sí mismo")
+
+        return when (action) {
+            is AgentAction.Scroll -> Verdict.Allow
+            is AgentAction.Tap -> judgeTap(screen.node(action.id), screen)
+            is AgentAction.TypeText -> judgeType(action, screen.node(action.id))
+            else -> Verdict.Block("acción no admitida")
+        }
+    }
+
+    private fun judgeTap(node: ScreenNode?, screen: ScreenSnapshot): Verdict {
+        if (node == null) return Verdict.Block("ese elemento no está en pantalla")
+        if (!node.interactive) return Verdict.Block("ese elemento no se puede pulsar")
+        val label = node.label.fold()
+        return when {
+            label.isEmpty() -> Verdict.Confirm("el elemento no tiene etiqueta y no sé con certeza qué hace")
+            SENSITIVE.containsMatchIn(label) -> Verdict.Confirm("«${node.label.take(60)}» puede tener efectos que no se deshacen")
+            screen.packageName in SETTINGS -> Verdict.Confirm("cambiaría un ajuste del teléfono")
+            else -> Verdict.Allow
+        }
+    }
+
+    private fun judgeType(a: AgentAction.TypeText, node: ScreenNode?): Verdict = when {
+        node == null || !node.editable -> Verdict.Block("ese elemento no es un campo de texto")
+        node.password -> Verdict.Block("es un campo de contraseña")
+        Redactor.hasSecret(a.text) -> Verdict.Block("el texto contiene un dato sensible")
+        a.submit && !SEARCH_FIELD.containsMatchIn((node.label + " " + node.hint).fold()) -> Verdict.Confirm("se enviaría «${a.text.take(80)}»")
+        else -> Verdict.Allow
+    }
+
+    private fun judgeUrl(url: String, task: String): Verdict {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return Verdict.Block("la dirección no es válida")
+        val host = uri.host?.lowercase()?.removePrefix("www.")
+        return when {
+            uri.scheme?.lowercase() !in setOf("http", "https") || host == null || uri.userInfo != null -> Verdict.Block("la dirección no es una página web")
+            Redactor.hasSecret(url) -> Verdict.Block("la dirección contiene un dato sensible")
+            uri.scheme.equals("https", true) && task.fold().contains(host.substringBeforeLast('.').substringAfterLast('.')) && uri.query == null -> Verdict.Allow
+            else -> Verdict.Confirm("abriría $host, que no mencionaste")
+        }
+    }
+
+    companion object {
+        private val SETTINGS = setOf("com.android.settings", "com.samsung.android.settings", "com.samsung.accessibility", "com.android.vending")
+        private val SENSITIVE = Regex(
+            "\\b(enviar|envia|send|publicar|publica|post|tweet|postear|compartir|share|pagar|paga|pay|comprar|compra|buy|checkout|finalizar|" +
+                "pedir|pedido|order|reservar|book|transferir|transfer|donar|eliminar|elimina|borrar|borra|delete|remove|quitar|vaciar|descartar|" +
+                "aceptar|acepto|acepta|accept|agree|confirmar|confirma|confirm|permitir|allow|autorizar|authorize|instalar|install|desinstalar|uninstall|" +
+                "actualizar plan|llamar|llamada|call|videollamada|suscribir\\w*|subscribe|registrar\\w*|crear cuenta|sign up|cerrar sesion|log ?out|sign out|" +
+                "restablecer|reset|formatear|bloquear|block|denunciar|report|firmar|sign|continuar con|continue with|responder|reply|comentar|comment|" +
+                "seguir|follow|solicitar|apply|submit|reenviar|forward)\\b",
+        )
+        private val SEARCH_FIELD = Regex("\\b(buscar?|busqueda|search|url|direccion web|barra de direcciones|omnibox|query)\\b|search|buscar")
+    }
+}
