@@ -2,8 +2,6 @@
 # Ejecuta las pruebas instrumentadas en el dispositivo conectado y guarda informe, capturas y registro.
 set -uo pipefail
 out=device-report; mkdir -p "$out"
-# El emulador a veces tapa la pantalla con «System UI isn't responding».
-adb shell settings put global hide_error_dialogs 1
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
@@ -11,12 +9,19 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
   adb install -r -g "$(ls /tmp/termux/*.apk | head -1)"
   adb shell am start -W -n com.termux/.app.TermuxActivity
-  for _ in $(seq 1 120); do adb shell run-as com.termux ls files/usr/bin/echo >/dev/null 2>&1 && break; sleep 2; done
+  for i in $(seq 1 120); do
+    adb shell run-as com.termux ls files/usr/bin/echo >/dev/null 2>&1 && break
+    [ $((i % 20)) -eq 0 ] && adb shell am start -n com.termux/.app.TermuxActivity
+    sleep 2
+  done
   sleep 5
   adb shell "run-as com.termux sh -c 'mkdir -p files/home/.termux; echo allow-external-apps=true > files/home/.termux/termux.properties'"
   adb shell run-as com.termux cat files/home/.termux/termux.properties
   adb shell am force-stop com.termux
 fi
+# Después de Termux: con esto activo, Android cierra sin avisar una app lenta en su primer arranque.
+# El emulador a veces tapa la pantalla con «System UI isn't responding».
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am instrument --no-hidden-api-checks -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 
