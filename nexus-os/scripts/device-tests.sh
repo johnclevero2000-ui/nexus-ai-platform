@@ -11,7 +11,7 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
   adb install -r -g "$(ls /tmp/termux/*.apk | head -1)"
   adb shell am start -W -n com.termux/.app.TermuxActivity
-  for _ in $(seq 1 40); do adb shell run-as com.termux ls files/usr/bin/bash >/dev/null 2>&1 && break; sleep 2; done
+  for _ in $(seq 1 120); do adb shell run-as com.termux ls files/usr/bin/echo >/dev/null 2>&1 && break; sleep 2; done
   sleep 5
   adb shell "run-as com.termux sh -c 'mkdir -p files/home/.termux; echo allow-external-apps=true > files/home/.termux/termux.properties'"
   adb shell run-as com.termux cat files/home/.termux/termux.properties
