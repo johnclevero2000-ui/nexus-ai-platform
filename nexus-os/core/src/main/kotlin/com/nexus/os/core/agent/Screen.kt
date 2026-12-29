@@ -1,5 +1,6 @@
 package com.nexus.os.core.agent
 
+import com.nexus.os.core.safety.InjectionGuard
 import com.nexus.os.core.safety.Redactor
 import com.nexus.os.core.util.clip
 import com.nexus.os.core.util.fold
@@ -44,6 +45,26 @@ data class ScreenSnapshot(
 
 /** Convierte la pantalla en texto breve para el modelo, sin datos sensibles y con un tope de tamaño. */
 object ScreenSerializer {
+    /** Quita de la pantalla lo que parezca una orden para la IA. Los elementos siguen ahí, pero sin ese texto. */
+    fun sanitize(s: ScreenSnapshot): Pair<ScreenSnapshot, Boolean> {
+        var found = false
+        val nodes = s.nodes.map { n ->
+            val label = InjectionGuard.clean(n.label)
+            val hint = InjectionGuard.clean(n.hint)
+            if (label.suspicious || hint.suspicious) found = true
+            if (label.text == n.label && hint.text == n.hint) n else n.copy(label = label.text, hint = hint.text)
+        }
+        // La orden puede venir troceada en varios elementos seguidos.
+        val texts = nodes.filter { !it.interactive }
+        if (!found && InjectionGuard.suspicious(texts.joinToString(" ") { it.label })) {
+            found = true
+            val bad = texts.windowed(4, 1, partialWindows = true).filter { w -> InjectionGuard.suspicious(w.joinToString(" ") { it.label }) }.flatten().map { it.id }.toSet()
+            return s.copy(nodes = nodes.map { if (it.id in bad) it.copy(label = InjectionGuard.REMOVED) else it }, imageJpegBase64 = null) to true
+        }
+        // Una imagen con órdenes escritas no se enseña al modelo de visión.
+        return s.copy(nodes = nodes, imageJpegBase64 = s.imageJpegBase64.takeUnless { found }) to found
+    }
+
     fun serialize(s: ScreenSnapshot, maxChars: Int = 5_000): String = buildString {
         append("APP: ").append(s.appLabel).append(" (").append(s.packageName).append(")\n")
         if (s.fromOcr) append("(texto leído con OCR: los números marcan zonas que se pueden tocar)\n")

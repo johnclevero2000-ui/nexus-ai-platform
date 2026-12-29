@@ -110,7 +110,7 @@ object LocalCommandParser {
     fun looksLikeTask(input: String): Boolean = clean(input).let { TASK_VERB.containsMatchIn(it) && it.split(' ').size > 1 }
 
     /** Recupera tildes y mayúsculas del texto original cuando el fragmento aparece entero en él. */
-    private fun original(input: String, fragment: String): String {
+    fun original(input: String, fragment: String): String {
         val source = input.replace(Regex("\\s+"), " ").trim()
         val folded = source.fold()
         val i = folded.indexOf(fragment)

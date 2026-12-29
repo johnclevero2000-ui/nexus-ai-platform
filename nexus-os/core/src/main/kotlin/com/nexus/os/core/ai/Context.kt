@@ -1,7 +1,25 @@
 package com.nexus.os.core.ai
 
 import com.nexus.os.core.util.clip
+import com.nexus.os.core.util.fold
 import java.security.MessageDigest
+
+/** Cuánto se gasta en cada cosa. El ahorro extremo envía menos contexto y pide respuestas más cortas. */
+data class Profile(
+    val contextTokens: Int,
+    val answerTokens: Int,
+    val memories: Int,
+    val compressAt: Int,
+    val screenChars: Int,
+    val agentHistory: Int,
+    val agentTokens: Int,
+) {
+    companion object {
+        val NORMAL = Profile(3_000, 700, 5, 1_800, 5_000, 8, 300)
+        val SAVER = Profile(1_200, 320, 3, 700, 2_400, 5, 200)
+        fun of(saver: Boolean) = if (saver) SAVER else NORMAL
+    }
+}
 
 /** Arma el contexto mínimo útil: instrucciones, recuerdos relevantes, resumen y los mensajes recientes que quepan. */
 object ContextBuilder {
@@ -34,11 +52,10 @@ object ContextBuilder {
 /** Comprime la conversación: los mensajes antiguos se sustituyen por un resumen acumulado. */
 object Compressor {
     const val KEEP_RECENT = 6
-    private const val TRIGGER_TOKENS = 1_800
 
     /** Cuántos mensajes, desde el más antiguo, conviene resumir ahora. Cero si todavía no compensa. */
-    fun countToCompress(pending: List<ChatMessage>): Int =
-        if (pending.size > KEEP_RECENT && Tokens.estimate(pending) > TRIGGER_TOKENS) pending.size - KEEP_RECENT else 0
+    fun countToCompress(pending: List<ChatMessage>, trigger: Int = Profile.NORMAL.compressAt): Int =
+        if (pending.size > KEEP_RECENT && Tokens.estimate(pending) > trigger) pending.size - KEEP_RECENT else 0
 
     fun request(model: String, previous: String?, old: List<ChatMessage>) = ChatRequest(
         model = model,
@@ -68,6 +85,9 @@ object CacheKey {
         r.messages.forEach { add(it.role); add(it.text); add(it.imageJpegBase64.orEmpty()) }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
+
+    /** «¿Qué es un volcán?» y «que es un volcan» son la misma pregunta. */
+    fun normalize(question: String): String = question.fold().filter { it.isLetterOrDigit() || it == ' ' }.trim()
 
     private val VOLATILE = Regex("\\b(hoy|ahora|ayer|manana|actual|actuales|ultim[oa]s?|noticias?|clima|hora|precio|cotizacion)\\b")
 

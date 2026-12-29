@@ -42,7 +42,10 @@ data class ChatResult(
     val truncated: Boolean,
 )
 
-class AiException(val status: Int, val code: String?, message: String) : IOException(message)
+class AiException(val status: Int, val code: String?, message: String) : IOException(message) {
+    /** Merece la pena reintentar: corte de red, saturación o caída del proveedor. */
+    val transient: Boolean get() = code == "network" || code == "timeout" || status == 429 || status >= 500
+}
 
 /**
  * Cliente de OpenUncensored, el único proveedor. La URL es constante: ningún texto de pantalla, respuesta del modelo

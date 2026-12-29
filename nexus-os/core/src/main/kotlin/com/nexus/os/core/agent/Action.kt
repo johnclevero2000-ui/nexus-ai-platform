@@ -4,6 +4,7 @@ import com.nexus.os.core.ai.number
 import com.nexus.os.core.ai.text
 import com.nexus.os.core.util.clip
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 /** Lista cerrada de acciones. Lo que el modelo pida fuera de ella no se puede ni representar. */
@@ -27,6 +28,10 @@ data class PlannedStep(
     val confidence: Double,
     /** Texto que debería verse si la acción salió bien. Se comprueba en la pantalla real. */
     val expect: String,
+    /** Etapas de la tarea, solo cuando el modelo las propone o las cambia. */
+    val plan: List<String> = emptyList(),
+    /** Etapa en curso, empezando en 1. Cero si no se indicó. */
+    val stage: Int = 0,
 )
 
 class InvalidPlan(message: String) : Exception(message)
@@ -60,6 +65,13 @@ object ActionParser {
             else -> throw InvalidPlan("acción desconocida «${name.clip(20)}»")
         }
         // Sin confianza declarada se trata como duda, no como certeza.
-        return PlannedStep(action, str("thought").clip(200), o["confidence"].number()?.coerceIn(0.0, 1.0) ?: 0.0, str("expect").take(80))
+        return PlannedStep(
+            action = action,
+            thought = str("thought").clip(200),
+            confidence = o["confidence"].number()?.coerceIn(0.0, 1.0) ?: 0.0,
+            expect = str("expect").take(80),
+            plan = (o["plan"] as? JsonArray).orEmpty().mapNotNull { it.text()?.trim()?.clip(80)?.takeIf(String::isNotEmpty) }.take(8),
+            stage = o["stage"].number()?.toInt()?.coerceIn(0, 8) ?: 0,
+        )
     }
 }

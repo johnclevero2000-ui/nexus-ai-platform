@@ -9,19 +9,36 @@ import java.net.URI
 sealed interface Verdict {
     data object Allow : Verdict
     data class Confirm(val reason: String) : Verdict
-    data class Block(val reason: String) : Verdict
+    /** [mistake]: el modelo se equivocó de elemento y puede corregirse. Si no, es una protección y la tarea termina. */
+    data class Block(val reason: String, val mistake: Boolean = false) : Verdict
 }
 
 /**
  * Decide qué puede hacer el agente. Es código fijo: el modelo no puede relajarlo, y el texto de una página tampoco.
  */
 class ActionPolicy(private val detector: SensitiveDetector, private val ownPackage: String) {
-    fun judge(action: AgentAction, screen: ScreenSnapshot, task: String): Verdict {
+    /**
+     * [alert] se activa cuando en algún momento de la tarea apareció un texto que parecía dar órdenes a la IA. Desde entonces, y
+     * hasta que la tarea termina, solo mirar y volver atrás sigue siendo automático.
+     */
+    fun judge(action: AgentAction, screen: ScreenSnapshot, task: String, alert: Boolean = false): Verdict {
+        val normal = judgeNormally(action, screen, task)
+        val harmless = action is AgentAction.Scroll || action is AgentAction.Done || action is AgentAction.Ask ||
+            action == AgentAction.Back || action == AgentAction.Home || action == AgentAction.Wait
+        return if (alert && !harmless && normal == Verdict.Allow) Verdict.Confirm("en pantalla había un texto que intentaba dar órdenes a la IA") else normal
+    }
+
+    private fun judgeNormally(action: AgentAction, screen: ScreenSnapshot, task: String): Verdict {
         when (action) {
             AgentAction.Back, AgentAction.Home, AgentAction.Wait, is AgentAction.Done, is AgentAction.Ask -> return Verdict.Allow
             is AgentAction.OpenApp -> return detector.blockedApp("", action.name)?.let { Verdict.Block("${action.name} $it") } ?: Verdict.Allow
             is AgentAction.WebSearch ->
-                return if (Redactor.hasSecret(action.query)) Verdict.Block("la búsqueda contiene un dato sensible") else Verdict.Allow
+                return when {
+                    Redactor.hasSecret(action.query) -> Verdict.Block("la búsqueda contiene un dato sensible")
+                    // Una página podría pedir «busca» algo que en realidad saca datos de otra aplicación.
+                    !Provenance.fromTask(action.query, task) -> Verdict.Confirm("la búsqueda incluye algo que no pediste: ${foreign(action.query, task)}")
+                    else -> Verdict.Allow
+                }
             is AgentAction.OpenUrl -> return judgeUrl(action.url, task)
             else -> Unit
         }
@@ -31,14 +48,14 @@ class ActionPolicy(private val detector: SensitiveDetector, private val ownPacka
         return when (action) {
             is AgentAction.Scroll -> Verdict.Allow
             is AgentAction.Tap -> judgeTap(screen.node(action.id), screen)
-            is AgentAction.TypeText -> judgeType(action, screen.node(action.id))
+            is AgentAction.TypeText -> judgeType(action, screen.node(action.id), task)
             else -> Verdict.Block("acción no admitida")
         }
     }
 
     private fun judgeTap(node: ScreenNode?, screen: ScreenSnapshot): Verdict {
-        if (node == null) return Verdict.Block("ese elemento no está en pantalla")
-        if (!node.interactive) return Verdict.Block("ese elemento no se puede pulsar")
+        if (node == null) return Verdict.Block("ese elemento no está en pantalla", mistake = true)
+        if (!node.interactive) return Verdict.Block("ese elemento no se puede pulsar", mistake = true)
         val label = node.label.fold()
         return when {
             label.isEmpty() -> Verdict.Confirm("el elemento no tiene etiqueta y no sé con certeza qué hace")
@@ -48,10 +65,13 @@ class ActionPolicy(private val detector: SensitiveDetector, private val ownPacka
         }
     }
 
-    private fun judgeType(a: AgentAction.TypeText, node: ScreenNode?): Verdict = when {
-        node == null || !node.editable -> Verdict.Block("ese elemento no es un campo de texto")
+    private fun foreign(text: String, task: String) = Provenance.foreign(text, task).take(4).joinToString(", ")
+
+    private fun judgeType(a: AgentAction.TypeText, node: ScreenNode?, task: String): Verdict = when {
+        node == null || !node.editable -> Verdict.Block("ese elemento no es un campo de texto", mistake = true)
         node.password -> Verdict.Block("es un campo de contraseña")
         Redactor.hasSecret(a.text) -> Verdict.Block("el texto contiene un dato sensible")
+        !Provenance.fromTask(a.text, task) -> Verdict.Confirm("escribiría algo que no pediste: ${foreign(a.text, task)}")
         a.submit && !SEARCH_FIELD.containsMatchIn((node.label + " " + node.hint).fold()) -> Verdict.Confirm("se enviaría «${a.text.take(80)}»")
         else -> Verdict.Allow
     }

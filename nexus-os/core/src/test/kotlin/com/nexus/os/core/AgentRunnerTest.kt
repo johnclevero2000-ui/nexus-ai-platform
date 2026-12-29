@@ -66,8 +66,18 @@ class AgentRunnerTest {
 
     @Test fun siLaPantallaCambiaTrasElPermisoNoActua() {
         val phone = Phone(home)
-        val boss = Boss(true) { phone.current = screen(node(2, "Eliminar cuenta")) }
-        assertTrue(run(phone, boss, script(act("tap", 2))) is AgentResult.Stopped)
+        val asked = mutableListOf<String>()
+        val boss = object : Supervisor {
+            // Aprueba solo la primera pregunta; mientras tanto la pantalla cambia.
+            override suspend fun confirm(description: String, reason: String): Boolean {
+                asked += description; phone.current = screen(node(2, "Eliminar cuenta")); return asked.size == 1
+            }
+            override fun onStep(number: Int, description: String) = Unit
+        }
+        val d = SensitiveDetector()
+        val r = runBlocking { AgentRunner(phone, script(act("tap", 2)), ActionPolicy(d, "x"), d, boss, settleMillis = 0).run("t") }
+        assertTrue(r is AgentResult.Stopped)
+        assertTrue("el permiso para «Enviar» no vale para «Eliminar cuenta»", asked[0].contains("Enviar") && asked[1].contains("Eliminar cuenta"))
         assertTrue(phone.done.isEmpty())
     }
 
@@ -91,7 +101,7 @@ class AgentRunnerTest {
         assertTrue(run(Phone(home), Boss(true), script("no sé")) is AgentResult.Stopped)
         val stuck = Phone(home)
         assertTrue(run(stuck, Boss(true), script(act("tap", 1))) is AgentResult.Stopped)
-        assertEquals(2, stuck.done.size)
+        assertEquals("no repite una acción que no sirvió", 1, stuck.done.size)
         assertTrue(run(Phone(home) { "no se pudo" }, Boss(true), script(act("tap", 1), act("back"), act("scroll"))) is AgentResult.Stopped)
         assertTrue(run(Phone(null), Boss(true), script(act("back"))) is AgentResult.Stopped)
     }
