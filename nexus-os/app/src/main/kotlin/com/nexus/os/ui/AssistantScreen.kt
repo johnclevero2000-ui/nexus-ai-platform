@@ -1,0 +1,174 @@
+package com.nexus.os.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexus.os.AppGraph
+import com.nexus.os.assistant.Mode
+import com.nexus.os.data.Message
+import kotlinx.coroutines.flow.flowOf
+
+@Composable
+fun NewConversationButton(graph: AppGraph) = IconButton(onClick = { graph.assistant.open(null) }) { Icon(Icons.Rounded.Add, "Nueva conversación") }
+
+@Composable
+fun AssistantScreen(graph: AppGraph, onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val id by graph.assistant.conversation.collectAsStateWithLifecycle()
+    val messages by remember(id) { id?.let(graph.dao::messages) ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
+    val turn by graph.assistant.turn.collectAsStateWithLifecycle()
+    val agent by graph.agent.state.collectAsStateWithLifecycle()
+    val voice by graph.listener.flow.collectAsStateWithLifecycle()
+    var text by rememberSaveable { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf(Mode.AUTO) }
+    val list = rememberLazyListState()
+
+    val listen = { graph.listener.start { graph.assistant.send(it, mode, spoken = true) } }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) listen() }
+    fun send() { if (text.isNotBlank() && !turn.busy) { graph.assistant.send(text, mode); text = "" } }
+
+    val state = when {
+        voice.listening -> OrbState.LISTENING
+        agent.running -> OrbState.ACTING
+        turn.busy -> OrbState.THINKING
+        else -> OrbState.IDLE
+    }
+    LaunchedEffect(messages.size, turn.streaming.length / 40, agent.steps.size) {
+        val n = list.layoutInfo.totalItemsCount
+        if (n > 0) list.animateScrollToItem(n - 1)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        if (messages.isEmpty() && !turn.busy) Welcome(graph, state, voice.level, Modifier.weight(1f), onSettings) { graph.assistant.send(it) }
+        else LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(messages, key = { it.id }) { Bubble(it) }
+            if (turn.busy) item("turno") {
+                if (turn.streaming.isNotEmpty()) Bubble(Message(0, 0, "assistant", turn.streaming, 0))
+                else Row(verticalAlignment = Alignment.CenterVertically) { Orb(OrbState.THINKING, size = 44.dp); Hint("Pensando…") }
+            }
+            if (agent.running) item("agente") {
+                NexusCard(highlight = true) {
+                    Text("Controlando el teléfono", color = Turquoise)
+                    Text(agent.task)
+                    agent.steps.takeLast(4).forEach { Hint("• $it") }
+                    Button(onClick = { graph.agent.stop("Detenido por ti") }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("DETENER") }
+                }
+            }
+        }
+
+        voice.error?.let {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(it, Modifier.weight(1f), color = Alert); TextButton(onClick = graph.listener::clearError) { Text("Cerrar") }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((m, label) in listOf(Mode.AUTO to "Automático", Mode.CHAT to "Conversar", Mode.TASK to "Tarea en pantalla")) {
+                FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(label) })
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = if (voice.listening) voice.partial else text, onValueChange = { text = it }, modifier = Modifier.weight(1f), enabled = !voice.listening,
+                placeholder = { Text(if (voice.listening) "Te escucho…" else "Escribe o habla") }, maxLines = 5, shape = RoundedCornerShape(24.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
+            )
+            when {
+                voice.listening -> FilledIconButton(onClick = graph.listener::stop) { Icon(Icons.Rounded.Stop, "Dejar de escuchar") }
+                turn.busy -> FilledIconButton(onClick = graph.assistant::stop) { Icon(Icons.Rounded.Stop, "Detener respuesta") }
+                text.isNotBlank() -> FilledIconButton(onClick = ::send) { Icon(Icons.AutoMirrored.Rounded.Send, "Enviar") }
+                else -> FilledIconButton(onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
+                    else askMic.launch(Manifest.permission.RECORD_AUDIO)
+                }) { Icon(Icons.Rounded.Mic, "Hablar") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Welcome(graph: AppGraph, state: OrbState, level: Float, modifier: Modifier, onSettings: () -> Unit, onPick: (String) -> Unit) {
+    val hasKey = remember { graph.secrets.hasApiKey() }
+    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+        item { Orb(state, level) }
+        item { Text(if (state == OrbState.LISTENING) "Te escucho" else "¿Qué hacemos?", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center) }
+        if (!hasKey) item {
+            NexusCard(highlight = true) {
+                Text("Falta tu clave de OpenUncensored")
+                Hint("Las órdenes del teléfono ya funcionan. Para conversar y hacer tareas de varios pasos añade tu clave.")
+                Button(onClick = onSettings) { Text("Configurar") }
+            }
+        }
+        items(listOf("Enciende la linterna", "Recuérdame tomar agua en 30 minutos", "Lee mis notificaciones", "¿Qué puedes hacer?")) { s ->
+            SuggestionChip(onClick = { onPick(s) }, label = { Text(s) })
+        }
+    }
+}
+
+@Composable
+private fun Bubble(m: Message) {
+    val mine = m.role == "user"
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+            Column(
+                Modifier.widthIn(max = 320.dp)
+                    .background(if (mine) MaterialTheme.colorScheme.secondaryContainer else Panel, RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) { SelectionContainer { Text(m.text, color = if (m.source == "error") Alert else MaterialTheme.colorScheme.onSurface) } }
+            if (!mine && m.source.isNotEmpty()) Text(
+                when (m.source) { "local" -> "En el teléfono · 0 tokens"; "caché" -> "Caché · 0 tokens"; "agente" -> "Agente"; "error" -> "Error"; else -> m.source },
+                Modifier.padding(start = 8.dp, top = 2.dp), style = MaterialTheme.typography.labelSmall, color = Mist,
+            )
+        }
+    }
+}

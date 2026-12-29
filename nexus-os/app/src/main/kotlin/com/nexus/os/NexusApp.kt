@@ -25,6 +25,7 @@ import com.nexus.os.files.FileStore
 import com.nexus.os.screen.Ocr
 import com.nexus.os.screen.PageReader
 import com.nexus.os.screen.ScreenReader
+import com.nexus.os.terminal.CommandProposer
 import com.nexus.os.terminal.Termux
 import com.nexus.os.voice.Listener
 import com.nexus.os.voice.Speaker
@@ -89,6 +90,7 @@ class AppGraph(app: Application) {
     val routines = Routines(app, dao)
     val files = FileStore(app, log)
     val termux = Termux(app, log)
+    val proposer = CommandProposer(ai)
     private val screen = ScreenReader(Ocr(), settings)
     val pageReader = PageReader(screen, ai)
     val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)

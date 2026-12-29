@@ -8,6 +8,7 @@ import com.nexus.os.core.ai.ChatMessage
 import com.nexus.os.core.ai.Compressor
 import com.nexus.os.core.ai.ContextBuilder
 import com.nexus.os.core.ai.Role
+import com.nexus.os.core.command.LocalCommand
 import com.nexus.os.core.command.LocalCommandParser
 import com.nexus.os.core.memory.MemoryRanker
 import com.nexus.os.core.safety.Redactor
@@ -61,7 +62,9 @@ class AssistantEngine(
         val text = input.trim()
         if (text.isEmpty()) return
         val local = if (mode == Mode.CHAT) null else LocalCommandParser.parse(text, LocalDateTime.now())
-        if (local == com.nexus.os.core.command.LocalCommand.Stop) stop() else if (_turn.value.busy) return
+        val stopping = local == LocalCommand.Stop
+        val wasActive = _turn.value.busy || agent.state.value.running
+        if (stopping) stop() else if (_turn.value.busy) return
         val previous = job
         _turn.value = TurnState(busy = true)
         job = scope.launch {
@@ -71,6 +74,7 @@ class AssistantEngine(
                 val id = _conversation.value ?: dao.insert(Conversation(title = text.clip(48), updatedAt = now())).also { _conversation.value = it }
                 val userMessage = dao.add(Message(conversationId = id, role = "user", text = text, createdAt = now()))
                 when {
+                    stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
                     local != null -> commands.run(local).let { reply(id, it.text, "local", it.speak || spoken) }
                     mode == Mode.TASK || mode == Mode.AUTO && LocalCommandParser.looksLikeTask(text) -> task(id, text, spoken)
                     else -> chat(id, userMessage, text, spoken)

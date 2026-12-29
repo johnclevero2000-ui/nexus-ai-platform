@@ -1,0 +1,93 @@
+package com.nexus.os.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.nexus.os.AppGraph
+
+enum class Tab(val label: String, val title: String, val icon: ImageVector) {
+    ASSISTANT("NEXUS", "NEXUS", Icons.Rounded.AutoAwesome),
+    HISTORY("Historial", "Historial", Icons.Rounded.History),
+    AUTOMATION("Rutinas", "Automatizaciones", Icons.Rounded.Bolt),
+    USAGE("Consumo", "Consumo", Icons.Rounded.DataUsage),
+    SETTINGS("Ajustes", "Configuración", Icons.Rounded.Tune),
+}
+
+enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas") }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NexusRoot(graph: AppGraph) {
+    var tab by rememberSaveable { mutableStateOf(Tab.ASSISTANT) }
+    var page by rememberSaveable { mutableStateOf<Page?>(null) }
+    BackHandler(enabled = page != null || tab != Tab.ASSISTANT) { if (page != null) page = null else tab = Tab.ASSISTANT }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(page?.title ?: tab.title) },
+                navigationIcon = { if (page != null) IconButton(onClick = { page = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") } },
+                actions = { if (page == null && tab == Tab.ASSISTANT) NewConversationButton(graph) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Night),
+            )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = Panel) {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = t == tab, onClick = { tab = t; page = null },
+                        icon = { Icon(t.icon, null) }, label = { Text(t.label, maxLines = 1) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            AnimatedContent(page to tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "pantalla") { (p, t) ->
+                when (p) {
+                    Page.FILES -> FilesScreen(graph)
+                    Page.TERMINAL -> TerminalScreen(graph)
+                    Page.MEMORY -> MemoryScreen(graph)
+                    Page.APPS -> AppsScreen(graph)
+                    null -> when (t) {
+                        Tab.ASSISTANT -> AssistantScreen(graph) { tab = Tab.SETTINGS }
+                        Tab.HISTORY -> HistoryScreen(graph) { graph.assistant.open(it); tab = Tab.ASSISTANT }
+                        Tab.AUTOMATION -> AutomationScreen(graph) { page = it }
+                        Tab.USAGE -> UsageScreen(graph)
+                        Tab.SETTINGS -> SettingsScreen(graph) { page = it }
+                    }
+                }
+            }
+        }
+    }
+}
