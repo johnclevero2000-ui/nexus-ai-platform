@@ -20,7 +20,7 @@ android {
         targetSdk = 35
         versionCode = build
         versionName = "0.1.$build"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.nexus.os.NexusTestRunner"
     }
 
     signingConfigs {
@@ -47,6 +47,10 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin") }
+    sourceSets {
+        getByName("test").kotlin.srcDir("src/sharedTest/kotlin")
+        getByName("androidTest").kotlin.srcDir("src/sharedTest/kotlin")
+    }
     testOptions { unitTests.isIncludeAndroidResources = true }
     lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = false; textReport = true }
 }
@@ -70,17 +74,15 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.documentfile)
     implementation(libs.mlkit.text)
-    debugImplementation(libs.compose.test.manifest)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.work.testing)
 
-    androidTestImplementation(platform(libs.compose.bom))
-    androidTestImplementation(libs.compose.test.junit4)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.uiautomator)
+    androidTestImplementation(libs.work.testing)
 }
