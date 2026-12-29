@@ -44,7 +44,8 @@ class FakeProvider : AutoCloseable {
             status != 200 -> { chats += body; status to """{"error":{"code":"x","message":"y"}}""" }
             else -> {
                 chats += body
-                val text = answer(body).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+                println("PROVEEDOR recibe: " + body.takeLast(900))
+                val text = runCatching { answer(body) }.getOrElse { println("PROVEEDOR falla: $it"); throw it }.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
                 200 to "data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\n" +
                     "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"cost\":0.0005}}\n\ndata: [DONE]\n\n"
             }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,8 +85,17 @@ class NexusAccessibilityService : AccessibilityService() {
         return (apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused } ?: apps.firstOrNull())?.root ?: rootInActiveWindow
     }
 
+    /** Mientras una aplicación se abre, Android puede no tener ventana todavía: se espera un poco antes de rendirse. */
+    private suspend fun awaitRoot(): AccessibilityNodeInfo? {
+        repeat(8) {
+            appRoot()?.takeIf { it.childCount > 0 }?.let { return it }
+            delay(400)
+        }
+        return appRoot()
+    }
+
     suspend fun snapshot(includeOffscreen: Boolean = false): ScreenSnapshot? = withContext(Dispatchers.Default) {
-        val root = appRoot() ?: return@withContext null
+        val root = awaitRoot() ?: return@withContext null
         val pkg = root.packageName?.toString() ?: return@withContext null
         if (pkg == packageName) {
             refs = emptyMap()

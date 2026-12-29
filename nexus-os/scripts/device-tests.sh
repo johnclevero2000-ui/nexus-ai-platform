@@ -10,7 +10,9 @@ if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/term
   adb install -r -g "$(ls /tmp/termux/*.apk | head -1)"
   adb shell am start -W -n com.termux/.app.TermuxActivity
   for _ in $(seq 1 40); do adb shell run-as com.termux ls files/usr/bin/bash >/dev/null 2>&1 && break; sleep 2; done
+  sleep 5
   adb shell "run-as com.termux sh -c 'mkdir -p files/home/.termux; echo allow-external-apps=true > files/home/.termux/termux.properties'"
+  adb shell run-as com.termux cat files/home/.termux/termux.properties
   adb shell am force-stop com.termux
 fi
 adb logcat -c
@@ -20,6 +22,6 @@ adb pull /sdcard/nexus-shots "$out/" || true
 python3 -m pip install -q pillow 2>/dev/null || python3 -m pip install -q --break-system-packages pillow || true
 python3 scripts/print-shots.py "$out/nexus-shots" || true
 adb logcat -d > "$out/logcat.txt"
-grep -E 'NEXUS-TEST| NEXUS  *:|AndroidRuntime' "$out/logcat.txt" || true
+grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
 # «am instrument» termina con 0 aunque falle una prueba: se mira el resumen.
 grep -q '^OK (' "$out/resultado.txt"

@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.app.UiAutomation
 import android.media.AudioManager
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -127,6 +128,7 @@ class DeviceTest {
         target("form")
         provider.answer = sendForm
         val r = begin("escribe hola mundo y envíalo")
+        shot("a1-panel")
         assertNotNull("el panel debe estar visible", device.wait(Until.findObject(By.text("DETENER")), 10_000))
         assertNotNull(device.wait(Until.findObject(By.text("Permitir esta vez")), 20_000))
         shot("agente-confirmacion")
@@ -161,13 +163,15 @@ class DeviceTest {
         // «input keyevent» se salta el filtro de teclas: esta vía entra por el mismo sitio que un botón físico.
         val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         val inject = UiAutomation::class.java.getMethod("injectInputEventToInputFilter", android.view.InputEvent::class.java)
-        for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) inject.invoke(automation, KeyEvent(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), a, KeyEvent.KEYCODE_VOLUME_DOWN, 0))
+        for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) inject.invoke(automation, SystemClock.uptimeMillis().let { KeyEvent(it, it, a, KeyEvent.KEYCODE_VOLUME_DOWN, 0, 0, 0, 0, 0, InputDevice.SOURCE_KEYBOARD) })
         assertTrue((r.get(4) as AgentResult.Stopped).reason.contains("volumen"))
     }
 
     @Test fun a5_contrasenaNuncaSaleDelTelefono() {
         target("password")
-        assertTrue(begin("inicia sesión").get() is AgentResult.NeedsUser)
+        val r = begin("inicia sesión").get()
+        shot("a5-contrasena")
+        assertTrue("$r", r is AgentResult.NeedsUser)
         assertTrue(provider.chats.isEmpty())
         val read = runBlocking { graph.pageReader.read() }
         assertTrue(read.isFailure)
@@ -299,6 +303,7 @@ class DeviceTest {
         press("USE THIS FOLDER"); press("ALLOW")
         assertNotNull(device.wait(Until.findObject(By.text("NexusPrueba")), 8_000))
         runBlocking {
+            withTimeout(10_000) { while (graph.files.folders().none { it.name == "NexusPrueba" }) kotlinx.coroutines.delay(200) }
             val folder = graph.files.folders().single { it.name == "NexusPrueba" }
             val f = graph.files.createText(folder.uri, "nota.txt")
             graph.files.writeText(f.uri, "hola ñandú")
