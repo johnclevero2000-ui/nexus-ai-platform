@@ -240,6 +240,15 @@ class SkillTest {
         assertThrows(InvalidSkill::class.java) { SkillCodec.decode("""{"name":"x","steps":[{"kind":"SHELL","text":"rm -rf /"}]}""") }
     }
 
+    @Test fun notaUnToqueQueAndroidNoComunica() {
+        val shop = Shop().apply { app = SHOP }
+        val r = DemoRecorder(detector, policy, now = { clock })
+        r.allow(SHOP, "Tienda"); r.begin(SHOP); clock += 600; assertFalse(r.screen(shop.screen(), false)); clock += 3_000
+        shop.query = "botas"; shop.page = "resultados"
+        assertTrue(r.screen(shop.screen(), false))
+        assertTrue(r.finish().notes.single().contains("SEÑALAR"))
+    }
+
     @Test fun ordenesPorVoz() {
         val shop = Skill("Buscar producto", variables = listOf(Variable("producto")))
         val trip = Skill("Buscar hotel", variables = listOf(Variable("ciudad"), Variable("presupuesto", kind = VariableKind.NUMBER)))
@@ -262,6 +271,7 @@ class SkillTest {
         val (o, _) = run(note, Shop(), mapOf("producto" to "leche"))
         assertEquals("Nota guardada", o.answer)
         assertTrue((o.result as AgentResult.Completed).verified)
+        assertEquals(emptyList<String>(), SkillValidator.problems(note.copy(apps = emptyList(), steps = listOf(SkillStep(StepKind.NEXUS, text = "crea una nota llamada {producto} que diga hola"), SkillStep(StepKind.NEXUS, text = "volumen al {producto}"))), policy))
         val slow = SkillStep(StepKind.WAIT, SHOP, expect = "nunca", onFail = OnFail.SKIP)
         assertTrue(run(base.copy(steps = List(9) { slow }, maxSeconds = 0), Shop(), emptyMap()).first.result.let { it is AgentResult.Stopped || it is AgentResult.Completed })
     }

@@ -12,6 +12,7 @@ import com.nexus.os.core.agent.ScreenNode
 import com.nexus.os.core.skill.DemoRecorder
 import com.nexus.os.core.skill.LearningPolicy
 import com.nexus.os.core.skill.Recording
+import com.nexus.os.core.skill.StepKind
 import com.nexus.os.data.EventLog
 import com.nexus.os.data.SettingsStore
 import com.nexus.os.screen.NexusAccessibilityService
@@ -59,7 +60,7 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
     fun policy() = LearningPolicy(screen.detector(), context.packageName)
 
     /**
-     * Observa hasta que el usuario pulse FINALIZAR. Null si lo canceló o no hizo nada. Con [values] se corrige una habilidad en la aplicación que
+     * Observa hasta que el usuario pulse FINALIZAR. Null si lo canceló. Con [values] se corrige una habilidad en la aplicación que
      * ya está abierta; sin ellos, se empieza por [open], que la abre desde su pantalla principal.
      */
     suspend fun record(service: NexusAccessibilityService, pkg: String, label: String, values: Map<String, String>? = null, open: () -> Boolean = { true }): Result<Recording?> = withContext(Dispatchers.Main) {
@@ -83,7 +84,7 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
                 val watcher = launch { watch(service, r) }
                 val keep = end.await()
                 watcher.cancel()
-                Result.success(if (keep) r.finish().takeIf { it.steps.isNotEmpty() } else null)
+                if (!keep) Result.success(null) else r.finish().let { if (it.steps.any { p -> p.kind != StepKind.OPEN_APP }) Result.success(it) else Result.failure(IllegalStateException("No registré ninguna acción.")) }
             }
         } catch (e: IllegalStateException) {
             Result.failure(e)
@@ -203,7 +204,7 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
                 dirtyAt = 0L
                 val s = service.snapshot() ?: continue
                 val odd = r.screen(s, service.keyboardVisible())
-                show(if (odd) "La pantalla cambió y ${s.appLabel} no informó de ningún toque. Para lo que hagas ahí usa SEÑALAR." else null)
+                show(if (odd) "La pantalla cambió sin que Android informara de un toque. Si tocaste algo, vuelve atrás y repítelo con SEÑALAR." else null)
             } else if (_state.value.candidate != null || _state.value.paused != r.paused) show()
         }
     }

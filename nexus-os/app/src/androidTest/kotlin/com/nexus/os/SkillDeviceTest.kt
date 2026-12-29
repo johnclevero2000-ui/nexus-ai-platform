@@ -72,6 +72,7 @@ class SkillDeviceTest {
         provider.status = 200; provider.chats.clear(); provider.answer = { error("nadie debe llamar a la IA") }
         graph.settings.update { it.copy(learnApps = emptySet()) }
         graph.skills.edit(null)
+        instrumentation.runOnMainSync { NexusAccessibilityService.current.value!!.overlay.idle() }
         runBlocking { graph.dao.allSkills().forEach { graph.dao.deleteSkill(it.id) } }
         variant("normal")
     }
@@ -213,11 +214,20 @@ class SkillDeviceTest {
 
     @Test fun k4_creaUnaNota() {
         startTeaching()
-        find(id("notes_button")).click(); find(By.text("Bloc de notas")); Thread.sleep(900)
+        // «Notas» no informa de su toque: NEXUS lo nota y lo dice. Señalado, sí se aprende.
+        val notes = find(id("notes_button")).visibleCenter
+        find(id("notes_button")).click(); find(By.text("Bloc de notas")); Thread.sleep(1_800)
+        assertEquals(1, graph.teacher.state.value.count)
+        assertTrue("${graph.teacher.state.value}", graph.teacher.state.value.hint.contains("SEÑALAR")); shot("k4-aviso")
+        graph.teacher.cancel(); runBlocking { withTimeout(8_000) { graph.teacher.state.first { !it.active } } }
+        variant("normal"); startTeaching(authorized = true)
+        press("SEÑALAR"); Thread.sleep(800); device.click(notes.x, notes.y)
+        find(By.text("Bloc de notas")); Thread.sleep(1_500)
         find(id("note_field")).click(); Thread.sleep(700); type("prueba")
         find(id("save_button")).click(); find(By.text("Nota guardada: prueba"))
         val l = save(finishTeaching(), "Crear nota")
         assertEquals("Nota guardada: {nota}", l.skill.expect)
+        assertEquals(listOf("notes_button", "note_field", "save_button"), l.skill.steps.drop(1).map { it.target!!.viewId })
         val r = start(l, mapOf("nota" to "comprar pan")).get()
         assertTrue("$r", r is AgentResult.Completed && r.verified)
         assertNotNull(device.findObject(By.text("Nota guardada: comprar pan")))

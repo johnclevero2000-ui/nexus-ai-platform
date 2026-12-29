@@ -43,7 +43,9 @@ public class ShopActivity extends Activity {
     private Button button(LinearLayout root, int id, String s, Runnable r) {
         Button b = new Button(this);
         b.setId(id); b.setText(s); b.setAllCaps(false);
-        b.setOnClickListener(v -> r.run());
+        // Como en una aplicación normal, la pantalla nueva llega después del toque. Con «Notas» no: se cambia dentro del propio toque
+        // y Android ya no avisa a nadie de que ocurrió.
+        b.setOnClickListener(v -> { if (id == R.id.notes_button) r.run(); else v.post(r); });
         root.addView(b);
         return b;
     }
@@ -78,7 +80,7 @@ public class ShopActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setId(R.id.result_row); row.setOrientation(LinearLayout.VERTICAL); row.setClickable(true); row.setPadding(20, 30, 20, 30);
             text(row, name); text(row, price);
-            row.setOnClickListener(v -> detail(name, price));
+            row.setOnClickListener(v -> v.post(() -> detail(name, price)));
             root.addView(row);
         }
     }

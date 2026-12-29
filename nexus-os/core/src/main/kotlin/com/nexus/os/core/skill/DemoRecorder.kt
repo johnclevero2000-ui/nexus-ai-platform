@@ -73,7 +73,6 @@ class DemoRecorder(
             when {
                 recent -> if (previous!!.kind == StepKind.TYPE) previous.submit = true
                 windows.size > 1 && windows[windows.size - 2] == key -> raws += Raw(StepKind.BACK, pkg, t)
-                t - lastWindowAt > CAUSED -> notes += "Después del paso ${raws.size}, la pantalla cambió sin que Android dijera por qué. Si falta un toque, añádelo o vuelve a enseñarlo con SEÑALAR."
             }
         }
         lastWindowAt = t
@@ -160,7 +159,10 @@ class DemoRecorder(
                 val gone = s.nodes.none { n -> n.editable && previous.target?.let { it.viewId == n.viewId && it.hint == n.hint } == true }
                 if (gone || fresh.size >= 3) previous.submit = true
             }
-            unexplained = before != null && fresh.size >= 4 && now() - maxOf(previous.at, lastWindowAt) > CAUSED
+            // La acción anterior ya había terminado de surtir efecto y aun así casi todo es distinto.
+            unexplained = before != null && previous.kind != StepKind.SCROLL && previous.settled > 0L && now() - maxOf(previous.settled, previous.at, lastWindowAt) > 1_000 &&
+                fresh.size >= 2 && old.isNotEmpty() && old.count { o -> s.nodes.any { it.label == o } } * 2 < old.size
+            if (unexplained) notes += "Después del paso ${raws.size} la pantalla cambió sin que Android informara de un toque. Si tocaste algo ahí, falta ese paso: añádelo o vuelve a enseñarlo con SEÑALAR."
             if (fresh.isNotEmpty() && !unexplained) previous.appeared = fresh.map { it.label to it.role.startsWith("boton") }
         }
         last = s
@@ -207,7 +209,8 @@ class DemoRecorder(
      * solo valen los textos que contienen la variable o los botones fijos.
      */
     private fun expectation(r: Raw, all: Map<String, String>, typed: Boolean): String {
-        if (r.kind == StepKind.TYPE && !r.submit || r.kind == StepKind.SCROLL) return ""
+        // La pantalla inicial de una aplicación cambia de un día a otro: no prueba nada.
+        if (r.kind == StepKind.TYPE && !r.submit || r.kind == StepKind.SCROLL || r.kind == StepKind.OPEN_APP) return ""
         val options = r.appeared.map { (text, button) -> generalize(text.replace('\n', ' '), all) to button }
             .filter { (t, _) -> t.length in 3..60 && t != InjectionGuard.REMOVED && !Redactor.hasSecret(t) && !InjectionGuard.suspicious(t) }
             .filter { (t, _) -> Template.names(t).let { v -> v.fold(t) { a, n -> a.replace("{$n}", "") } }.none(Char::isDigit) }

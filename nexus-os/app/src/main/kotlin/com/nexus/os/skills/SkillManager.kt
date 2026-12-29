@@ -122,7 +122,7 @@ class SkillManager(
         val r = teacher.record(service, pkg, label) { device.openFresh(pkg, service) }
         val recording = r.getOrElse { withContext(Dispatchers.Main) { service.overlay.idle() }; return it.message }
         withContext(Dispatchers.Main) { service.overlay.idle() }
-        if (recording == null) return "No registré ninguna acción."
+        if (recording == null) return null
         val steps = recording.steps
         _draft.value = Draft(
             Skill(name = "", apps = recording.apps, steps = steps, variables = recording.variables, expect = steps.last().expect, maxSeconds = maxOf(120, steps.size * 20).coerceAtMost(900)),
@@ -302,7 +302,7 @@ class SkillManager(
             val r = teacher.record(service, pkg, label, values)
             // La demostración usa la misma tecla de emergencia y la suelta al terminar.
             withContext(Dispatchers.Main) { service.setEmergencyKey(true) }
-            val recording = r.getOrElse { problem(it.message.orEmpty()); return null } ?: return null.also { problem("No registré ninguna acción. ¿Qué hago?") }
+            val recording = r.getOrElse { problem(it.message.orEmpty()); return null } ?: return null.also { problem("Demostración cancelada. ¿Qué hago?") }
             return Help.Demonstrated(recording.steps, recording.variables, recording.apps)
         }
 

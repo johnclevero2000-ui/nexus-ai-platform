@@ -60,7 +60,7 @@ object SkillValidator {
         p.kind == StepKind.WAIT && p.expect.isBlank() -> "no dice qué texto esperar"
         p.times !in 1..20 || p.waitMs !in 0..60_000 -> "tiene un número fuera de rango"
         p.target?.let { it.x !in 0..1000 || it.y !in 0..1000 || it.order !in 0..200 || it.pick == Pick.LIST_POSITION && it.order < 1 } == true -> "tiene una posición no válida"
-        p.kind == StepKind.NEXUS && command(p.text) == null -> "NEXUS no puede hacer «${p.text.clip(40)}» dentro de una habilidad"
+        p.kind == StepKind.NEXUS && SAMPLES.none { x -> command(Template.fill(p.text, Template.names(p.text).associateWith { x })) != null } -> "NEXUS no puede hacer «${p.text.clip(40)}» dentro de una habilidad"
         else -> null
     }
 
@@ -71,6 +71,8 @@ object SkillValidator {
         else -> null
     }
 
+    /** Valores de muestra para saber si una orden con variables tiene sentido; al ejecutarla se comprueba con los reales. */
+    private val SAMPLES = listOf("ejemplo", "10")
     private val FREE = setOf(StepKind.HOME, StepKind.NEXUS)
     private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+")
     private val NAME = Regex("[a-z0-9_]{1,30}")
