@@ -3,6 +3,7 @@ package com.nexus.os.files
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.nexus.os.data.EventLog
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +19,12 @@ class FileStore(private val context: Context, private val log: EventLog) {
     private val resolver = context.contentResolver
 
     fun authorize(tree: Uri) = resolver.takePersistableUriPermission(tree, FLAGS)
-    fun revoke(tree: Uri) = resolver.releasePersistableUriPermission(tree, FLAGS)
+
+    /** La lista muestra la dirección del documento; el permiso se concedió sobre su árbol, que es lo que hay que liberar. */
+    fun revoke(folder: Uri) = resolver.persistedUriPermissions
+        .filter { it.uri.authority == folder.authority && DocumentsContract.getTreeDocumentId(it.uri) == DocumentsContract.getTreeDocumentId(folder) }
+        .forEach { resolver.releasePersistableUriPermission(it.uri, FLAGS) }
+
     fun folders(): List<FileItem> = resolver.persistedUriPermissions.filter { it.isReadPermission }
         .mapNotNull { DocumentFile.fromTreeUri(context, it.uri)?.takeIf(DocumentFile::exists)?.let(::item) }
 

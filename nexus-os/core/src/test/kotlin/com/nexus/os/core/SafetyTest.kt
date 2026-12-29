@@ -34,7 +34,7 @@ class SafetyTest {
 
     @Test fun ocultaSecretosYRespetaLoNormal() {
         for (s in listOf(
-            "Tu código de verificación es 482913", "482 913 es tu código de WhatsApp", "G-583920 is your Google verification code",
+            "Tu código de verificación es 482913", "482 913 es tu código de WhatsApp", "Codigo_de_verificacion\u0000482913", "G-583920 is your Google verification code",
             "Tarjeta 4557 8800 1234 5678", "CCI 00219300123456789012", "Contraseña: Moquegua2026", "clave es abc123", "usa ou-abcdefghijkl123456",
         )) {
             val r = Redactor.redact(s)

@@ -52,7 +52,7 @@ class CommandExecutor(
             is LocalCommand.WebSearch -> launch("Buscando «${c.query}».") { device.search(c.query, it) }
             is LocalCommand.Remind -> {
                 val r = reminders.add(c.text, c.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
-                ok("Te recordaré «${r.text}» ${whenText(c.at)}.")
+                ok("Te recordaré «${r.text}» ${whenText(c.at).trimEnd('.')}.")
             }
             is LocalCommand.RemindWithoutTime -> fail("¿Cuándo te aviso? Dímelo completo, por ejemplo: «recuérdame ${c.text} mañana a las 8».")
             is LocalCommand.Remember -> when {
@@ -61,7 +61,7 @@ class CommandExecutor(
             }
             is LocalCommand.Forget -> forget(c.topic)
             is LocalCommand.Say -> { speaker.speak(c.text); ok(c.text) }
-            LocalCommand.TellTime -> ok("Son las ${LocalDateTime.now().format(clock)}.", speak = true)
+            LocalCommand.TellTime -> ok("Son las ${LocalDateTime.now().format(clock).trimEnd('.')}.", speak = true)
             LocalCommand.TellDate -> ok("Hoy es ${LocalDateTime.now().format(day)}.", speak = true)
             LocalCommand.Battery -> device.battery().let { (p, charging) -> ok("Batería al $p %" + if (charging) ", cargando." else ".", speak = true) }
             LocalCommand.ReadNotifications -> notifications()

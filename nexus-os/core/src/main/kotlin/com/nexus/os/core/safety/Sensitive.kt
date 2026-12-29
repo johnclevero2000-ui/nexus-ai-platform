@@ -16,7 +16,7 @@ object Redactor {
         var s = KEYS.replace(text, "[clave oculta]")
         s = LONG_DIGITS.replace(s, "[número oculto]")
         s = SECRET_FIELD.replace(s) { it.groupValues[1] + it.groupValues[2] + "[oculto]" }
-        if (CODE_CONTEXT.containsMatchIn(s.fold())) s = CODE.replace(s, "[código oculto]")
+        if (CODE_CONTEXT.containsMatchIn(s.fold().replace('_', ' '))) s = CODE.replace(s, "[código oculto]")
         return s
     }
 

@@ -3,6 +3,8 @@ package com.nexus.os
 import android.app.NotificationManager
 import android.app.UiAutomation
 import android.media.AudioManager
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -39,6 +41,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -83,6 +86,12 @@ class DeviceTest {
         provider.answer = { "respuesta de prueba" }
     }
 
+    @After fun tearDown() {
+        provider.answer = { "{}" }
+        graph.agent.stop("fin de la prueba")
+        runBlocking { withTimeout(5_000) { graph.agent.state.first { !it.running } } }
+    }
+
     private fun target(mode: String) {
         shell("am start -W -n com.nexus.os.test/com.nexus.os.target.TargetActivity --es mode $mode")
         Thread.sleep(1_500)
@@ -109,7 +118,7 @@ class DeviceTest {
         val s = prompt(body)
         when {
             "Enviado: hola mundo" in s -> """{"action":"done","text":"Mensaje enviado","expect":"Enviado: hola mundo","confidence":1}"""
-            "\"hola mundo\"" in s -> """{"action":"tap","id":${id(s, "\"Enviar\"")},"expect":"Enviado","confidence":0.9}"""
+            "\"hola mundo\"" in s -> """{"action":"tap","id":${id(s, "\"(?i:enviar)\"")},"expect":"Enviado","confidence":0.9}"""
             else -> """{"action":"type","id":${id(s, "\\(sin etiqueta\\) pista=\"Mensaje")},"text":"hola mundo","confidence":0.9}"""
         }
     }
@@ -149,7 +158,10 @@ class DeviceTest {
         provider.answer = { Thread.sleep(25_000); "{}" }
         val r = begin("tarea larga")
         Thread.sleep(1_500)
-        shell("input keyevent 25")
+        // «input keyevent» se salta el filtro de teclas: esta vía entra por el mismo sitio que un botón físico.
+        val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val inject = UiAutomation::class.java.getMethod("injectInputEventToInputFilter", android.view.InputEvent::class.java)
+        for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) inject.invoke(automation, KeyEvent(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), a, KeyEvent.KEYCODE_VOLUME_DOWN, 0))
         assertTrue((r.get(4) as AgentResult.Stopped).reason.contains("volumen"))
     }
 
@@ -216,7 +228,6 @@ class DeviceTest {
     }
 
     @Test fun b2_leePaginaWebEnChrome() {
-        shell("sh -c echo")
         device.executeShellCommand("am start -W -a android.intent.action.VIEW -d https://example.com com.android.chrome")
         for (t in listOf("Use without an account", "Accept & continue", "No thanks", "Got it", "Not now")) device.wait(Until.findObject(By.text(t)), 4_000)?.click()
         val text = runBlocking {
@@ -312,6 +323,8 @@ class DeviceTest {
         assertTrue(sent, sent.contains("mi gata se llama Killa"))
         assertFalse(sent, sent.contains("4557"))
         shot("chat")
+        val stored = runBlocking { graph.dao.messagesAfter(graph.assistant.conversation.value!!, 0) }.joinToString { it.text }
+        assertFalse("tampoco se guarda en el historial", stored.contains("4557"))
         val before = provider.chats.size
         graph.assistant.send("pon el volumen al 30")
         assertNotNull(device.wait(Until.findObject(By.textStartsWith("Volumen al")), 10_000))

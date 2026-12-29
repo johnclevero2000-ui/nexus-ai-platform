@@ -1,5 +1,7 @@
 package com.nexus.os.data
 
+import android.util.Log
+import com.nexus.os.BuildConfig
 import com.nexus.os.core.safety.Redactor
 import com.nexus.os.core.util.clip
 import kotlinx.coroutines.CoroutineScope
@@ -9,6 +11,7 @@ import kotlinx.coroutines.launch
 class EventLog(private val dao: NexusDao, private val scope: CoroutineScope) {
     fun add(kind: String, text: String) {
         val safe = Redactor.redact(text).clip(600)
+        if (BuildConfig.DEBUG) Log.i("NEXUS", "$kind: $safe")
         scope.launch { dao.insert(LogEvent(at = System.currentTimeMillis(), kind = kind, text = safe)) }
     }
 

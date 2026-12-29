@@ -61,6 +61,8 @@ class AssistantEngine(
     fun send(input: String, mode: Mode = Mode.AUTO, spoken: Boolean = false) {
         val text = input.trim()
         if (text.isEmpty()) return
+        // Un secreto escrito por descuido no se guarda en el historial ni sale del teléfono.
+        val safe = Redactor.redact(text)
         val local = if (mode == Mode.CHAT) null else LocalCommandParser.parse(text, LocalDateTime.now())
         val stopping = local == LocalCommand.Stop
         val wasActive = _turn.value.busy || agent.state.value.running
@@ -71,13 +73,13 @@ class AssistantEngine(
             previous?.join()
             _turn.value = TurnState(busy = true)
             try {
-                val id = _conversation.value ?: dao.insert(Conversation(title = text.clip(48), updatedAt = now())).also { _conversation.value = it }
-                val userMessage = dao.add(Message(conversationId = id, role = "user", text = text, createdAt = now()))
+                val id = _conversation.value ?: dao.insert(Conversation(title = safe.clip(48), updatedAt = now())).also { _conversation.value = it }
+                val userMessage = dao.add(Message(conversationId = id, role = "user", text = safe, createdAt = now()))
                 when {
                     stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
                     local != null -> commands.run(local).let { reply(id, it.text, "local", it.speak || spoken) }
-                    mode == Mode.TASK || mode == Mode.AUTO && LocalCommandParser.looksLikeTask(text) -> task(id, text, spoken)
-                    else -> chat(id, userMessage, text, spoken)
+                    mode == Mode.TASK || mode == Mode.AUTO && LocalCommandParser.looksLikeTask(text) -> task(id, safe, spoken)
+                    else -> chat(id, userMessage, safe, spoken)
                 }
             } catch (e: CancellationException) {
                 val partial = _turn.value.streaming
@@ -113,8 +115,7 @@ class AssistantEngine(
             memories = memories,
             summary = c.summary,
             history = history.map { ChatMessage(it.role, it.text) },
-            // Un secreto escrito por descuido no sale del teléfono.
-            user = ChatMessage("user", Redactor.redact(text)),
+            user = ChatMessage("user", text),
             maxTokens = 3_000,
         )
         val answer = ai.complete(Role.CHAT, messages, maxTokens = 700, cacheable = CacheKey.cacheable(text.fold())) { delta ->

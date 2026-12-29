@@ -33,6 +33,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.lang.ref.WeakReference
@@ -106,9 +109,11 @@ class AppGraph(app: Application, baseUrl: String = OpenUncensoredClient.BASE_URL
 
 class VisibleActivity : Application.ActivityLifecycleCallbacks {
     private var ref = WeakReference<Activity>(null)
+    private val shown = MutableStateFlow(false)
+    val isShown: StateFlow<Boolean> = shown.asStateFlow()
     fun get(): Context? = ref.get()
-    override fun onActivityResumed(a: Activity) { ref = WeakReference(a) }
-    override fun onActivityPaused(a: Activity) { if (ref.get() === a) ref.clear() }
+    override fun onActivityResumed(a: Activity) { ref = WeakReference(a); shown.value = true }
+    override fun onActivityPaused(a: Activity) { if (ref.get() === a) { ref.clear(); shown.value = false } }
     override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
     override fun onActivityStarted(a: Activity) = Unit
     override fun onActivityStopped(a: Activity) = Unit

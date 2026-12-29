@@ -23,8 +23,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -45,7 +45,8 @@ class NexusAccessibilityService : AccessibilityService() {
         overlay = OverlayPanel(this, graph)
         instance.value = this
         scope = MainScope().also { s ->
-            s.launch { graph.settings.flow.map { it.bubble }.distinctUntilChanged().collect(overlay::setBubbleEnabled) }
+            // Dentro de NEXUS la burbuja sobra y taparía contenido.
+            s.launch { combine(graph.settings.flow, graph.visible.isShown) { c, shown -> c.bubble && !shown }.distinctUntilChanged().collect(overlay::setBubbleEnabled) }
         }
     }
 

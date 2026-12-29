@@ -14,12 +14,12 @@ if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/term
   adb shell am force-stop com.termux
 fi
 adb logcat -c
-adb shell am instrument -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
+adb shell am instrument --no-hidden-api-checks -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 adb pull /sdcard/nexus-shots "$out/" || true
 # Copia reducida de cada captura en el registro, para revisarla sin descargar el artefacto.
 python3 -m pip install -q pillow 2>/dev/null || python3 -m pip install -q --break-system-packages pillow || true
 python3 scripts/print-shots.py "$out/nexus-shots" || true
 adb logcat -d > "$out/logcat.txt"
-grep -E 'NEXUS-TEST' "$out/logcat.txt" || true
+grep -E 'NEXUS-TEST| NEXUS  *:|AndroidRuntime' "$out/logcat.txt" || true
 # «am instrument» termina con 0 aunque falle una prueba: se mira el resumen.
 grep -q '^OK (' "$out/resultado.txt"
