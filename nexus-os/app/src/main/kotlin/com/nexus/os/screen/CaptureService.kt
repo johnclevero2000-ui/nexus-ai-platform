@@ -64,14 +64,35 @@ class CaptureService : Service() {
         val p = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data) ?: error("Android no concedió la captura")
         projection = p
         p.registerCallback(object : MediaProjection.Callback() { override fun onStop() = stopSelf() }, Handler(Looper.getMainLooper()))
-        val m = resources.displayMetrics
-        val r = ImageReader.newInstance(m.widthPixels, m.heightPixels, PixelFormat.RGBA_8888, 2)
+        val (w, h) = screenSize()
+        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         reader = r
-        display = p.createVirtualDisplay("nexus", r.width, r.height, m.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null)
+        display = p.createVirtualDisplay("nexus", r.width, r.height, resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null)
+    }
+
+    /**
+     * Tamaño real de la pantalla. El que informa un servicio descuenta las barras del sistema: con él, Android encoge la imagen y todo lo leído
+     * con OCR queda desplazado respecto a lo que hay que tocar o recortar.
+     */
+    private fun screenSize(): Pair<Int, Int> {
+        val real = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION") getSystemService(DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealMetrics(real)
+        return real.widthPixels to real.heightPixels
+    }
+
+    /** Al girar el teléfono cambian el ancho y el alto. */
+    private fun fit() {
+        val old = reader ?: return
+        val (w, h) = screenSize()
+        if (old.width == w && old.height == h) return
+        reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        display?.resize(w, h, resources.displayMetrics.densityDpi)
+        old.close()
     }
 
     /** Una sola imagen de la pantalla. Las apps protegidas con FLAG_SECURE salen en negro: Android lo impone y se respeta. */
     suspend fun grab(): Bitmap? = mutex.withLock {
+        fit()
         val r = reader ?: return null
         val d = display ?: return null
         withContext(Dispatchers.Main.immediate) {

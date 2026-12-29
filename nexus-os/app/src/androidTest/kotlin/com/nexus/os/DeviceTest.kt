@@ -235,6 +235,10 @@ class DeviceTest {
         runBlocking { withTimeout(15_000) { CaptureService.current.first { it != null } } }
 
         target("canvas")
+        // El texto se dibuja a 1500 px del borde superior de la vista; la barra de estado y el título van aparte.
+        val place = runBlocking { withTimeout(20_000) { var n: com.nexus.os.core.agent.ScreenNode? = null; while (n == null) { n = graph.screen.observe()?.nodes?.firstOrNull { it.label.startsWith("PULSAR") }; kotlinx.coroutines.delay(300) }; n } }
+        android.util.Log.i("NEXUS-TEST", "texto por OCR en ${place.box}")
+        assertTrue("${place.box}", place.box.top < 1_744 && place.box.bottom > 1_744 && place.box.left in 130..175)
         var sawImage = false
         val script: (String) -> String = { body ->
             val s = prompt(body)

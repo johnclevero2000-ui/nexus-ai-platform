@@ -115,7 +115,7 @@ class SkillDeviceTest {
     }
 
     private fun CompletableDeferred<AgentResult>.get(seconds: Int = 90) = runBlocking { withTimeout(seconds * 1_000L) { await() } }
-    private fun lastRun() = runBlocking { graph.dao.skillRuns().first().first() }
+    private fun lastRun() = runBlocking { withTimeout(8_000) { graph.dao.skillRuns().first { it.isNotEmpty() }.first() } }
 
     private fun teachSearch(product: String = "zapatillas"): Draft {
         startTeaching()
