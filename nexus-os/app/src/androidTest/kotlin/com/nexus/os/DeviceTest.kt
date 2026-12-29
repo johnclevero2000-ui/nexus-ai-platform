@@ -432,7 +432,7 @@ class DeviceTest {
                 else -> """{"stage":1,"action":"type","id":${id(s, "\\(sin etiqueta\\) pista=\"Mensaje")},"text":"hola","confidence":1}"""
             }
         }
-        val r = begin("escribe hola")
+        val r = begin("rellena el formulario con hola")
         assertEquals(AgentResult.Completed("ok", verified = true), r.get())
         assertEquals(listOf("Escribir", "Comprobar"), graph.agent.state.value.plan)
         assertTrue(provider.chats.any { "ese elemento no está en pantalla" in it })
@@ -451,8 +451,12 @@ class DeviceTest {
         shot("g5-aviso")
         val runs = graph.screen.ocrRuns
         val s = runBlocking { graph.screen.observe() }
-        assertFalse("no debe usar la captura", s!!.fromOcr); assertNull(s.imageJpegBase64)
-        assertEquals(runs, graph.screen.ocrRuns)
+        android.util.Log.i("NEXUS-TEST", "aviso: ocr=${s!!.fromOcr} lecturas=${graph.screen.ocrRuns - runs} ${s.nodes.map { it.label }}")
+        assertTrue("nada de la ventana de atrás: ${s.nodes}", s.nodes.none { n -> listOf("Formul", "ENVIAR", "App de", "Mensaje").any { n.label.contains(it, true) } })
+        s.imageJpegBase64?.let { img ->
+            val b = android.util.Base64.decode(img, 0).let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+            assertTrue("la imagen va recortada al aviso: ${b.width}×${b.height}", b.height > b.width * 2.4)
+        }
         // Sin la contraseña detrás, sí lee; y no repite el OCR de una pantalla igual.
         device.pressBack(); target("canvas")
         graph.screen.newTask()

@@ -148,7 +148,7 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
     private suspend fun catalog(): Outcome {
         val models = graph.catalog.refresh()
         val usable = models.filter { it.available && it.priced }
-        return Outcome(Level.OK, "${usable.size} modelos disponibles, ${usable.count { it.vision }} con visión." + if (needsKey()) "\nFalta tu clave para conversar." else "")
+        return Outcome(Level.OK, "Modelos disponibles: ${usable.size}. Con visión: ${usable.count { it.vision }}." + if (needsKey()) "\nFalta tu clave para conversar." else "")
     }
 
     private suspend fun chat(): Outcome {
@@ -183,7 +183,7 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
     private fun picture(text: String): Bitmap = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888).apply {
         val c = Canvas(this)
         c.drawColor(Color.WHITE)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 150f; textAlign = Paint.Align.CENTER }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 150f; textAlign = Paint.Align.CENTER; textSize *= minOf(1f, 700f / measureText(text)) }
         c.drawText(text, 400f, 200f, p)
         p.color = Color.RED
         c.drawPath(android.graphics.Path().apply { moveTo(400f, 290f); lineTo(580f, 560f); lineTo(220f, 560f); close() }, p)

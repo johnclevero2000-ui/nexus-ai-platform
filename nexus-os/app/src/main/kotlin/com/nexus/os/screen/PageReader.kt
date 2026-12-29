@@ -3,6 +3,7 @@ package com.nexus.os.screen
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.nexus.os.ai.AiEngine
+import com.nexus.os.core.agent.Box
 import com.nexus.os.core.agent.FrameMemo
 import com.nexus.os.core.agent.ScreenSerializer
 import com.nexus.os.core.agent.ScreenSnapshot
@@ -37,10 +38,20 @@ class ScreenReader(private val ocr: Ocr, private val settings: SettingsStore) {
 
         // La imagen abarca toda la pantalla: basta una ventana protegida a la vista para no capturar nada.
         if (service.allVisible().any { it.packageName == service.packageName || detector().blockedScreen(it) != null }) return tree
-        val bitmap = capture.grab() ?: return tree
+        val area = service.partialArea()
+        val full = capture.grab() ?: return tree
+        val bitmap = when {
+            area == null -> full
+            area.width() < 80 || area.height() < 80 || area.right > full.width || area.bottom > full.height -> return tree
+            else -> Bitmap.createBitmap(full, area.left, area.top, area.width(), area.height())
+        }
+        val dx = area?.left ?: 0
+        val dy = area?.top ?: 0
         val frame = fingerprint(bitmap)
         val lines = memo.recall(tree.packageName, frame)?.also { ocrReused++ }
-            ?: runCatching { ocr.read(bitmap, service.overlay.bounds()) }.getOrDefault(emptyList()).also { memo.remember(tree.packageName, frame, it); ocrRuns++ }
+            ?: runCatching { ocr.read(bitmap, service.overlay.bounds()?.apply { offset(-dx, -dy) }) }.getOrDefault(emptyList())
+                .map { n -> n.copy(box = Box(n.box.left + dx, n.box.top + dy, n.box.right + dx, n.box.bottom + dy)) }
+                .also { memo.remember(tree.packageName, frame, it); ocrRuns++ }
         val seen = tree.copy(nodes = lines, fromOcr = true)
         val s = settings.value
         // Lo leído con OCR se vuelve a examinar antes de que la imagen pueda salir del teléfono.

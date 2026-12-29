@@ -51,7 +51,7 @@ fun UsageScreen(graph: AppGraph) {
         item {
             NexusCard(highlight = s.saver) {
                 SwitchRow("Ahorro extremo", "Usa siempre el modelo más barato que sirva, envía menos contexto, pide respuestas cortas y lee la pantalla en el teléfono antes que con visión", s.saver) { v -> graph.settings.update { it.copy(saver = v) } }
-                Hint("Este mes: $free respuestas sin gastar tokens")
+                Hint("Respuestas sin gastar tokens este mes: $free")
             }
         }
         item {

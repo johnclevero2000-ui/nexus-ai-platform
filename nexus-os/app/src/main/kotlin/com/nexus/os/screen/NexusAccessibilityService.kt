@@ -108,6 +108,20 @@ class NexusAccessibilityService : AccessibilityService() {
         ScreenSnapshot(pkg, labelOf(pkg), reader.nodes)
     }
 
+    /**
+     * Zona de la ventana activa si no ocupa toda la pantalla (un aviso, pantalla dividida); null si la ocupa. Android no informa de lo que
+     * se ve detrás de un aviso, así que la captura se recorta a esta zona para no leer ni enviar nada ajeno.
+     */
+    fun partialArea(): Rect? {
+        val window = windows.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION } ?: return null
+        val b = Rect().also(window::getBoundsInScreen)
+        val m = getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
+        if (b.width() >= m.width() * 0.98 && b.height() >= m.height() * 0.85) return null
+        // El borde transparente de un aviso también deja ver lo de atrás.
+        val margin = (16 * resources.displayMetrics.density).toInt()
+        return b.apply { inset(margin, margin); intersect(m) }
+    }
+
     /** Todas las ventanas de aplicaciones a la vista: con pantalla dividida o un aviso encima, la captura las incluye a todas. */
     suspend fun allVisible(): List<ScreenSnapshot> = withContext(Dispatchers.Default) {
         clearCache()

@@ -82,6 +82,9 @@ class SafetyTest {
         for (u in listOf("javascript:alert(1)", "file:///sdcard/x", "intent://x", "https://a:b@c.com")) assertTrue(u, j(AgentAction.OpenUrl(u)) is Verdict.Block)
         assertTrue(j(AgentAction.Tap(3), s.copy(packageName = "com.nexus.os")) is Verdict.Block)
         assertTrue(j(AgentAction.Tap(3), s.copy(packageName = "com.android.settings")) is Verdict.Confirm)
+        val rows = screen(node(1, "Batería", role = "elemento"), node(2, "Wi-Fi", role = "interruptor").copy(checked = true), node(3, "Forzar detención", role = "elemento"), pkg = "com.android.settings")
+        assertEquals("navegar por los ajustes es libre", Verdict.Allow, j(AgentAction.Tap(1), rows))
+        for (id in 2..3) assertTrue("$id", j(AgentAction.Tap(id), rows) is Verdict.Confirm)
         assertTrue(j(AgentAction.Tap(3), s.copy(packageName = "com.bcp.bank.bcp")) is Verdict.Block)
     }
 

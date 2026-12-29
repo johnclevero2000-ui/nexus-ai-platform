@@ -97,6 +97,8 @@ class LocalPlanner private constructor(private val steps: List<Step>, private va
         private val SEARCH_IN = Regex("^(?:busca|buscar|buscame) (.+) en (?:la app (?:de )?)?(youtube(?: music)?|whatsapp|spotify|facebook|instagram|tiktok|google maps|maps|play store|gmail|chrome|netflix|telegram|ajustes|configuracion|mis archivos)$")
         private val SEARCH_FOR = Regex("^(?:busca|buscar|buscame) (.+)$")
         private val PRESS = Regex("^(?:pulsa|toca|presiona|dale a|dale en) (?:en |el boton (?:de )?|el |la |los |las )?(.+)$")
+        /** «escribe hola y envíalo»: lo que sigue a la «y» es otra orden, no parte del texto. Ante la duda no se decide aquí. */
+        private val MORE_ORDERS = Regex("(?:,|\\b(?:y|e|luego|despues|entonces))\\s+(?:\\w{3,}(?:lo|la|los|las|le|les|me|se|selo|sela)\\b|envi|mand|public|compart|guard|borr|elimin|confirm|acept|compr|pag|llam|respond|contest|copi|pega|dile|dime|cierr|activ|desactiv|reproduc|pon\\b|haz\\b|crea|descarg|instal)")
         private val WRITE = Regex("^escribe (.+)$")
 
         /** Null si alguna parte de la tarea no se entiende del todo: entonces decide la IA desde el principio. */
@@ -104,7 +106,7 @@ class LocalPlanner private constructor(private val steps: List<Step>, private va
             val clean = LocalCommandParser.clean(task)
             val steps = clean.split(SPLIT).filter { it.isNotBlank() }.flatMap { part ->
                 fun original(s: String) = LocalCommandParser.original(task, s)
-                SEARCH_IN.find(part)?.let { return@flatMap listOf(Step.Open(it.groupValues[2]), Step.Search(original(it.groupValues[1]))) }
+                SEARCH_IN.find(part)?.takeIf { !MORE_ORDERS.containsMatchIn(part) }?.let { return@flatMap listOf(Step.Open(it.groupValues[2]), Step.Search(original(it.groupValues[1]))) }
                 val step = when {
                     Regex("^(?:baja|desplazate(?: hacia)? abajo|desplaza(?: hacia)? abajo)$").matches(part) -> Step.Scroll(true)
                     Regex("^(?:sube|desplazate(?: hacia)? arriba|desplaza(?: hacia)? arriba)$").matches(part) -> Step.Scroll(false)
@@ -115,6 +117,8 @@ class LocalPlanner private constructor(private val steps: List<Step>, private va
                         ?: PRESS.find(part)?.let { m -> m.groupValues[1].takeIf { it.split(' ').size <= 5 }?.let { Step.Press(original(it)) } }
                         ?: WRITE.find(part)?.let { Step.Write(original(it.groupValues[1])) }
                 } ?: return null
+                val free = when (step) { is Step.Write -> part; is Step.Search -> part; is Step.Press -> part; else -> "" }
+                if (MORE_ORDERS.containsMatchIn(free)) return null
                 listOf(step)
             }
             // Una búsqueda sin aplicación delante es una orden local; no hace falta agente.

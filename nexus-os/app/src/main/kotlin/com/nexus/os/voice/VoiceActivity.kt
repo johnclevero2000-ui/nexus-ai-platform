@@ -50,7 +50,7 @@ class VoiceActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Orb(if (voice.listening) OrbState.LISTENING else OrbState.IDLE, voice.level, 120.dp)
-                        Text(voice.error ?: voice.partial.ifEmpty { if (voice.listening) "Te escucho" else "Preparando el micrófono…" }, style = MaterialTheme.typography.titleMedium)
+                        Text(voice.error ?: voice.partial.ifEmpty { if (voice.listening) "Te escucho" else "Preparando el micrófono…" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                         Row {
                             if (voice.error != null) TextButton(onClick = ::listen) { Text("Reintentar") }
                             TextButton(onClick = ::finish) { Text("Cancelar") }

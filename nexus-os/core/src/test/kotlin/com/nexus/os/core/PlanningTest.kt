@@ -74,10 +74,16 @@ class PlanningTest {
     }
 
     @Test fun loQueNoEntiendeQuedaParaLaIa() {
-        for (t in listOf("abre WhatsApp y dile a Juan que ya llego", "resume mis correos", "entra a Facebook y publica una foto", "organiza mis archivos"))
+        for (t in listOf("abre WhatsApp y dile a Juan que ya llego", "resume mis correos", "entra a Facebook y publica una foto", "organiza mis archivos",
+            "escribe hola mundo y envíalo", "abre WhatsApp, escribe ya llego y mándalo", "busca zapatos y cómpralos", "escribe hola y luego confirma"))
             assertNull(t, LocalPlanner.forTask(t, null))
         assertEquals(listOf("Abrir Ajustes", "Bajar", "Pulsar «Pantalla»"), LocalPlanner.forTask("abre Ajustes, baja y pulsa Pantalla", null)!!.plan)
         assertEquals(listOf("Abrir chrome", "Buscar «casas en moquegua»"), LocalPlanner.forTask("abre chrome y busca casas en moquegua", null)!!.plan)
+    }
+
+    @Test fun elTextoNormalSiSeEntiende() {
+        assertEquals(listOf("Escribir «pan y leche»"), LocalPlanner.forTask("escribe pan y leche", null)!!.plan)
+        assertEquals(listOf("Abrir youtube", "Buscar «huaynos y marineras»"), LocalPlanner.forTask("abre youtube y busca huaynos y marineras", null)!!.plan)
     }
 
     @Test fun cedeALaIaCuandoLaPantallaNoEncaja() {

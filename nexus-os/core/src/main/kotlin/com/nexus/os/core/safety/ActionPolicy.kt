@@ -60,7 +60,9 @@ class ActionPolicy(private val detector: SensitiveDetector, private val ownPacka
         return when {
             label.isEmpty() -> Verdict.Confirm("el elemento no tiene etiqueta y no sé con certeza qué hace")
             SENSITIVE.containsMatchIn(label) -> Verdict.Confirm("«${node.label.take(60)}» puede tener efectos que no se deshacen")
-            screen.packageName in SETTINGS -> Verdict.Confirm("cambiaría un ajuste del teléfono")
+            // En los ajustes se puede navegar por las listas, pero interruptores y botones cambian algo.
+            screen.packageName in SETTINGS && (node.checked != null || node.role.startsWith("boton") || node.role == "interruptor" || SETTING_CHANGE.containsMatchIn(label)) ->
+                Verdict.Confirm("cambiaría un ajuste del teléfono")
             else -> Verdict.Allow
         }
     }
@@ -89,6 +91,7 @@ class ActionPolicy(private val detector: SensitiveDetector, private val ownPacka
 
     companion object {
         private val SETTINGS = setOf("com.android.settings", "com.samsung.android.settings", "com.samsung.accessibility", "com.android.vending")
+        private val SETTING_CHANGE = Regex("\\b(forzar|force|desactivar|disable|activar|enable|turn off|turn on|olvidar|forget|desvincular|unpair|vincular|pair|datos de usuario|clear|limpiar|desbloqueo|depuracion|debugging)\\b")
         private val SENSITIVE = Regex(
             "\\b(enviar|envia|send|publicar|publica|post|tweet|postear|compartir|share|pagar|paga|pay|comprar|compra|buy|checkout|finalizar|" +
                 "pedir|pedido|order|reservar|book|transferir|transfer|donar|eliminar|elimina|borrar|borra|delete|remove|quitar|vaciar|descartar|" +
