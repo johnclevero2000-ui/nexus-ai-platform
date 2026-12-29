@@ -71,11 +71,14 @@ class AiEngineTest {
     }
 
     @Test fun laCacheEvitaRepetirElGasto(): Unit = runBlocking {
-        assertFalse(ai.complete(Role.CHAT, hello, 100, cacheable = true).fromCache)
-        assertTrue(ai.complete(Role.CHAT, hello, 100, cacheable = true).fromCache)
+        assertFalse(ai.complete(Role.CHAT, hello, 100, cacheAs = "").fromCache)
+        assertTrue(ai.complete(Role.CHAT, hello, 100, cacheAs = "").fromCache)
         assertEquals(1, provider.chats.size)
         settings.update { it.copy(cacheEnabled = false) }
-        assertFalse(ai.complete(Role.CHAT, hello, 100, cacheable = true).fromCache)
+        assertFalse(ai.complete(Role.CHAT, hello, 100, cacheAs = "").fromCache)
+        settings.update { it.copy(cacheEnabled = true) }
+        ai.complete(Role.CHAT, listOf(ChatMessage("system", "s"), ChatMessage("user", "¿Qué es un volcán?")), 100, cacheAs = "que es un volcan")
+        assertTrue("la misma pregunta escrita distinto", ai.complete(Role.CHAT, listOf(ChatMessage("system", "s"), ChatMessage("user", "que es un volcan")), 100, cacheAs = "que es un volcan").fromCache)
     }
 
     @Test fun unRechazoNoCuentaComoGastoPeroUnFalloDelServidorSi(): Unit = runBlocking {

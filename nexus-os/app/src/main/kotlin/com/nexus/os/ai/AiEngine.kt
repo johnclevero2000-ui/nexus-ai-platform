@@ -44,18 +44,24 @@ class AiEngine(
         messages: List<ChatMessage>,
         maxTokens: Int,
         json: Boolean = false,
-        cacheable: Boolean = false,
+        /** Texto que identifica la pregunta para la caché. Null = no guardar. Vacío = usar la petición completa. */
+        cacheAs: String? = null,
         temperature: Double = 0.4,
         onDelta: suspend (String) -> Unit = {},
     ): AiAnswer {
         val s = settings.value
         val prompt = Tokens.estimate(messages)
-        val preferred = when (role) { Role.CHAT -> s.chatModel; Role.AGENT -> s.agentModel; Role.VISION -> s.visionModel }
+        // En ahorro extremo se ignora el modelo fijado a mano: siempre el más barato que sirva.
+        val preferred = if (s.saver) null else when (role) { Role.CHAT -> s.chatModel; Role.AGENT -> s.agentModel; Role.VISION -> s.visionModel }
         val model = ModelSelector.pick(catalog.current(), role, prompt + maxTokens, preferred)
             ?: throw AiException(404, "no_model", "No hay ningún modelo disponible para esta tarea. Actualiza el catálogo en Ajustes")
         val request = ChatRequest(model.id, messages, maxTokens, temperature, json)
 
-        val key = if (cacheable && s.cacheEnabled) CacheKey.of(request) else null
+        val key = when {
+            cacheAs == null || !s.cacheEnabled -> null
+            cacheAs.isEmpty() -> CacheKey.of(request)
+            else -> CacheKey.of(request.copy(messages = listOf(messages.first(), ChatMessage("user", cacheAs))))
+        }
         key?.let { dao.cached(it, System.currentTimeMillis() - CACHE_AGE) }?.let { return AiAnswer(it.text, it.model, fromCache = true, truncated = false) }
 
         val worst = Budget.cost(model, prompt, maxTokens)

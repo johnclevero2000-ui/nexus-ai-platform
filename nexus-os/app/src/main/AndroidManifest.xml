@@ -44,6 +44,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".voice.VoiceActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Nexus.Voice" />
+
         <service
             android:name=".screen.NexusAccessibilityService"
             android:exported="true"
@@ -67,6 +75,7 @@
         </service>
 
         <receiver android:name=".automation.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".assistant.StopReceiver" android:exported="false" />
         <receiver android:name=".terminal.TermuxReceiver" android:exported="false" />
         <receiver android:name=".automation.BootReceiver" android:exported="false">
             <intent-filter>

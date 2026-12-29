@@ -1,11 +1,13 @@
 package com.nexus.os.assistant
 
+import android.accessibilityservice.AccessibilityService
 import com.nexus.os.ai.AiEngine
 import com.nexus.os.core.agent.AgentAction
 import com.nexus.os.core.agent.AgentEnvironment
 import com.nexus.os.core.agent.AgentPrompt
 import com.nexus.os.core.agent.AgentResult
 import com.nexus.os.core.agent.AgentRunner
+import com.nexus.os.core.agent.LocalPlanner
 import com.nexus.os.core.agent.Planner
 import com.nexus.os.core.agent.ScreenSerializer
 import com.nexus.os.core.agent.ScreenSnapshot
@@ -15,7 +17,10 @@ import com.nexus.os.core.ai.ChatMessage
 import com.nexus.os.core.ai.Role
 import com.nexus.os.core.safety.ActionPolicy
 import com.nexus.os.data.EventLog
+import com.nexus.os.data.NexusDao
 import com.nexus.os.data.SettingsStore
+import com.nexus.os.data.TaskRecord
+import com.nexus.os.device.PowerMeter
 import com.nexus.os.screen.NexusAccessibilityService
 import com.nexus.os.screen.ScreenReader
 import kotlinx.coroutines.CancellationException
@@ -28,19 +33,33 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-data class AgentState(val running: Boolean = false, val task: String = "", val steps: List<String> = emptyList())
+data class AgentState(
+    val running: Boolean = false,
+    val task: String = "",
+    val steps: List<String> = emptyList(),
+    val plan: List<String> = emptyList(),
+    /** Etapa en curso, desde 1. */
+    val stage: Int = 0,
+    /** Se encontró en pantalla un texto que intentaba dar órdenes a la IA. */
+    val alert: Boolean = false,
+)
 
 /** Une el bucle del agente con el teléfono real. Solo hay una tarea a la vez y siempre con el panel visible. */
 class AgentController(
     private val scope: CoroutineScope,
     private val screen: ScreenReader,
     private val ai: AiEngine,
+    private val hasKey: () -> Boolean,
     private val settings: SettingsStore,
+    private val dao: NexusDao,
+    private val power: PowerMeter,
     private val log: EventLog,
+    private val session: SessionNotice,
     private val ownPackage: String,
     private val open: (AgentAction, NexusAccessibilityService) -> String?,
 ) {
@@ -55,14 +74,22 @@ class AgentController(
         if (_state.value.running) return "Ya hay una tarea en marcha."
         val service = NexusAccessibilityService.current.value
             ?: return "Para manejar aplicaciones activa el servicio de accesibilidad de NEXUS en Ajustes → Permisos."
+        val remote = if (hasKey()) aiPlanner() else null
+        val local = LocalPlanner.forTask(task, remote)
+        val planner = local ?: remote
+            ?: return "Esa tarea necesita la IA y falta tu clave de OpenUncensored. Sin clave puedo hacer tareas como «abre YouTube y busca huaynos»."
         stopReason = null
-        _state.value = AgentState(running = true, task = task)
+        _state.value = AgentState(running = true, task = task, plan = local?.plan.orEmpty(), stage = if (local != null) 1 else 0)
         job = scope.launch(Dispatchers.Main.immediate) {
+            val started = System.currentTimeMillis()
+            val charge = power.chargeMah()
             val result = try {
-                service.overlay.working("Preparando: $task")
+                screen.newTask()
+                session.show(task)
+                service.overlay.working(_state.value)
                 service.setEmergencyKey(true)
                 log.add(EventLog.AGENT, "Tarea: $task")
-                withContext(Dispatchers.Default) { execute(task, service) }
+                withContext(Dispatchers.Default) { execute(task, planner, service) }
             } catch (e: CancellationException) {
                 AgentResult.Stopped(stopReason ?: "Tarea cancelada")
             } catch (e: Exception) {
@@ -70,9 +97,18 @@ class AgentController(
                 AgentResult.Stopped(if (e is AiException) e.message!! else "Error inesperado: ${e.message ?: e.javaClass.simpleName}")
             }
             withContext(NonCancellable) {
-                _state.value = _state.value.copy(running = false)
-                runCatching { service.setEmergencyKey(false); service.overlay.idle() }
+                val steps = _state.value.steps
+                _state.update { it.copy(running = false) }
+                session.hide()
+                runCatching { service.setEmergencyKey(false); service.overlay.finished(result) }
                 log.add(EventLog.AGENT, "Resultado: $result")
+                dao.insert(
+                    TaskRecord(
+                        at = started, task = task, status = status(result), result = text(result), steps = steps.joinToString("\n"),
+                        seconds = ((System.currentTimeMillis() - started) / 1000).toInt(), tokens = dao.tokensSince(started), costUsd = dao.costSince(started),
+                        batteryMah = power.usedSince(charge),
+                    ),
+                )
                 onFinish(result)
             }
         }
@@ -87,23 +123,32 @@ class AgentController(
         return true
     }
 
-    private suspend fun execute(task: String, service: NexusAccessibilityService): AgentResult {
-        val detector = screen.detector()
+    private fun aiPlanner(): Planner {
+        val profile = settings.value.profile
         var jsonMode = true
-        val planner = Planner { t, s, history ->
-            val messages = listOf(ChatMessage("system", AgentPrompt.SYSTEM), ChatMessage("user", AgentPrompt.user(t, ScreenSerializer.serialize(s), history), s.imageJpegBase64))
+        return Planner { t, s, history ->
+            val messages = listOf(
+                ChatMessage("system", AgentPrompt.SYSTEM),
+                ChatMessage("user", AgentPrompt.user(t, ScreenSerializer.serialize(s, profile.screenChars), history), s.imageJpegBase64),
+            )
             val role = if (s.imageJpegBase64 != null) Role.VISION else Role.AGENT
             try {
-                ai.complete(role, messages, maxTokens = 300, json = jsonMode, temperature = 0.1).text
+                ai.complete(role, messages, maxTokens = profile.agentTokens, json = jsonMode, temperature = 0.1).text
             } catch (e: AiException) {
                 // Algunos proveedores internos no admiten response_format: se repite sin él y no se vuelve a pedir.
                 if (e.status != 400 || !jsonMode) throw e
                 jsonMode = false
-                ai.complete(role, messages, maxTokens = 300, temperature = 0.1).text
+                ai.complete(role, messages, maxTokens = profile.agentTokens, temperature = 0.1).text
             }
         }
+    }
+
+    private suspend fun execute(task: String, planner: Planner, service: NexusAccessibilityService): AgentResult {
+        val detector = screen.detector()
+        val s = settings.value
         return AgentRunner(
-            PhoneEnvironment(service), planner, ActionPolicy(detector, ownPackage), detector, OverlaySupervisor(service), maxSteps = settings.value.agentMaxSteps,
+            PhoneEnvironment(service), planner, ActionPolicy(detector, ownPackage), detector, OverlaySupervisor(service),
+            maxSteps = s.agentMaxSteps, historySize = s.profile.agentHistory,
         ).run(task)
     }
 
@@ -119,10 +164,10 @@ class AgentController(
                 } else result(service.click(action.id), "el elemento ya no responde")
                 is AgentAction.TypeText -> result(service.type(action.id, action.text, action.submit), "el campo no aceptó el texto")
                 is AgentAction.Scroll -> result(service.scroll(action.down), "no se puede desplazar más")
-                AgentAction.Back -> result(service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK), "Android rechazó volver atrás")
-                AgentAction.Home -> result(service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME), "Android rechazó ir al inicio")
+                AgentAction.Back -> result(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK), "Android rechazó volver atrás")
+                AgentAction.Home -> result(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME), "Android rechazó ir al inicio")
                 AgentAction.Wait -> { delay(1_500); null }
-                is AgentAction.OpenApp, is AgentAction.WebSearch, is AgentAction.OpenUrl -> open(action, service).also { if (it == null) delay(1_200) }
+                is AgentAction.OpenApp, is AgentAction.WebSearch, is AgentAction.OpenUrl -> open(action, service)
                 is AgentAction.Done, is AgentAction.Ask -> null
             }
         }
@@ -135,14 +180,41 @@ class AgentController(
             service.overlay.confirm(description, reason) { answer.complete(it) }
             val allowed = withTimeoutOrNull(60_000) { answer.await() } ?: false
             log.add(EventLog.AGENT, (if (allowed) "Autorizado: " else "No autorizado: ") + description)
-            service.overlay.working(if (allowed) description else "Cancelando…")
+            service.overlay.working(_state.value)
             allowed
         }
 
         override fun onStep(number: Int, description: String) {
-            _state.value = _state.value.let { it.copy(steps = it.steps + description) }
+            _state.update { it.copy(steps = it.steps + description) }
             log.add(EventLog.AGENT, "Paso $number: $description")
-            scope.launch(Dispatchers.Main) { if (_state.value.running) service.overlay.working("$number. $description") }
+            refresh()
+        }
+
+        override fun onPlan(plan: List<String>, stage: Int) {
+            _state.update { it.copy(plan = plan.ifEmpty { it.plan }, stage = if (stage > 0) stage else it.stage) }
+            if (plan.isNotEmpty()) log.add(EventLog.AGENT, "Plan: ${plan.joinToString(" → ")}")
+        }
+
+        override fun onAlert() {
+            _state.update { it.copy(alert = true) }
+            log.add(EventLog.SECURITY, "En pantalla había un texto que intentaba dar órdenes a la IA. Se retiró y cada acción pide permiso.")
+            refresh()
+        }
+
+        private fun refresh() { scope.launch(Dispatchers.Main) { if (_state.value.running) service.overlay.step(_state.value) } }
+    }
+
+    companion object {
+        fun status(r: AgentResult) = when (r) {
+            is AgentResult.Completed -> if (r.verified) "completada" else "sin comprobar"
+            is AgentResult.NeedsUser -> "necesita ayuda"
+            is AgentResult.Stopped -> "detenida"
+        }
+
+        fun text(r: AgentResult) = when (r) {
+            is AgentResult.Completed -> r.message + if (r.verified) "\n✓ Comprobado en pantalla." else "\nNo pude comprobar el resultado en pantalla: revísalo."
+            is AgentResult.NeedsUser -> r.question
+            is AgentResult.Stopped -> "Tarea detenida. ${r.reason.trimEnd('.')}."
         }
     }
 }

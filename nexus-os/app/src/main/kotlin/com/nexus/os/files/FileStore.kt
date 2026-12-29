@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import com.nexus.os.core.util.fold
 import com.nexus.os.data.EventLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,6 +31,21 @@ class FileStore(private val context: Context, private val log: EventLog) {
 
     suspend fun list(folder: Uri): List<FileItem> = io {
         doc(folder).listFiles().map(::item).sortedWith(compareBy({ !it.folder }, { it.name.lowercase() }))
+    }
+
+    /** Busca por nombre dentro de las carpetas autorizadas, hasta tres niveles. */
+    suspend fun search(name: String, folders: List<FileItem>, limit: Int): List<FileItem> = io {
+        val wanted = name.fold()
+        val out = mutableListOf<FileItem>()
+        var visited = 0
+        fun visit(d: DocumentFile, depth: Int) {
+            for (f in d.listFiles()) {
+                if (out.size >= limit || visited++ > 1_500) return
+                if (f.isDirectory) { if (depth < 3) visit(f, depth + 1) } else if (wanted.isEmpty() || f.name.orEmpty().fold().contains(wanted)) out += item(f)
+            }
+        }
+        folders.forEach { visit(doc(it.uri), 1) }
+        out
     }
 
     /** Lee texto. Rechaza binarios y archivos grandes en lugar de mostrar basura. */

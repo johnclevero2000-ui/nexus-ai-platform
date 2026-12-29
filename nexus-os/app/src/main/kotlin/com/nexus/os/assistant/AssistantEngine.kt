@@ -1,7 +1,6 @@
 package com.nexus.os.assistant
 
 import com.nexus.os.ai.AiEngine
-import com.nexus.os.core.agent.AgentResult
 import com.nexus.os.core.ai.AiException
 import com.nexus.os.core.ai.CacheKey
 import com.nexus.os.core.ai.ChatMessage
@@ -10,18 +9,21 @@ import com.nexus.os.core.ai.ContextBuilder
 import com.nexus.os.core.ai.Role
 import com.nexus.os.core.command.LocalCommand
 import com.nexus.os.core.command.LocalCommandParser
+import com.nexus.os.core.memory.MemoryExtractor
 import com.nexus.os.core.memory.MemoryRanker
 import com.nexus.os.core.safety.Redactor
 import com.nexus.os.core.util.clip
 import com.nexus.os.core.util.fold
 import com.nexus.os.data.Conversation
 import com.nexus.os.data.EventLog
+import com.nexus.os.data.Memory
 import com.nexus.os.data.Message
 import com.nexus.os.data.NexusDao
 import com.nexus.os.data.SettingsStore
 import com.nexus.os.voice.Speaker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +48,7 @@ class AssistantEngine(
     private val settings: SettingsStore,
     private val speaker: Speaker,
     private val log: EventLog,
+    private val overlayMessage: (String) -> Unit,
 ) {
     private val _turn = MutableStateFlow(TurnState())
     val turn: StateFlow<TurnState> = _turn.asStateFlow()
@@ -58,7 +61,7 @@ class AssistantEngine(
     fun stop() { job?.cancel(); agent.stop("Detenido por ti"); speaker.stop() }
 
     /** [spoken] indica que la orden llegó por voz: entonces se contesta también en voz alta. */
-    fun send(input: String, mode: Mode = Mode.AUTO, spoken: Boolean = false) {
+    fun send(input: String, mode: Mode = Mode.AUTO, spoken: Boolean = false, fromOverlay: Boolean = false) {
         val text = input.trim()
         if (text.isEmpty()) return
         // Un secreto escrito por descuido no se guarda en el historial ni sale del teléfono.
@@ -77,9 +80,12 @@ class AssistantEngine(
                 val userMessage = dao.add(Message(conversationId = id, role = "user", text = safe, createdAt = now()))
                 when {
                     stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
-                    local != null -> commands.run(local).let { reply(id, it.text, "local", it.speak || spoken) }
+                    local != null -> commands.run(local, background = fromOverlay).let {
+                        reply(id, it.text, it.source, it.speak || spoken)
+                        if (fromOverlay) show(it.text)
+                    }
                     mode == Mode.TASK || mode == Mode.AUTO && LocalCommandParser.looksLikeTask(text) -> task(id, safe, spoken)
-                    else -> chat(id, userMessage, safe, spoken)
+                    else -> chat(id, userMessage, safe, spoken).also { if (fromOverlay) show(it) }
                 }
             } catch (e: CancellationException) {
                 val partial = _turn.value.streaming
@@ -96,40 +102,57 @@ class AssistantEngine(
 
     private suspend fun task(id: Long, text: String, spoken: Boolean) {
         val error = agent.start(text) { result ->
-            val message = when (result) {
-                is AgentResult.Completed -> result.message + if (result.verified) "\n✓ Comprobado en pantalla." else "\nNo pude comprobar el resultado en pantalla: revísalo."
-                is AgentResult.NeedsUser -> result.question
-                is AgentResult.Stopped -> "Tarea detenida. ${result.reason}."
-            }
-            reply(id, message, "agente", spoken)
+            reply(id, AgentController.text(result), "agente", spoken)
         }
         reply(id, error ?: "Empiezo. Verás cada paso en el panel flotante; puedes pararme con DETENER o bajando el volumen.", if (error == null) "agente" else "error", false)
     }
 
-    private suspend fun chat(id: Long, userMessage: Long, text: String, spoken: Boolean) {
-        val c = dao.conversation(id) ?: return
+    private suspend fun chat(id: Long, userMessage: Long, text: String, spoken: Boolean): String {
+        val c = dao.conversation(id) ?: return ""
+        val profile = settings.value.profile
         val history = dao.messagesAfter(id, c.summarizedUpTo).filter { it.id != userMessage && it.source !in NOT_CONTEXT }
-        val memories = dao.allMemories().let { all -> MemoryRanker.rank(text, all.map { it.text }, 5).map { all[it].text } }
+        val memories = dao.allMemories().let { all -> MemoryRanker.rank(text, all.map { it.text }, profile.memories).map { all[it].text } }
         val messages = ContextBuilder.build(
-            system = SYSTEM + " Hoy es ${LocalDate.now()}.",
+            system = SYSTEM + (if (settings.value.saver) " Contesta en menos de 80 palabras salvo que pidan detalle." else "") + " Hoy es ${LocalDate.now()}.",
             memories = memories,
             summary = c.summary,
             history = history.map { ChatMessage(it.role, it.text) },
             user = ChatMessage("user", text),
-            maxTokens = 3_000,
+            maxTokens = profile.contextTokens,
         )
-        val answer = ai.complete(Role.CHAT, messages, maxTokens = 700, cacheable = CacheKey.cacheable(text.fold())) { delta ->
+        // Sin conversación previa, la misma pregunta escrita de otra forma también vale.
+        val cacheAs = if (!CacheKey.cacheable(text.fold())) null else if (history.isEmpty() && c.summary == null) CacheKey.normalize(text) else ""
+        val answer = ai.complete(Role.CHAT, messages, maxTokens = profile.answerTokens, cacheAs = cacheAs) { delta ->
             _turn.value = _turn.value.let { it.copy(streaming = it.streaming + delta) }
         }
-        reply(id, answer.text + if (answer.truncated) "\n\n(Respuesta recortada por longitud: di «continúa».)" else "", if (answer.fromCache) "caché" else answer.model, spoken || settings.value.speakReplies)
+        val learned = remember(text)
+        val full = answer.text + (if (answer.truncated) "\n\n(Respuesta recortada por longitud: di «continúa».)" else "") + learned
+        reply(id, full, if (answer.fromCache) "caché" else answer.model, spoken || settings.value.speakReplies)
         compress(id)
+        return full
     }
+
+    /** Memoria sin tokens: reconoce datos inequívocos, sustituye los que quedaron viejos y lo dice para que se pueda corregir. */
+    private suspend fun remember(text: String): String {
+        if (!settings.value.autoMemory) return ""
+        val facts = MemoryExtractor.extract(text)
+        val saved = facts.filter { f ->
+            val all = dao.allMemories()
+            if (all.any { it.text.equals(f.text, ignoreCase = true) }) return@filter false
+            MemoryExtractor.replaced(f.text, all.map { it.text }).forEach { dao.deleteMemory(all[it].id) }
+            dao.insert(Memory(text = f.text, createdAt = now()))
+            true
+        }
+        return if (saved.isEmpty()) "" else "\n\n🧠 Guardado en la memoria: ${saved.joinToString("; ") { it.text }}."
+    }
+
+    private suspend fun show(text: String) = withContext(Dispatchers.Main) { overlayMessage(text) }
 
     /** Cuando la conversación crece, sustituye lo antiguo por un resumen. Si falla se intenta en el siguiente turno. */
     private suspend fun compress(id: Long) {
         val c = dao.conversation(id) ?: return
         val pending = dao.messagesAfter(id, c.summarizedUpTo).filter { it.source !in NOT_CONTEXT }
-        val n = Compressor.countToCompress(pending.map { ChatMessage(it.role, it.text) })
+        val n = Compressor.countToCompress(pending.map { ChatMessage(it.role, it.text) }, settings.value.profile.compressAt)
         if (n == 0) return
         try {
             val old = pending.take(n)
@@ -145,7 +168,7 @@ class AssistantEngine(
 
     private suspend fun reply(id: Long, text: String, source: String, speak: Boolean) {
         dao.add(Message(conversationId = id, role = "assistant", text = text, createdAt = now(), source = source))
-        if (speak) withContext(kotlinx.coroutines.Dispatchers.Main) { speaker.speak(text) }
+        if (speak) withContext(Dispatchers.Main) { speaker.speak(text) }
     }
 
     private fun now() = System.currentTimeMillis()

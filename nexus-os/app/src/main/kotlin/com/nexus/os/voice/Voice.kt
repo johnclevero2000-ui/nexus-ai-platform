@@ -7,9 +7,12 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 data class ListenState(val listening: Boolean = false, val partial: String = "", val level: Float = 0f, val error: String? = null)
@@ -19,6 +22,9 @@ class Listener(private val context: Context) {
     private val state = MutableStateFlow(ListenState())
     val flow: StateFlow<ListenState> = state.asStateFlow()
     private var recognizer: SpeechRecognizer? = null
+
+    /** El último dictado usó el reconocedor sin conexión. */
+    var offline = false; private set
 
     fun start(onText: (String) -> Unit) {
         stop()
@@ -31,6 +37,7 @@ class Listener(private val context: Context) {
     }
 
     private fun listen(offline: Boolean, onText: (String) -> Unit) {
+        this.offline = offline
         val r = if (offline) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
         r.setRecognitionListener(object : RecognitionListener {
@@ -107,6 +114,33 @@ class Speaker(private val context: Context) {
 
     @Synchronized
     fun stop() { pending = null; tts?.stop() }
+
+    class Measure(val engine: String, val language: String, val bytes: Long)
+
+    /** Genera audio en un archivo temporal: comprueba el motor sin depender del altavoz. */
+    suspend fun measure(text: String): Measure {
+        val file = java.io.File(context.cacheDir, "voz.wav")
+        val started = CompletableDeferred<Int>()
+        val finished = CompletableDeferred<Boolean>()
+        val engine = TextToSpeech(context) { started.complete(it) }
+        try {
+            if (withTimeoutOrNull(12_000) { started.await() } != TextToSpeech.SUCCESS) return Measure("no hay ningún motor de voz disponible", "", 0)
+            val name = engine.defaultEngine ?: "motor desconocido"
+            if (engine.setLanguage(language()) < TextToSpeech.LANG_AVAILABLE) return Measure("$name no tiene el español instalado", "", 0)
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) = Unit
+                override fun onDone(id: String?) { finished.complete(true) }
+                @Deprecated("Android aún exige implementarlo") override fun onError(id: String?) { finished.complete(false) }
+                override fun onError(id: String?, code: Int) { finished.complete(false) }
+            })
+            engine.synthesizeToFile(text, null, file, "medida")
+            withTimeoutOrNull(25_000) { finished.await() }
+            return Measure(name, engine.voice?.locale?.displayName ?: language().displayName, file.length())
+        } finally {
+            engine.shutdown()
+            file.delete()
+        }
+    }
 }
 
 internal fun language(): Locale = Locale.getDefault().takeIf { it.language == "es" } ?: Locale("es", "PE")

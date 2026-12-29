@@ -2,6 +2,7 @@ package com.nexus.os.data
 
 import android.content.Context
 import androidx.core.content.edit
+import com.nexus.os.core.ai.Profile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,7 +21,13 @@ data class Settings(
     val bubble: Boolean = true,
     val agentMaxSteps: Int = 15,
     val blockedPackages: Set<String> = emptySet(),
-)
+    /** Ahorro extremo: menos contexto, modelos económicos siempre, OCR antes que imágenes. */
+    val saver: Boolean = true,
+    /** Guardar sin preguntar datos inequívocos que cuentas de ti («vivo en…»). */
+    val autoMemory: Boolean = true,
+) {
+    val profile: Profile get() = Profile.of(saver)
+}
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -41,6 +48,8 @@ class SettingsStore(context: Context) {
             bubble = prefs.getBoolean("bubble", d.bubble),
             agentMaxSteps = prefs.getInt("agentMaxSteps", d.agentMaxSteps),
             blockedPackages = prefs.getStringSet("blockedPackages", null)?.toSet() ?: d.blockedPackages,
+            saver = prefs.getBoolean("saver", d.saver),
+            autoMemory = prefs.getBoolean("autoMemory", d.autoMemory),
         )
     }
 
@@ -59,6 +68,8 @@ class SettingsStore(context: Context) {
             putBoolean("bubble", s.bubble)
             putInt("agentMaxSteps", s.agentMaxSteps)
             putStringSet("blockedPackages", s.blockedPackages)
+            putBoolean("saver", s.saver)
+            putBoolean("autoMemory", s.autoMemory)
         }
         state.value = s
     }

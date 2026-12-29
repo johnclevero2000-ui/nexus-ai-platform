@@ -107,11 +107,12 @@ fun SettingsScreen(graph: AppGraph, onPage: (Page) -> Unit) {
         item {
             NexusCard {
                 Text("Modelos")
+                if (s.saver) Hint("Con el ahorro extremo activado se elige siempre el más económico.", Turquoise)
                 Hint(if (models.isEmpty()) "Catálogo sin descargar" else "${models.count { it.available }} disponibles · actualizado ${dateTime(graph.catalog.updatedAt)}")
                 Slot.entries.forEach { slot ->
                     val chosen = slot.get(s)
                     val auto = remember(models) { ModelSelector.pick(models, slot.role, 4_000)?.id }
-                    Column(Modifier.fillMaxWidth().clickable(enabled = models.isNotEmpty()) { picking = slot }.padding(vertical = 6.dp)) { Text(slot.label); Hint(chosen ?: "Automático: el más económico" + (auto?.let { " ($it)" } ?: "")) }
+                    Column(Modifier.fillMaxWidth().clickable(enabled = models.isNotEmpty() && !s.saver) { picking = slot }.padding(vertical = 6.dp)) { Text(slot.label); Hint(chosen?.takeIf { !s.saver } ?: "Automático: el más económico" + (auto?.let { " ($it)" } ?: "")) }
                 }
                 TextButton(onClick = { scope.launch { status = "Descargando catálogo…"; status = runCatching { "Catálogo actualizado: ${graph.catalog.refresh().size} modelos" }.getOrElse { it.message } } }) { Text("Actualizar catálogo") }
             }
@@ -141,10 +142,13 @@ fun SettingsScreen(graph: AppGraph, onPage: (Page) -> Unit) {
                 SwitchRow("Botón flotante", "Leer o resumir la página que estés viendo", s.bubble) { v -> graph.settings.update { it.copy(bubble = v) } }
                 SwitchRow("Leer respuestas en voz alta", "También cuando escribes", s.speakReplies) { v -> graph.settings.update { it.copy(speakReplies = v) } }
                 SwitchRow("Caché de respuestas", "Repetir una pregunta idéntica no gasta tokens durante 7 días", s.cacheEnabled) { v -> graph.settings.update { it.copy(cacheEnabled = v) } }
+                SwitchRow("Memoria automática", "Guarda datos claros que cuentas de ti, como «vivo en Moquegua», y te avisa", s.autoMemory) { v -> graph.settings.update { it.copy(autoMemory = v) } }
                 Text("Máximo de pasos por tarea: ${s.agentMaxSteps}")
                 Slider(s.agentMaxSteps.toFloat(), { v -> graph.settings.update { it.copy(agentMaxSteps = v.toInt()) } }, valueRange = 5f..30f, steps = 24)
             }
         }
+        item { NexusCard(Modifier.clickable { onPage(Page.DIAGNOSTICS) }, highlight = true) { Text("Diagnóstico"); Hint("Prueba cada función en este teléfono") } }
+        item { NexusCard(Modifier.clickable { onPage(Page.BACKUP) }) { Text("Copia de seguridad"); Hint("Guardar o recuperar tus datos en un archivo") } }
         item { NexusCard(Modifier.clickable { onPage(Page.MEMORY) }) { Text("Memoria"); Hint("Ver y borrar lo que NEXUS recuerda") } }
         item { NexusCard(Modifier.clickable { onPage(Page.APPS) }) { Text("Aplicaciones protegidas"); Hint("Bancos y gestores de contraseñas ya lo están. Añade otras") } }
         item { Hint("NEXUS OS ${BuildConfig.VERSION_NAME}") }

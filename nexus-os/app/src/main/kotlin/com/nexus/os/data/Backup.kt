@@ -1,0 +1,98 @@
+package com.nexus.os.data
+
+import android.content.Context
+import android.net.Uri
+import com.nexus.os.automation.Reminders
+import com.nexus.os.automation.Routines
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+/** Copia en un archivo que elige el usuario. Nunca incluye la clave de OpenUncensored. */
+class Backup(private val context: Context, private val dao: NexusDao, private val settings: SettingsStore, private val routines: Routines, private val reminders: Reminders) {
+    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
+
+    suspend fun export(to: Uri): String = withContext(Dispatchers.IO) {
+        val memories = dao.allMemories()
+        val conversations = dao.allConversations()
+        val messages = dao.allMessages().groupBy { it.conversationId }
+        val routineList = dao.allRoutines()
+        val pending = dao.pendingRemindersNow()
+        val s = settings.value
+        val body = buildJsonObject {
+            put("app", "NEXUS OS"); put("version", 1); put("createdAt", System.currentTimeMillis())
+            putJsonObject("settings") {
+                put("dailyUsd", s.dailyUsd); put("monthlyUsd", s.monthlyUsd); put("saver", s.saver); put("cacheEnabled", s.cacheEnabled); put("bubble", s.bubble)
+                put("speakReplies", s.speakReplies); put("autoMemory", s.autoMemory); put("agentMaxSteps", s.agentMaxSteps)
+                putJsonArray("blockedPackages") { s.blockedPackages.forEach { add(JsonPrimitive(it)) } }
+            }
+            putJsonArray("memories") { memories.forEach { m -> addJsonObject { put("text", m.text); put("at", m.createdAt) } } }
+            putJsonArray("routines") { routineList.forEach { r -> addJsonObject { put("name", r.name); put("minute", r.minuteOfDay); put("days", r.days); put("commands", r.commands); put("enabled", r.enabled) } } }
+            putJsonArray("reminders") { pending.forEach { r -> addJsonObject { put("text", r.text); put("at", r.at) } } }
+            putJsonArray("conversations") {
+                conversations.forEach { c ->
+                    addJsonObject {
+                        put("title", c.title); put("at", c.updatedAt)
+                        putJsonArray("messages") { messages[c.id].orEmpty().forEach { m -> addJsonObject { put("role", m.role); put("text", m.text); put("at", m.createdAt); put("source", m.source) } } }
+                    }
+                }
+            }
+        }
+        (context.contentResolver.openOutputStream(to, "wt") ?: error("No se pudo escribir el archivo")).use { it.write(json.encodeToString(JsonObject.serializer(), body).toByteArray()) }
+        "Guardado: ${memories.size} recuerdos, ${conversations.size} conversaciones, ${routineList.size} rutinas y ${pending.size} recordatorios."
+    }
+
+    /** Añade lo que falte sin borrar nada. Repetir la importación no duplica recuerdos, rutinas, recordatorios ni conversaciones. */
+    suspend fun import(from: Uri): String = withContext(Dispatchers.IO) {
+        val text = context.contentResolver.openInputStream(from)?.use { it.readBytes().decodeToString() } ?: error("No se pudo abrir el archivo")
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()?.takeIf { it.str("app") == "NEXUS OS" } ?: error("Ese archivo no es una copia de NEXUS OS")
+
+        (root["settings"] as? JsonObject)?.let { o ->
+            settings.update { s ->
+                s.copy(
+                    dailyUsd = o.str("dailyUsd")?.toDoubleOrNull()?.takeIf { it in 0.0..10_000.0 } ?: s.dailyUsd,
+                    monthlyUsd = o.str("monthlyUsd")?.toDoubleOrNull()?.takeIf { it in 0.0..10_000.0 } ?: s.monthlyUsd,
+                    saver = o.flag("saver") ?: s.saver, cacheEnabled = o.flag("cacheEnabled") ?: s.cacheEnabled, bubble = o.flag("bubble") ?: s.bubble,
+                    speakReplies = o.flag("speakReplies") ?: s.speakReplies, autoMemory = o.flag("autoMemory") ?: s.autoMemory,
+                    agentMaxSteps = o.num("agentMaxSteps")?.toInt()?.coerceIn(5, 30) ?: s.agentMaxSteps,
+                    // Las protecciones solo se suman: un archivo no puede desproteger una aplicación ni permitir enviar capturas.
+                    blockedPackages = s.blockedPackages + (o["blockedPackages"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                )
+            }
+        }
+        val known = dao.allMemories().map { it.text }.toSet()
+        val memories = root.list("memories").mapNotNull { o -> o.str("text")?.takeIf { it !in known }?.let { Memory(text = it, createdAt = o.num("at") ?: 0) } }.onEach { dao.insert(it) }
+        val names = dao.allRoutines().map { it.name to it.commands }.toSet()
+        val added = root.list("routines").mapNotNull { o ->
+            val r = Routine(name = o.str("name") ?: return@mapNotNull null, minuteOfDay = o.num("minute")?.toInt()?.coerceIn(0, 1439) ?: return@mapNotNull null,
+                days = (o.num("days") ?: 0).toInt() and 127, commands = o.str("commands").orEmpty(), enabled = o.flag("enabled") ?: false)
+            r.takeIf { (it.name to it.commands) !in names && Routines.invalidLine(it.commands) == null }
+        }.onEach { routines.save(it) }
+        val pending = dao.pendingRemindersNow().map { it.text to it.at }.toSet()
+        val alarms = root.list("reminders").mapNotNull { o -> o.str("text")?.let { t -> o.num("at")?.let { t to it } } }
+            .filter { it !in pending && it.second > System.currentTimeMillis() }.onEach { reminders.add(it.first, it.second) }
+        val chats = dao.allConversations().map { it.title to it.updatedAt }.toSet()
+        val restored = root.list("conversations").filter { (it.str("title").orEmpty() to (it.num("at") ?: 0)) !in chats }.onEach { o ->
+            val id = dao.insert(Conversation(title = o.str("title").orEmpty(), updatedAt = o.num("at") ?: 0))
+            o.list("messages").forEach { m -> dao.insert(Message(conversationId = id, role = if (m.str("role") == "user") "user" else "assistant", text = m.str("text").orEmpty(), createdAt = m.num("at") ?: 0, source = m.str("source").orEmpty())) }
+        }
+        "Recuperado: ${memories.size} recuerdos, ${restored.size} conversaciones, ${added.size} rutinas y ${alarms.size} recordatorios."
+    }
+
+    private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.longOrNull
+    private fun JsonObject.flag(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull
+    private fun JsonObject.list(k: String) = (this[k] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+}

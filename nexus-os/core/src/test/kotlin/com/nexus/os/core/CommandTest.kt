@@ -79,6 +79,15 @@ class CommandTest {
         assertNull(Schedule.next(seven, emptySet(), now))
     }
 
+    @Test fun ordenesDeArchivos() {
+        assertEquals(LocalCommand.CreateNote("compras", "Leche y pan"), p("crea una nota llamada compras que diga Leche y pan"))
+        assertEquals(LocalCommand.CreateNote("nota 2026-12-28 21.00", "llamar a Luz"), p("crea una nota que diga llamar a Luz"))
+        assertEquals(LocalCommand.ReadFile("compras"), p("lee la nota compras"))
+        assertEquals(LocalCommand.SummarizeFile("informe.txt"), p("resume el archivo informe.txt"))
+        assertEquals(LocalCommand.ListFiles, p("lista mis archivos"))
+        assertEquals(LocalCommand.Diagnose, p("diagnóstico"))
+    }
+
     @Test fun nombresDeAplicaciones() {
         val apps = listOf("YouTube", "YouTube Music", "WhatsApp", "Cámara", "Ajustes", "Chrome", "Google Maps", "WhatsApp Business")
         fun find(q: String) = AppMatcher.best(q, apps)?.let { apps[it] }

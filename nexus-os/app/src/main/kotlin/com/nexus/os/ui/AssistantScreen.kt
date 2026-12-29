@@ -92,15 +92,16 @@ fun AssistantScreen(graph: AppGraph, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         if (messages.isEmpty() && !turn.busy) Welcome(graph, state, voice.level, Modifier.weight(1f), onSettings) { graph.assistant.send(it) }
         else LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(messages, key = { it.id }) { Bubble(it) }
+            items(messages, key = { it.id }) { Box(Modifier.animateItem()) { Bubble(it) } }
             if (turn.busy) item("turno") {
                 if (turn.streaming.isNotEmpty()) Bubble(Message(0, 0, "assistant", turn.streaming, 0))
                 else Row(verticalAlignment = Alignment.CenterVertically) { Orb(OrbState.THINKING, size = 44.dp); Hint("Pensando…") }
             }
             if (agent.running) item("agente") {
                 NexusCard(highlight = true) {
-                    Text("Controlando el teléfono", color = Turquoise)
+                    Text(if (agent.alert) "Controlando el teléfono · texto sospechoso en pantalla" else "Controlando el teléfono", color = if (agent.alert) Alert else Turquoise)
                     Text(agent.task)
+                    if (agent.plan.isNotEmpty()) PlanView(agent.plan, agent.stage)
                     agent.steps.takeLast(4).forEach { Hint("• $it") }
                     Button(onClick = { graph.agent.stop("Detenido por ti") }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("DETENER") }
                 }
@@ -166,9 +167,18 @@ private fun Bubble(m: Message) {
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) { SelectionContainer { Text(m.text, color = if (m.source == "error") Alert else MaterialTheme.colorScheme.onSurface) } }
             if (!mine && m.source.isNotEmpty()) Text(
-                when (m.source) { "local" -> "En el teléfono · 0 tokens"; "caché" -> "Caché · 0 tokens"; "agente" -> "Agente"; "error" -> "Error"; else -> m.source },
+                when (m.source) { "local" -> "En el teléfono · 0 tokens"; "resumen" -> "OpenUncensored"; "caché" -> "Caché · 0 tokens"; "agente" -> "Agente"; "error" -> "Error"; else -> m.source },
                 Modifier.padding(start = 8.dp, top = 2.dp), style = MaterialTheme.typography.labelSmall, color = Mist,
             )
         }
+    }
+}
+
+/** Etapas de la tarea con la actual resaltada. */
+@Composable
+private fun PlanView(plan: List<String>, stage: Int) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    plan.forEachIndexed { i, step ->
+        val color = when { i + 1 < stage -> Turquoise; i + 1 == stage -> MaterialTheme.colorScheme.onSurface; else -> Mist }
+        Text((if (i + 1 < stage) "✓ " else "${i + 1}. ") + step, color = color, style = MaterialTheme.typography.bodyMedium)
     }
 }

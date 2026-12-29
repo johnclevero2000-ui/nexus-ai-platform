@@ -16,6 +16,11 @@ sealed interface LocalCommand {
     data class Remember(val fact: String) : LocalCommand
     data class Forget(val topic: String) : LocalCommand
     data class Say(val text: String) : LocalCommand
+    data class CreateNote(val name: String, val text: String) : LocalCommand
+    data class ReadFile(val name: String) : LocalCommand
+    data class SummarizeFile(val name: String) : LocalCommand
+    data object ListFiles : LocalCommand
+    data object Diagnose : LocalCommand
     data class Scroll(val down: Boolean) : LocalCommand
     data object ReadScreen : LocalCommand
     data object ReadNotifications : LocalCommand
@@ -44,6 +49,11 @@ object LocalCommandParser {
     private val REMEMBER = Regex("^(?:recuerda|memoriza|guarda en (?:tu )?memoria|anota)\\s+(?:que\\s+)?(.+)$")
     private val FORGET = Regex("^(?:olvida|olvidate de|borra de (?:tu )?memoria)\\s+(?:que\\s+|lo de\\s+)?(.+)$")
     private val SAY = Regex("^(?:di|lee en voz alta|anuncia)\\s+(.+)$")
+    private val NOTE = Regex("^(?:crea|haz|escribe|guarda) (?:una |un )?(?:nota|archivo)(?: (?:llamad[ao]|con (?:el )?nombre) ([a-z0-9_ .-]{1,40}?))?(?: (?:que diga|con el texto|con)|:) (.+)$")
+    private val READ_FILE = Regex("^(?:lee|leeme|abre|muestra|muestrame) (?:el archivo|la nota|el documento) (.+)$")
+    private val SUM_FILE = Regex("^(?:resume|resumeme) (?:el archivo|la nota|el documento) (.+)$")
+    private val LIST_FILES = Regex("^(?:lista|listame|muestra|muestrame|que|ver)(?: mis| los| hay en mis)? (?:archivos|notas|documentos)(?: tengo)?$")
+    private val DIAGNOSE = Regex("^(?:diagnostico|haz (?:un )?diagnostico|prueba (?:el )?sistema|revisa (?:el )?sistema)$")
     private val READ_SCREEN = Regex("^(?:lee|leeme|que dice|que hay en) (?:la |esta |en la )?(?:pantalla|pagina|articulo)$|^que (?:dice|hay) aqui$")
     private val READ_NOTIFICATIONS = Regex("^(?:lee|leeme|muestra|dime|que)(?: mis| las)? (?:notificaciones|avisos)(?: tengo)?$")
     private val SCROLL_DOWN = Regex("^(?:baja|desplaza(?:te)?(?: hacia)? abajo|sigue bajando|baja (?:la )?(?:pantalla|pagina))$")
@@ -94,6 +104,14 @@ object LocalCommandParser {
             BATTERY.matches(s) -> return LocalCommand.Battery
             HELP.matches(s) -> return LocalCommand.Help
         }
+        if (LIST_FILES.matches(s)) return LocalCommand.ListFiles
+        if (DIAGNOSE.matches(s)) return LocalCommand.Diagnose
+        NOTE.find(s)?.let { m ->
+            val text = original(input, m.groupValues[2])
+            return LocalCommand.CreateNote(m.groupValues[1].trim().ifEmpty { "nota ${now.toLocalDate()} ${"%02d.%02d".format(now.hour, now.minute)}" }, text)
+        }
+        SUM_FILE.find(s)?.let { return LocalCommand.SummarizeFile(it.groupValues[1]) }
+        READ_FILE.find(s)?.let { return LocalCommand.ReadFile(it.groupValues[1]) }
         SAY.find(s)?.let { return LocalCommand.Say(original(input, it.groupValues[1])) }
         if (MULTI_STEP.containsMatchIn(s)) return null
         OPEN.find(s)?.let { m ->

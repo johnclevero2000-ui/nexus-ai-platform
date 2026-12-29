@@ -39,6 +39,7 @@ fun UsageScreen(graph: AppGraph) {
     val month by remember { graph.dao.usageSince(AiEngine.startOfMonth()) }.collectAsStateWithLifecycle(zero)
     val models by remember { graph.dao.usageByModel(AiEngine.startOfMonth()) }.collectAsStateWithLifecycle(emptyList())
     val cached by remember { graph.dao.cacheSize() }.collectAsStateWithLifecycle(0)
+    val free by remember { graph.dao.freeAnswersSince(AiEngine.startOfMonth()) }.collectAsStateWithLifecycle(0)
     val s by graph.settings.flow.collectAsStateWithLifecycle()
     var daily by remember { mutableStateOf(s.dailyUsd.toString()) }
     var monthly by remember { mutableStateOf(s.monthlyUsd.toString()) }
@@ -47,6 +48,12 @@ fun UsageScreen(graph: AppGraph) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Meter("Hoy", today, s.dailyUsd) }
         item { Meter("Este mes", month, s.monthlyUsd) }
+        item {
+            NexusCard(highlight = s.saver) {
+                SwitchRow("Ahorro extremo", "Usa siempre el modelo más barato que sirva, envía menos contexto, pide respuestas cortas y lee la pantalla en el teléfono antes que con visión", s.saver) { v -> graph.settings.update { it.copy(saver = v) } }
+                Hint("Este mes: $free respuestas sin gastar tokens")
+            }
+        }
         item {
             NexusCard {
                 Text("Límites de gasto (US$)")

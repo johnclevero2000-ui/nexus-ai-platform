@@ -1,5 +1,6 @@
 package com.nexus.os.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -81,8 +82,38 @@ data class Routine(
 @Entity(tableName = "log", indices = [Index("at")])
 data class LogEvent(@PrimaryKey(autoGenerate = true) val id: Long = 0, val at: Long, val kind: String, val text: String)
 
+/** Una tarea del agente, con lo que costó en dinero, tiempo y batería. */
+@Entity(tableName = "tasks", indices = [Index("at")])
+data class TaskRecord(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val task: String,
+    /** "completada", "sin comprobar", "necesita ayuda" o "detenida". */
+    val status: String,
+    val result: String,
+    /** Un paso por línea. */
+    val steps: String,
+    val seconds: Int,
+    val tokens: Int,
+    val costUsd: Double,
+    /** Carga usada en mAh; null si estaba cargando o el teléfono no la mide. */
+    val batteryMah: Double?,
+)
+
 @Dao
 interface NexusDao {
+    // Tareas
+    @Insert suspend fun insert(t: TaskRecord): Long
+    @Query("SELECT * FROM tasks ORDER BY id DESC LIMIT 200") fun tasks(): Flow<List<TaskRecord>>
+    @Query("SELECT * FROM tasks ORDER BY id DESC LIMIT 1") suspend fun lastTask(): TaskRecord?
+    @Query("SELECT COALESCE(SUM(promptTokens + completionTokens),0) FROM usage WHERE at >= :since") suspend fun tokensSince(since: Long): Int
+    @Query("SELECT COUNT(*) FROM messages WHERE role = 'assistant' AND source IN ('local','caché') AND createdAt >= :since") fun freeAnswersSince(since: Long): Flow<Int>
+
+    // Copia de seguridad
+    @Query("SELECT * FROM conversations ORDER BY id") suspend fun allConversations(): List<Conversation>
+    @Query("SELECT * FROM messages ORDER BY id") suspend fun allMessages(): List<Message>
+    @Query("SELECT * FROM routines ORDER BY id") suspend fun allRoutines(): List<Routine>
+
     // Conversaciones
     @Insert suspend fun insert(c: Conversation): Long
     @Query("SELECT * FROM conversations WHERE id = :id") suspend fun conversation(id: Long): Conversation?
@@ -141,8 +172,9 @@ interface NexusDao {
 }
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class],
-    version = 1,
+    entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class NexusDatabase : RoomDatabase() {
     abstract fun dao(): NexusDao

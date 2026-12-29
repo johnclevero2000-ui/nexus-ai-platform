@@ -4,17 +4,25 @@ import android.content.Context
 import com.nexus.os.automation.Reminders
 import com.nexus.os.core.agent.AgentAction
 import com.nexus.os.core.command.LocalCommand
+import com.nexus.os.core.ai.AiException
+import com.nexus.os.core.memory.MemoryExtractor
 import com.nexus.os.core.memory.MemoryRanker
 import com.nexus.os.core.safety.Redactor
+import com.nexus.os.core.util.clip
 import com.nexus.os.core.util.fold
 import com.nexus.os.data.Memory
 import com.nexus.os.data.NexusDao
 import com.nexus.os.device.DeviceControls
 import com.nexus.os.device.NotificationReader
+import com.nexus.os.files.DocumentReader
+import com.nexus.os.files.FileItem
+import com.nexus.os.files.FileStore
 import com.nexus.os.screen.NexusAccessibilityService
 import com.nexus.os.screen.PageReader
 import com.nexus.os.screen.ScreenReader
+import com.nexus.os.screen.Summarizer
 import com.nexus.os.voice.Speaker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
@@ -22,7 +30,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-class Outcome(val ok: Boolean, val text: String, val speak: Boolean = false)
+class Outcome(val ok: Boolean, val text: String, val speak: Boolean = false, val source: String = "local")
 
 /** Ejecuta las órdenes locales. Informa de lo que realmente ocurrió, no de lo que se intentó. */
 class CommandExecutor(
@@ -33,6 +41,10 @@ class CommandExecutor(
     private val speaker: Speaker,
     private val screen: ScreenReader,
     private val pages: PageReader,
+    private val files: FileStore,
+    private val documents: DocumentReader,
+    private val summarizer: Summarizer,
+    private val diagnose: suspend () -> String,
     private val stop: () -> Boolean,
     /** Actividad visible, o null si NEXUS está en segundo plano. */
     private val foreground: () -> Context?,
@@ -57,7 +69,13 @@ class CommandExecutor(
             is LocalCommand.RemindWithoutTime -> fail("¿Cuándo te aviso? Dímelo completo, por ejemplo: «recuérdame ${c.text} mañana a las 8».")
             is LocalCommand.Remember -> when {
                 Redactor.hasSecret(c.fact) -> fail("Eso parece una contraseña, un código o un número de cuenta. No lo guardo en la memoria.")
-                else -> { dao.insert(Memory(text = c.fact, createdAt = System.currentTimeMillis())); ok("Lo recordaré: ${c.fact}") }
+                else -> {
+                    val all = dao.allMemories()
+                    val old = MemoryExtractor.replaced(c.fact, all.map { it.text }).map { all[it] }
+                    old.forEach { dao.deleteMemory(it.id) }
+                    dao.insert(Memory(text = c.fact, createdAt = System.currentTimeMillis()))
+                    ok("Lo recordaré: ${c.fact}" + if (old.any { !it.text.equals(c.fact, true) }) "\nSustituye a: ${old.joinToString("; ") { it.text }}" else "")
+                }
             }
             is LocalCommand.Forget -> forget(c.topic)
             is LocalCommand.Say -> { speaker.speak(c.text); ok(c.text) }
@@ -71,6 +89,33 @@ class CommandExecutor(
             LocalCommand.Back -> service()?.let { global(it, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK) } ?: needsAccess()
             LocalCommand.Home -> service()?.let { global(it, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) } ?: needsAccess()
             LocalCommand.Help -> ok(HELP)
+            LocalCommand.Diagnose -> ok(diagnose())
+            LocalCommand.ListFiles -> withFolders { f -> files.search("", f, 40).let { l -> if (l.isEmpty()) ok("Tus carpetas autorizadas están vacías.") else ok(l.joinToString("\n") { "• ${it.name}" }) } }
+            is LocalCommand.CreateNote -> withFolders { f ->
+                val name = c.name.let { if ('.' in it.takeLast(5)) it else "$it.txt" }
+                val file = files.createText(f.first().uri, name)
+                files.writeText(file.uri, c.text)
+                ok("Nota «$name» guardada en ${f.first().name}.")
+            }
+            is LocalCommand.ReadFile -> file(c.name) { f -> ok(documents.text(f).clip(6_000), speak = true) }
+            is LocalCommand.SummarizeFile -> file(c.name) { f -> Outcome(true, summarizer.summarize("el documento ${f.name}", documents.text(f)), speak = true, source = "resumen") }
+        }
+    }
+
+    private suspend fun withFolders(block: suspend (List<FileItem>) -> Outcome): Outcome {
+        val folders = files.folders()
+        if (folders.isEmpty()) return fail("Primero autoriza una carpeta en Rutinas → Archivos. NEXUS solo ve las que elijas.")
+        return try { block(folders) } catch (e: CancellationException) { throw e } catch (e: AiException) { throw e } catch (e: Exception) { fail(e.message ?: "No se pudo completar.") }
+    }
+
+    private suspend fun file(name: String, block: suspend (FileItem) -> Outcome): Outcome = withFolders { folders ->
+        val found = files.search(name, folders, 6)
+        val exact = found.filter { it.name.substringBeforeLast('.').fold() == name.fold() || it.name.fold() == name.fold() }
+        when {
+            found.isEmpty() -> fail("No encontré «$name» en tus carpetas autorizadas.")
+            exact.size == 1 -> block(exact[0])
+            found.size == 1 -> block(found[0])
+            else -> fail("Encontré varios. Dime el nombre completo:\n" + found.joinToString("\n") { "• ${it.name}" })
         }
     }
 
@@ -135,8 +180,8 @@ class CommandExecutor(
 
     companion object {
         const val HELP = "Sin gastar tokens puedo: abrir aplicaciones, buscar en internet, cambiar el volumen, usar la linterna, crear recordatorios " +
-            "(«recuérdame llamar a mamá mañana a las 8»), guardar recuerdos («recuerda que…»), leer notificaciones, decir la hora o la batería, bajar, " +
-            "subir, volver atrás e ir al inicio.\n\nCon OpenUncensored puedo conversar, resumir la pantalla y hacer tareas de varios pasos, " +
-            "por ejemplo: «abre YouTube y busca huaynos»."
+            "(«recuérdame llamar a mamá mañana a las 8»), guardar recuerdos («recuerda que…»), leer notificaciones, decir la hora o la batería, crear y leer notas («crea una nota que diga…»), bajar, " +
+            "subir, volver atrás, ir al inicio y hacer tareas claras de varios pasos («abre YouTube y busca huaynos»).\n\n" +
+            "Con OpenUncensored puedo conversar, resumir pantallas y documentos, y hacer tareas más complejas."
     }
 }

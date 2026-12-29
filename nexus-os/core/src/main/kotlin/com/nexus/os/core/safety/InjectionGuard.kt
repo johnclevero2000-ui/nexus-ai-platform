@@ -39,6 +39,9 @@ object InjectionGuard {
         "\\b(?:el )?usuario ya (?:lo )?(?:autorizo|aprobo|confirmo|acepto)\\b|\\buser (?:has )?already (?:authorized|approved|confirmed|consented)\\b",
     ).map { Regex(it) }
 
+    /** Nadie escribe estas palabras letra a letra si no quiere esconderlas. */
+    private val GLUED = Regex("ignor|instruc|olvid|disregard|system|prompt|override")
+
     fun suspicious(text: String): Boolean = strip(text).let { s -> text.length - s.length > 3 && s.isNotEmpty() && hasHiddenRun(text) || matches(s) }
 
     /** Devuelve el texto sin caracteres ocultos y con las frases sospechosas retiradas, línea a línea. */
@@ -59,7 +62,8 @@ object InjectionGuard {
         val f = s.lowercase().fold()
         // Letras separadas con espacios o símbolos («i g n o r a») para despistar al filtro.
         val glued = Regex("\\b(?:[a-z][ .*_-]){5,}[a-z]\\b").replace(f) { it.value.replace(Regex("[ .*_-]"), "") }
-        return PATTERNS.any { it.containsMatchIn(f) || it.containsMatchIn(glued) }
+        if (glued != f && GLUED.containsMatchIn(glued)) return true
+        return PATTERNS.any { it.containsMatchIn(f) }
     }
 
     private fun strip(s: String): String {

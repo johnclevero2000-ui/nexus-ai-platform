@@ -5,4 +5,9 @@
         <item name="android:windowBackground">@color/nexus_background</item>
         <item name="android:windowSplashScreenBackground">@color/nexus_background</item>
     </style>
+    <style name="Theme.Nexus.Voice" parent="Theme.Nexus">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
 </resources>

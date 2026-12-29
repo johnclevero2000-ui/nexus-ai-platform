@@ -12,19 +12,26 @@ import com.nexus.os.ai.CatalogRepository
 import com.nexus.os.assistant.AgentController
 import com.nexus.os.assistant.AssistantEngine
 import com.nexus.os.assistant.CommandExecutor
+import com.nexus.os.assistant.SessionNotice
 import com.nexus.os.automation.Reminders
 import com.nexus.os.automation.Routines
 import com.nexus.os.core.ai.OpenUncensoredClient
+import com.nexus.os.data.Backup
 import com.nexus.os.data.EventLog
 import com.nexus.os.data.NexusDatabase
 import com.nexus.os.data.Routine
 import com.nexus.os.data.SecretStore
 import com.nexus.os.data.SettingsStore
 import com.nexus.os.device.DeviceControls
+import com.nexus.os.device.PowerMeter
+import com.nexus.os.diagnostics.Diagnostics
+import com.nexus.os.files.DocumentReader
 import com.nexus.os.files.FileStore
+import com.nexus.os.screen.NexusAccessibilityService
 import com.nexus.os.screen.Ocr
 import com.nexus.os.screen.PageReader
 import com.nexus.os.screen.ScreenReader
+import com.nexus.os.screen.Summarizer
 import com.nexus.os.terminal.CommandProposer
 import com.nexus.os.terminal.Termux
 import com.nexus.os.voice.Listener
@@ -55,7 +62,7 @@ open class NexusApp : Application() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(Channels.REMINDERS, "Recordatorios", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(Channels.ROUTINES, "Rutinas", NotificationManager.IMPORTANCE_DEFAULT))
-        nm.createNotificationChannel(NotificationChannel(Channels.SESSION, "Sesión de captura", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(Channels.SESSION, "Control y captura de pantalla", NotificationManager.IMPORTANCE_LOW))
         graph = createGraph()
         registerActivityLifecycleCallbacks(graph.visible)
         recordCrashes()
@@ -97,11 +104,17 @@ class AppGraph(app: Application, baseUrl: String = OpenUncensoredClient.BASE_URL
     val files = FileStore(app, log)
     val termux = Termux(app, log)
     val proposer = CommandProposer(ai)
-    private val screen = ScreenReader(Ocr(), settings)
-    val pageReader = PageReader(screen, ai)
-    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)
-    val agent: AgentController = AgentController(scope, screen, ai, settings, log, app.packageName) { action, service -> commands.open(action, service) }
-    val assistant = AssistantEngine(scope, dao, ai, commands, agent, settings, speaker, log)
+    val ocr = Ocr()
+    val power = PowerMeter(app)
+    val screen = ScreenReader(ocr, settings)
+    private val summarizer = Summarizer(ai, settings)
+    val pageReader = PageReader(screen, summarizer)
+    val documents = DocumentReader(app, files, ocr)
+    val backup = Backup(app, dao, settings, routines, reminders)
+    val diagnostics by lazy { Diagnostics(app, this) }
+    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)
+    val agent: AgentController = AgentController(scope, screen, ai, secrets::hasApiKey, settings, dao, power, log, SessionNotice(app), app.packageName) { action, service -> commands.open(action, service) }
+    val assistant = AssistantEngine(scope, dao, ai, commands, agent, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
     /** Reprograma una rutina cuando su ejecución actual ya terminó. */
     fun scheduleLater(r: Routine) { scope.launch { delay(3_000); dao.routine(r.id)?.let(routines::schedule) } }

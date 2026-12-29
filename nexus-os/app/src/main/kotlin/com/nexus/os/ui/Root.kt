@@ -2,8 +2,10 @@ package com.nexus.os.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +45,7 @@ enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     SETTINGS("Ajustes", "Configuración", Icons.Rounded.Tune),
 }
 
-enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas") }
+enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,12 +75,14 @@ fun NexusRoot(graph: AppGraph) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            AnimatedContent(page to tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "pantalla") { (p, t) ->
+            AnimatedContent(page to tab, transitionSpec = { (fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 24 }) togetherWith fadeOut(tween(120)) }, label = "pantalla") { (p, t) ->
                 when (p) {
                     Page.FILES -> FilesScreen(graph)
                     Page.TERMINAL -> TerminalScreen(graph)
                     Page.MEMORY -> MemoryScreen(graph)
                     Page.APPS -> AppsScreen(graph)
+                    Page.DIAGNOSTICS -> DiagnosticsScreen(graph)
+                    Page.BACKUP -> BackupScreen(graph)
                     null -> when (t) {
                         Tab.ASSISTANT -> AssistantScreen(graph) { tab = Tab.SETTINGS }
                         Tab.HISTORY -> HistoryScreen(graph) { graph.assistant.open(it); tab = Tab.ASSISTANT }
