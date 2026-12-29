@@ -1,0 +1,64 @@
+package com.nexus.os
+
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+/** Servidor HTTP mínimo con el mismo formato que OpenUncensored. */
+class FakeProvider : AutoCloseable {
+    private val socket = ServerSocket(0, 20, InetAddress.getByName("127.0.0.1"))
+    val url = "http://127.0.0.1:${socket.localPort}/v1"
+    val chats = CopyOnWriteArrayList<String>()
+    @Volatile var status = 200
+    @Volatile var answer: (String) -> String = { "respuesta de prueba" }
+
+    init {
+        thread(isDaemon = true) {
+            while (!socket.isClosed) {
+                val s = runCatching { socket.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) { runCatching { s.use(::serve) } }
+            }
+        }
+    }
+
+    private fun serve(s: Socket) {
+        val input = s.getInputStream().buffered()
+        fun line(): String {
+            val b = ByteArrayOutputStream()
+            while (true) { val c = input.read(); if (c < 0 || c == '\n'.code) break; if (c != '\r'.code) b.write(c) }
+            return b.toString("UTF-8")
+        }
+        val request = line()
+        var length = 0
+        while (true) { val h = line(); if (h.isEmpty()) break; if (h.startsWith("content-length:", true)) length = h.substringAfter(':').trim().toInt() }
+        val raw = ByteArray(length)
+        var n = 0
+        while (n < length) { val r = input.read(raw, n, length - n); if (r < 0) break; n += r }
+        val body = raw.decodeToString()
+        val (code, out) = when {
+            "/models" in request -> 200 to CATALOG
+            "/credits" in request -> status to """{"object":"credits","data":{"remaining_usd":4.18}}"""
+            status != 200 -> { chats += body; status to """{"error":{"code":"x","message":"y"}}""" }
+            else -> {
+                chats += body
+                val text = answer(body).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+                200 to "data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"cost\":0.0005}}\n\ndata: [DONE]\n\n"
+            }
+        }
+        val bytes = out.toByteArray()
+        s.getOutputStream().apply {
+            write("HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            write(bytes); flush()
+        }
+    }
+
+    override fun close() = socket.close()
+
+    companion object {
+        const val CATALOG = """{"data":[{"id":"barato","modality":"text","input_modalities":["text","image"],"context_length":100000,"available":true,"pricing":{"prompt":"0.000001","completion":"0.000002"},"providers":[]}]}"""
+    }
+}

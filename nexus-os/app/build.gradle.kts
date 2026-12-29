@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 // La firma llega por variables de entorno desde GitHub Actions. En el repositorio no hay ninguna clave.
@@ -50,7 +51,8 @@ android {
     lint { abortOnError = true; warningsAsErrors = false; checkReleaseBuilds = false; textReport = true }
 }
 
-ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+// El complemento de Room evita que las variantes debug y release escriban a la vez el mismo esquema.
+room { schemaDirectory("$projectDir/schemas") }
 
 dependencies {
     implementation(project(":core"))
