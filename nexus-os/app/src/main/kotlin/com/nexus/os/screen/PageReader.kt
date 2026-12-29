@@ -29,6 +29,9 @@ class ScreenReader(private val ocr: Ocr, private val settings: SettingsStore) {
     fun detector() = SensitiveDetector(settings.value.blockedPackages)
     fun newTask() = memo.clear()
 
+    /** La llama quien envía la imagen, justo antes de hacerlo. */
+    fun imageSent() = memo.markImageSent()
+
     suspend fun observe(offscreen: Boolean = false): ScreenSnapshot? {
         val service = NexusAccessibilityService.current.value ?: return null
         val tree = service.snapshot(offscreen) ?: return null
@@ -52,11 +55,11 @@ class ScreenReader(private val ocr: Ocr, private val settings: SettingsStore) {
             ?: runCatching { ocr.read(bitmap, service.overlay.bounds()?.apply { offset(-dx, -dy) }) }.getOrDefault(emptyList())
                 .map { n -> n.copy(box = Box(n.box.left + dx, n.box.top + dy, n.box.right + dx, n.box.bottom + dy)) }
                 .also { memo.remember(tree.packageName, frame, it); ocrRuns++ }
-        val seen = tree.copy(nodes = lines, fromOcr = true)
+        val seen = tree.withOcr(lines)
         val s = settings.value
         // Lo leído con OCR se vuelve a examinar antes de que la imagen pueda salir del teléfono.
         val ocrIsEnough = s.saver && lines.size >= 3
-        if (detector().blockedScreen(seen) != null || !s.allowImages || ocrIsEnough || !memo.claimImage()) return if (lines.isEmpty()) tree else seen
+        if (detector().blockedScreen(seen) != null || !s.allowImages || ocrIsEnough || !memo.imagePending()) return seen
         return seen.copy(imageJpegBase64 = CaptureService.encode(bitmap, if (s.saver) 512 else 768))
     }
 

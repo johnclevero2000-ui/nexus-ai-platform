@@ -102,6 +102,9 @@ class DeviceTest {
     @After fun tearDown() {
         provider.answer = { "{}" }
         graph.agent.stop("fin de la prueba")
+        // Que el fallo de una prueba no deje la captura o los permisos cambiados para las siguientes.
+        CaptureService.stop(context)
+        graph.settings.update { it.copy(allowImages = false, saver = true) }
         runBlocking { withTimeout(5_000) { graph.agent.state.first { !it.running } } }
     }
 
@@ -466,12 +469,27 @@ class DeviceTest {
         val first = runBlocking { graph.screen.observe() }!!
         assertTrue(first.fromOcr); assertNotNull(first.imageJpegBase64)
         val reused = graph.screen.ocrReused
+        assertNotNull("mirar no es enviar", runBlocking { graph.screen.observe() }!!.imageJpegBase64)
+        graph.screen.imageSent()
         val second = runBlocking { graph.screen.observe() }!!
         assertEquals(first.nodes.map { it.label }, second.nodes.map { it.label })
-        assertEquals("la segunda lectura se reutiliza", reused + 1, graph.screen.ocrReused)
+        assertEquals("la segunda lectura se reutiliza", reused + 2, graph.screen.ocrReused)
         assertNull("la misma imagen no se envía dos veces", second.imageJpegBase64)
         graph.settings.update { it.copy(allowImages = false, saver = true) }
         CaptureService.stop(context)
+    }
+
+    @Test fun g6_escribeAunqueLaCapturaEsteActiva() {
+        shell("appops set com.nexus.os PROJECT_MEDIA allow")
+        shell("am start -W -n com.nexus.os/.MainActivity")
+        press("Ajustes")
+        for (i in 1..6) { if (device.hasObject(By.text("Capturar la pantalla"))) break; device.swipe(500, 1600, 500, 900, 20); Thread.sleep(400) }
+        press("Capturar la pantalla")
+        runBlocking { withTimeout(15_000) { CaptureService.current.first { it != null } } }
+        target("form")
+        val r = begin("escribe hola").get()
+        assertEquals("$r", AgentResult.Completed("Hecho: escribir «hola».", verified = true), r)
+        assertNotNull(device.findObject(By.text("hola")))
     }
 
     @Test fun h1_copiaDeSeguridad(): Unit = runBlocking {

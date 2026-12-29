@@ -17,8 +17,9 @@ class FrameMemo(private val tolerance: Int = 1) {
         key = packageName; hash = frame; nodes = read; imageSent = false
     }
 
-    /** Verdadero solo la primera vez que se envía esta pantalla. */
-    fun claimImage(): Boolean = !imageSent.also { imageSent = true }
+    /** Verdadero mientras esta pantalla no se haya enviado. Verla no basta: solo cuenta [markImageSent]. */
+    fun imagePending(): Boolean = !imageSent
+    fun markImageSent() { imageSent = true }
 
     fun clear() { key = null; hash = LongArray(0); nodes = emptyList(); imageSent = false }
 

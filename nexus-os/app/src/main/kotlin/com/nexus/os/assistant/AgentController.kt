@@ -132,6 +132,7 @@ class AgentController(
                 ChatMessage("user", AgentPrompt.user(t, ScreenSerializer.serialize(s, profile.screenChars), history), s.imageJpegBase64),
             )
             val role = if (s.imageJpegBase64 != null) Role.VISION else Role.AGENT
+            if (role == Role.VISION) screen.imageSent()
             try {
                 ai.complete(role, messages, maxTokens = profile.agentTokens, json = jsonMode, temperature = 0.1).text
             } catch (e: AiException) {
@@ -158,7 +159,7 @@ class AgentController(
         override suspend fun perform(action: AgentAction, on: ScreenSnapshot): String? = withContext(Dispatchers.Main) {
             fun result(ok: Boolean, error: String) = if (ok) null else error
             when (action) {
-                is AgentAction.Tap -> if (on.fromOcr) {
+                is AgentAction.Tap -> if (on.node(action.id)?.ocr == true) {
                     val box = on.node(action.id)!!.box
                     result(service.tapAt(box.centerX, box.centerY), "no se pudo tocar esa zona")
                 } else result(service.click(action.id), "el elemento ya no responde")

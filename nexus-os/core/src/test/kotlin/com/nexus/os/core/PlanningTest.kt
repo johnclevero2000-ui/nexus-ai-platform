@@ -179,7 +179,18 @@ class PlanningTest {
         assertNotNull("un punto que parpadea no es otra pantalla", memo.recall("a", frame(0, dot = true)))
         assertNull(memo.recall("a", frame(3)))
         assertNull(memo.recall("b", frame(0)))
-        assertTrue(memo.claimImage()); assertFalse("la misma imagen no se envía dos veces", memo.claimImage())
+        assertTrue(memo.imagePending()); assertTrue("mirarla no es enviarla", memo.imagePending())
+        memo.markImageSent(); assertFalse("la misma imagen no se envía dos veces", memo.imagePending())
+        memo.remember("a", frame(3), emptyList()); assertTrue(memo.imagePending())
+    }
+
+    @Test fun elOcrSeSumaSinQuitarLosCamposReales() {
+        val tree = screen(node(1, "Buscar", role = "texto", click = false), node(2, "", role = "campo", edit = true, hint = "Mensaje"))
+        val lines = listOf(node(1, "BUSCAR"), node(2, "Mensaje", top = 210), node(3, "Oferta del día", top = 900))
+        val s = tree.withOcr(lines)
+        assertEquals(listOf("Buscar", "", "Oferta del día"), s.nodes.map { it.label })
+        assertTrue(s.node(2)!!.editable && !s.node(2)!!.ocr && s.node(3)!!.ocr && s.fromOcr)
+        assertFalse(tree.withOcr(emptyList()).fromOcr)
     }
 
     @Test fun memoriaInteligente() {

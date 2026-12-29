@@ -14,6 +14,8 @@ if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/term
   adb shell am start -W -n com.termux/.app.TermuxActivity
   for i in $(seq 1 120); do
     adb shell run-as com.termux ls files/usr/bin/echo >/dev/null 2>&1 && break
+    # Si Android lo cerró a medias, se empieza de nuevo.
+    [ $((i % 40)) -eq 0 ] && adb shell am force-stop com.termux
     [ $((i % 10)) -eq 0 ] && adb shell am start -n com.termux/.app.TermuxActivity
     sleep 2
   done

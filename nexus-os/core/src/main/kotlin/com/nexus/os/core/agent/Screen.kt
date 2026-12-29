@@ -23,6 +23,8 @@ data class ScreenNode(
     val checked: Boolean? = null,
     /** Pista o nombre interno del campo; ayuda a reconocer buscadores y campos sensibles. */
     val hint: String = "",
+    /** Se vio en la imagen, no en el árbol de accesibilidad: solo se puede tocar por coordenadas. */
+    val ocr: Boolean = false,
 ) {
     val interactive get() = clickable || editable || scrollable
 }
@@ -39,6 +41,21 @@ data class ScreenSnapshot(
 
     /** Dos pantallas con el mismo contenido y disposición tienen la misma huella. */
     val fingerprint: Int get() = nodes.fold(packageName.hashCode()) { h, n -> ((h * 31 + n.label.hashCode()) * 31 + n.box.top) * 31 + (n.checked?.hashCode() ?: 0) }
+
+    /**
+     * Suma lo leído con OCR a lo que ya informa la accesibilidad. Los campos y botones reales se conservan, porque son los que admiten
+     * escribir y pulsar con seguridad; del OCR solo entra lo que faltaba.
+     */
+    fun withOcr(lines: List<ScreenNode>): ScreenSnapshot {
+        val known = nodes.map { it.label.fold() }.filter { it.isNotEmpty() }
+        val fields = nodes.filter { it.editable }.map { it.box }
+        val fresh = lines.filter { l ->
+            val t = l.label.fold()
+            t.isNotEmpty() && known.none { it.contains(t) } && fields.none { l.box.centerX in it.left..it.right && l.box.centerY in it.top..it.bottom }
+        }
+        val first = (nodes.maxOfOrNull { it.id } ?: 0) + 1
+        return if (fresh.isEmpty()) this else copy(nodes = nodes + fresh.mapIndexed { i, l -> l.copy(id = first + i, ocr = true) }, fromOcr = true)
+    }
 
     fun shows(text: String): Boolean = text.fold().let { t -> t.isNotEmpty() && nodes.any { it.label.fold().contains(t) } }
 }
@@ -67,7 +84,7 @@ object ScreenSerializer {
 
     fun serialize(s: ScreenSnapshot, maxChars: Int = 5_000): String = buildString {
         append("APP: ").append(s.appLabel).append(" (").append(s.packageName).append(")\n")
-        if (s.fromOcr) append("(texto leído con OCR: los números marcan zonas que se pueden tocar)\n")
+        if (s.fromOcr) append("(parte del texto se leyó con OCR; sus números marcan zonas que se pueden tocar)\n")
         var omitted = 0
         var last = ""
         for (n in s.nodes) {
