@@ -88,4 +88,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.uiautomator)
     androidTestImplementation(libs.work.testing)
+    androidTestImplementation(libs.room.testing)
 }

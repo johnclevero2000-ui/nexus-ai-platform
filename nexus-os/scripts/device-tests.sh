@@ -30,6 +30,15 @@ adb uninstall com.nexus.os.test; adb uninstall com.nexus.os
 adb install -g app/build/outputs/apk/release/app-release.apk
 python3 scripts/release-smoke.py | tee "$out/version-final.txt"
 
+# Un recordatorio tiene que seguir programado después de reiniciar el teléfono.
+adb reboot; adb wait-for-device
+for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+for _ in $(seq 1 45); do
+  alarmas=$(adb shell dumpsys alarm | grep -c 'com.nexus.os.automation.ReminderReceiver')
+  [ "$alarmas" -gt 0 ] && break; sleep 2
+done
+if [ "$alarmas" -gt 0 ]; then echo "REINICIO OK"; else echo "REINICIO FALLO"; fi | tee "$out/reinicio.txt"
+
 adb pull /sdcard/nexus-shots "$out/" || true
 # Copia reducida de cada captura en el registro, para revisarla sin descargar el artefacto.
 python3 -m pip install -q pillow 2>/dev/null || python3 -m pip install -q --break-system-packages pillow || true
@@ -37,4 +46,4 @@ python3 scripts/print-shots.py "$out/nexus-shots" || true
 adb logcat -d > "$out/logcat.txt"
 grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
 # «am instrument» termina con 0 aunque falle una prueba: se mira el resumen.
-grep -q '^OK (' "$out/resultado.txt" && grep -q '^FINAL OK' "$out/version-final.txt"
+grep -q '^OK (' "$out/resultado.txt" && grep -q '^FINAL OK' "$out/version-final.txt" && grep -q '^REINICIO OK' "$out/reinicio.txt"

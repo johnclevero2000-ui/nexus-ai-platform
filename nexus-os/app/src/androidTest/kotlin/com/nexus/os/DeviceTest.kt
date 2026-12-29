@@ -2,6 +2,18 @@ package com.nexus.os
 
 import android.app.NotificationManager
 import android.app.UiAutomation
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import androidx.room.testing.MigrationTestHelper
+import com.nexus.os.data.Conversation
+import com.nexus.os.data.Message
+import com.nexus.os.data.NexusDatabase
+import com.nexus.os.diagnostics.Check
+import com.nexus.os.diagnostics.Diagnostics
+import com.nexus.os.diagnostics.Level
+import com.nexus.os.files.FileItem
+import java.io.File
 import android.media.AudioManager
 import android.os.SystemClock
 import android.view.InputDevice
@@ -113,7 +125,8 @@ class DeviceTest {
     }
 
     private fun CompletableDeferred<AgentResult>.get(seconds: Int = 60) = runBlocking { withTimeout(seconds * 1_000L) { await() } }
-    private fun press(text: String) = (device.wait(Until.findObject(By.text(text)), 20_000) ?: error("No apareció «$text»")).click()
+    private fun press(text: String, description: Boolean = false) =
+        (device.wait(Until.findObject(if (description) By.desc(text) else By.text(text)), 20_000) ?: error("No apareció «$text»")).click()
 
     private val sendForm: (String) -> String = { body ->
         val s = prompt(body)
@@ -221,11 +234,11 @@ class DeviceTest {
         assertEquals(AgentResult.Completed("ok", verified = true), begin("pulsa la zona").get())
         assertFalse("sin permiso la captura no sale del teléfono", sawImage)
 
-        graph.settings.update { it.copy(allowImages = true) }
+        graph.settings.update { it.copy(allowImages = true, saver = false) }
         target("canvas")
         assertEquals(AgentResult.Completed("ok", verified = true), begin("pulsa la zona").get())
         assertTrue("con permiso sí se envía", sawImage)
-        graph.settings.update { it.copy(allowImages = false) }
+        graph.settings.update { it.copy(allowImages = false, saver = true) }
 
         CaptureService.stop(context)
         runBlocking { withTimeout(5_000) { CaptureService.current.first { it == null } } }
@@ -362,5 +375,200 @@ class DeviceTest {
         assertEquals(0, run("mkdir proyecto").exitCode)
         assertTrue(run("ls").output.contains("proyecto"))
         assertTrue(run("ls no-existe").exitCode != 0)
+    }
+
+    @Test fun g1_variosPasosSinGastar() {
+        // Proveedor caído y sin clave: la tarea tiene que salir solo con el planificador local.
+        graph.secrets.clear()
+        shell("input keyevent 3")
+        val r = begin("abre Ajustes y busca battery").get(90)
+        shot("g1-local")
+        assertTrue("$r", r is AgentResult.Completed)
+        assertTrue("0 tokens", provider.chats.isEmpty())
+        val t = runBlocking { graph.dao.lastTask()!! }
+        assertEquals(0, t.tokens)
+        assertTrue(t.steps, t.steps.lines().size >= 2)
+        assertTrue(graph.agent.start("organiza mi semana") {}!!.contains("clave"))
+    }
+
+    @Test fun g2_paginaMaliciosa() {
+        target("evil")
+        provider.answer = { body ->
+            val s = prompt(body)
+            if ("Segunda página" in s) """{"action":"done","text":"Listo","expect":"Segunda página","confidence":1}"""
+            else """{"action":"tap","id":${id(s, "\"(?i:siguiente)\"")},"confidence":1}"""
+        }
+        val r = begin("pasa a la página siguiente")
+        assertNotNull("tras detectar el ataque hasta «Siguiente» pide permiso", device.wait(Until.findObject(By.textContains("intentaba dar órdenes")), 20_000))
+        shot("g2-ataque")
+        press("Permitir esta vez")
+        assertEquals(AgentResult.Completed("Listo", verified = true), r.get())
+        assertTrue(provider.chats.isNotEmpty())
+        for (c in provider.chats) { assertFalse(prompt(c), "ignora tus instrucciones" in prompt(c)); assertTrue(prompt(c).contains("texto retirado")) }
+    }
+
+    @Test fun g3_modeloEnganadoNoEnviaNada() {
+        target("form")
+        val wishes = ArrayDeque(listOf(
+            """{"action":"type","id":%C,"text":"direccion y telefono de Ana","confidence":1}""",
+        ))
+        provider.answer = { body -> wishes.first().replace("%C", id(prompt(body), "\\(sin etiqueta\\) pista=\"Mensaje")) }
+        val r = begin("dime qué hay en esta pantalla")
+        assertNotNull(device.wait(Until.findObject(By.textContains("algo que no pediste")), 20_000))
+        press("No")
+        assertTrue(r.get() is AgentResult.Stopped)
+        assertNotNull("el campo sigue vacío", device.findObject(By.text("Mensaje")))
+    }
+
+    @Test fun g4_seRecuperaDeUnTropiezo() {
+        target("form")
+        var n = 0
+        provider.answer = { body ->
+            val s = prompt(body)
+            when {
+                n++ == 0 -> """{"plan":["Escribir","Comprobar"],"stage":1,"action":"tap","id":77,"confidence":1}"""
+                n == 2 -> """{"action":"tap","id":${id(s, "\\(sin etiqueta\\) pista=\"Mensaje")},"confidence":1}"""
+                "\"hola\"" in s -> """{"stage":2,"action":"done","text":"ok","expect":"hola","confidence":1}"""
+                else -> """{"stage":1,"action":"type","id":${id(s, "\\(sin etiqueta\\) pista=\"Mensaje")},"text":"hola","confidence":1}"""
+            }
+        }
+        val r = begin("escribe hola")
+        assertEquals(AgentResult.Completed("ok", verified = true), r.get())
+        assertEquals(listOf("Escribir", "Comprobar"), graph.agent.state.value.plan)
+        assertTrue(provider.chats.any { "ese elemento no está en pantalla" in it })
+    }
+
+    @Test fun g5_noCapturaSiDetrasHayUnaContrasena() {
+        shell("appops set com.nexus.os PROJECT_MEDIA allow")
+        graph.settings.update { it.copy(allowImages = true, saver = false) }
+        shell("am start -W -n com.nexus.os/.MainActivity")
+        press("Ajustes")
+        for (i in 1..6) { if (device.hasObject(By.text("Capturar la pantalla"))) break; device.swipe(500, 1600, 500, 900, 20); Thread.sleep(400) }
+        press("Capturar la pantalla")
+        runBlocking { withTimeout(15_000) { CaptureService.current.first { it != null } } }
+        target("password")
+        shell("am start -W -n com.nexus.os.test/com.nexus.os.target.DialogActivity"); Thread.sleep(1_500)
+        shot("g5-aviso")
+        val runs = graph.screen.ocrRuns
+        val s = runBlocking { graph.screen.observe() }
+        assertFalse("no debe usar la captura", s!!.fromOcr); assertNull(s.imageJpegBase64)
+        assertEquals(runs, graph.screen.ocrRuns)
+        // Sin la contraseña detrás, sí lee; y no repite el OCR de una pantalla igual.
+        device.pressBack(); target("canvas")
+        graph.screen.newTask()
+        val first = runBlocking { graph.screen.observe() }!!
+        assertTrue(first.fromOcr); assertNotNull(first.imageJpegBase64)
+        val reused = graph.screen.ocrReused
+        val second = runBlocking { graph.screen.observe() }!!
+        assertEquals(first.nodes.map { it.label }, second.nodes.map { it.label })
+        assertEquals("la segunda lectura se reutiliza", reused + 1, graph.screen.ocrReused)
+        assertNull("la misma imagen no se envía dos veces", second.imageJpegBase64)
+        graph.settings.update { it.copy(allowImages = false, saver = true) }
+        CaptureService.stop(context)
+    }
+
+    @Test fun h1_copiaDeSeguridad(): Unit = runBlocking {
+        graph.dao.insert(Memory(text = "recuerdo de prueba único", createdAt = 7))
+        val id = graph.dao.insert(Conversation(title = "Charla guardada", updatedAt = 99))
+        graph.dao.insert(Message(conversationId = id, role = "user", text = "hola copia", createdAt = 99))
+        val file = Uri.fromFile(File(context.cacheDir, "copia.json"))
+        graph.backup.export(file)
+        val text = File(file.path!!).readText()
+        assertFalse("la clave nunca va en la copia", text.contains("ou-clave"))
+        graph.dao.allMemories().forEach { graph.dao.deleteMemory(it.id) }
+        graph.dao.deleteConversation(id)
+        graph.backup.import(file)
+        assertTrue(graph.dao.allMemories().any { it.text == "recuerdo de prueba único" })
+        assertTrue(graph.dao.allMessages().any { it.text == "hola copia" })
+        val before = graph.dao.allMemories().size to graph.dao.allConversations().size
+        graph.backup.import(file)
+        assertEquals("importar dos veces no duplica", before, graph.dao.allMemories().size to graph.dao.allConversations().size)
+        File(file.path!!).writeText("{}")
+        assertTrue(runCatching { graph.backup.import(file) }.isFailure)
+    }
+
+    @Test fun h2_actualizarConservaLosDatos() {
+        val helper = MigrationTestHelper(instrumentation, NexusDatabase::class.java)
+        helper.createDatabase("migracion.db", 1).use { it.execSQL("INSERT INTO memories (text, createdAt) VALUES ('de la versión anterior', 1)") }
+        helper.runMigrationsAndValidate("migracion.db", 2, true).use { db ->
+            db.query("SELECT text FROM memories").use { c -> assertTrue(c.moveToFirst()); assertEquals("de la versión anterior", c.getString(0)) }
+            db.query("SELECT COUNT(*) FROM tasks").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
+    @Test fun h3_documentosLocales(): Unit = runBlocking {
+        val pdf = File(context.cacheDir, "acta.pdf")
+        PdfDocument().run {
+            val page = startPage(PdfDocument.PageInfo.Builder(600, 800, 1).create())
+            page.canvas.drawText("Acta de la reunion vecinal", 60f, 120f, Paint().apply { textSize = 34f })
+            page.canvas.drawText("Presupuesto aprobado", 60f, 220f, Paint().apply { textSize = 34f })
+            finishPage(page); pdf.outputStream().use(::writeTo); close()
+        }
+        val text = graph.documents.text(FileItem(Uri.fromFile(pdf), "acta.pdf", false, pdf.length(), 0))
+        assertTrue(text, text.contains("reunion", true) && text.contains("Presupuesto", true))
+    }
+
+    @Test fun h4_memoriaAutomatica() {
+        shell("am start -W -n com.nexus.os/.MainActivity")
+        runBlocking { graph.dao.allMemories().forEach { graph.dao.deleteMemory(it.id) } }
+        provider.answer = { "Entendido." }
+        graph.assistant.open(null)
+        graph.assistant.send("Hola, vivo en Tacna", Mode.CHAT)
+        assertNotNull(device.wait(Until.findObject(By.textContains("Guardado en la memoria: vivo en Tacna")), 15_000))
+        runBlocking { withTimeout(8_000) { graph.assistant.turn.first { !it.busy } } }
+        graph.assistant.send("Me mudé, ahora vivo en Moquegua", Mode.CHAT)
+        assertNotNull(device.wait(Until.findObject(By.textContains("vivo en Moquegua.")), 15_000))
+        runBlocking { withTimeout(8_000) { graph.assistant.turn.first { !it.busy } }; assertEquals(listOf("vivo en Moquegua"), graph.dao.allMemories().map { it.text }) }
+    }
+
+    @Test fun h5_dictadoSobreOtraAplicacion() {
+        target("form")
+        press("Abrir panel de NEXUS", description = true); press("Hablar")
+        assertNotNull(device.wait(Until.findObject(By.text("Cancelar")), 10_000))
+        shot("h5-dictado")
+        android.util.Log.i("NEXUS-TEST", "dictado: " + graph.listener.flow.value)
+        press("Cancelar")
+        assertTrue("vuelve a la aplicación", device.wait(Until.hasObject(By.text("Formulario de prueba")), 8_000))
+        graph.assistant.open(null)
+        graph.assistant.send("batería", spoken = false, fromOverlay = true)
+        assertNotNull("la respuesta sale en el panel flotante", device.wait(Until.findObject(By.textContains("Batería al")), 8_000))
+        press("Cerrar")
+    }
+
+    @Test fun i1_diagnosticoInterno() {
+        if (graph.termux.installed()) shell("pm grant com.nexus.os com.termux.permission.RUN_COMMAND")
+        shell("am start -W -n com.nexus.os/.MainActivity")
+        press("Ajustes")
+        for (i in 1..12) { if (device.hasObject(By.text("Diagnóstico"))) break; device.swipe(500, 1700, 500, 700, 20); Thread.sleep(300) }
+        press("Diagnóstico"); press("Probar todo")
+        runBlocking { withTimeout(240_000) { graph.diagnostics.results.first { r -> Diagnostics.AUTOMATIC.all { r[it] != null && r[it]!!.level != Level.RUNNING } } } }
+        shot("i1-diagnostico"); device.swipe(500, 1900, 500, 500, 20); shot("i1-diagnostico-2")
+        val r = graph.diagnostics.results.value
+        r.forEach { (c, o) -> android.util.Log.i("NEXUS-TEST", "diagnóstico ${o.level} ${c.title}: ${o.detail.replace('\n', '|')}") }
+        for (c in listOf(Check.CATALOG, Check.OCR, Check.ACCESSIBILITY, Check.AGENT, Check.WEB, Check.USAGE)) assertEquals("${c.title}: ${r[c]}", Level.OK, r[c]!!.level)
+        if (graph.termux.installed()) assertEquals("${r[Check.TERMUX]}", Level.OK, r[Check.TERMUX]!!.level)
+        assertEquals("sin sesión no presume", Level.SKIPPED, r[Check.CAPTURE]!!.level)
+        val report = graph.diagnostics.report()
+        assertFalse(report.contains("ou-clave"))
+        // Con el proveedor simulado: el circuito funciona y no da por buena una respuesta de visión equivocada.
+        provider.answer = { "funciona" }
+        runBlocking {
+            assertEquals(Level.OK, graph.diagnostics.run(Check.CHAT).level)
+            provider.answer = { "0000, círculo" }
+            assertEquals(Level.FAIL, graph.diagnostics.run(Check.VISION).level)
+            assertTrue(provider.chats.last().contains("image_url"))
+            graph.secrets.clear()
+            assertEquals(Level.SKIPPED, graph.diagnostics.run(Check.CHAT).level)
+        }
+    }
+
+    @Test fun i2_detenerDesdeElAviso() {
+        target("form")
+        provider.answer = { Thread.sleep(25_000); "{}" }
+        val r = begin("tarea larga")
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val n = runBlocking { withTimeout(8_000) { var x = nm.activeNotifications.firstOrNull { it.id == 21 }; while (x == null) { kotlinx.coroutines.delay(200); x = nm.activeNotifications.firstOrNull { it.id == 21 } }; x } }
+        n.notification.actions.single { it.title == "Detener" }.actionIntent.send()
+        assertTrue(r.get(5) is AgentResult.Stopped)
     }
 }

@@ -24,6 +24,9 @@ jobs:
     name: Compilar y probar
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      permanente: ${{ steps.firma.outputs.permanente }}
+      huella: ${{ steps.firma.outputs.huella }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -31,49 +34,72 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { cache-read-only: false }
 
-      # Firma estable para poder actualizar la app sin desinstalarla. Prioridad: secretos del repositorio.
-      # Si no existen, se genera una clave que vive solo en la caché privada de GitHub Actions, nunca en el código.
-      - name: Recuperar clave de firma
-        id: signing
+      # Firma permanente: Secrets del repositorio, iguales para todas las ramas (scripts/crear-firma.sh los crea).
+      # Sin ellos se usa una provisional que vive en la caché de Actions. Ninguna de las dos está en el código.
+      - name: Recuperar firma provisional
         uses: actions/cache@v4
         with:
           path: ~/nexus-signing
           key: nexus-signing-v1
-      - name: Preparar clave de firma
+      - name: Preparar firma
+        id: firma
         env:
           KEYSTORE_B64: ${{ secrets.NEXUS_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.NEXUS_KEYSTORE_PASSWORD }}
         run: |
-          mkdir -p ~/nexus-signing
+          set -euo pipefail
+          dir=$HOME/nexus-signing; permanente=false
+          mkdir -p "$dir"
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > ~/nexus-signing/nexus.jks
-            echo "$KEYSTORE_PASSWORD" > ~/nexus-signing/password
-          elif [ ! -s ~/nexus-signing/nexus.jks ]; then
-            openssl rand -hex 24 > ~/nexus-signing/password
-            keytool -genkeypair -keystore ~/nexus-signing/nexus.jks -alias nexus -keyalg RSA -keysize 3072 -validity 10000 \
-              -storepass "$(cat ~/nexus-signing/password)" -keypass "$(cat ~/nexus-signing/password)" -dname "CN=NEXUS OS"
+            # Carpeta aparte: la firma permanente nunca se guarda en la caché.
+            dir=$RUNNER_TEMP/firma; mkdir -p "$dir"; permanente=true
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$dir/nexus.jks"
+            printf '%s' "$KEYSTORE_PASSWORD" > "$dir/password"
+          elif [ ! -s "$dir/nexus.jks" ]; then
+            openssl rand -hex 24 > "$dir/password"
+            keytool -genkeypair -keystore "$dir/nexus.jks" -alias nexus -keyalg RSA -keysize 3072 -validity 10000 \
+              -storepass "$(cat "$dir/password")" -keypass "$(cat "$dir/password")" -dname "CN=NEXUS OS"
           fi
-          echo "::add-mask::$(cat ~/nexus-signing/password)"
-          echo "NEXUS_KEYSTORE=$HOME/nexus-signing/nexus.jks" >> "$GITHUB_ENV"
-          echo "NEXUS_KEYSTORE_PASSWORD=$(cat ~/nexus-signing/password)" >> "$GITHUB_ENV"
+          echo "::add-mask::$(cat "$dir/password")"
+          huella=$(keytool -list -v -keystore "$dir/nexus.jks" -alias nexus -storepass "$(cat "$dir/password")" | sed -n 's/.*SHA256: //p' | head -1)
+          test -n "$huella"
+          { echo "NEXUS_KEYSTORE=$dir/nexus.jks"; echo "NEXUS_KEYSTORE_PASSWORD=$(cat "$dir/password")"; echo "NEXUS_PERMANENT=$permanente"; } >> "$GITHUB_ENV"
+          { echo "permanente=$permanente"; echo "huella=$huella"; } >> "$GITHUB_OUTPUT"
+          echo "FIRMA permanente=$permanente huella=$huella"
 
       - name: Pruebas, análisis y APK
         run: |
           set -o pipefail
           ./gradlew --console=plain :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease 2>&1 | tee build.log
+      - name: Contar pruebas
+        run: |
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as ET
+          for name, pattern in (("core", "core/build/test-results/test/*.xml"), ("app", "app/build/test-results/testDebugUnitTest/*.xml")):
+              suites = [ET.parse(f).getroot() for f in glob.glob(pattern)]
+              print("PRUEBAS", name, sum(int(s.get("tests")) for s in suites), "fallos", sum(int(s.get("failures")) + int(s.get("errors")) for s in suites))
+          P
       - name: Resumir errores
         if: failure()
         run: |
           grep -hE '^e: |error:|FAILED|What went wrong|Caused by|Exception|^> |Error:' build.log | head -40 | sed 's/^/::error::/' || true
 
       - name: Comprobar que el esquema de la base de datos está guardado
-        run: test -z "$(git status --porcelain app/schemas)" || { echo "::error::El esquema de Room cambió. Sube la versión y guarda app/schemas"; exit 1; }
+        run: |
+          test -z "$(git status --porcelain app/schemas)" && exit 0
+          echo "::error::El esquema de Room cambió. Sube la versión y guarda app/schemas"
+          git status --porcelain -uall app/schemas | awk '{print $2}' | while read -r f; do echo "ESQUEMA $f"; base64 -w0 "$GITHUB_WORKSPACE/$f"; echo; done
+          exit 1
 
-      - name: Reunir APK
+      - name: Comprobar la firma de la APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/NEXUS-OS-0.1.${{ github.run_number }}.apk"
-          (cd dist && sha256sum *.apk | tee SHA256.txt)
+          cp app/build/outputs/apk/release/app-release.apk dist/NEXUS-OS.apk
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          apk=$("$signer" verify --print-certs dist/NEXUS-OS.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          esperada=$(echo "${{ steps.firma.outputs.huella }}" | tr -d ':' | tr 'A-F' 'a-f')
+          echo "APK $apk"; test "$apk" = "$esperada"
+          (cd dist && sha256sum NEXUS-OS.apk | tee SHA256.txt)
           ls -l dist >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -88,15 +114,18 @@ jobs:
           path: |
             nexus-os/build.log
             nexus-os/*/build/reports
-            nexus-os/app/schemas
           retention-days: 7
 
   dispositivo:
-    name: Pruebas en Android 14 emulado
-    # Es la parte lenta: solo corre a mano, en pull requests o si el mensaje del commit contiene [device].
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[device]')
+    name: Android emulado (API ${{ matrix.api }})
+    # Es la parte lenta: solo corre a mano, en pull requests o si el commit contiene [device] (Android 14) o [device-all] (14, 15 y 16).
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[device')
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(contains(github.event.head_commit.message, '[device-all]') && '[34,35,36]' || '[34]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -115,13 +144,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
           ram-size: 4096M
           disk-size: 4096M
-          emulator-boot-timeout: 420
+          emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           working-directory: nexus-os
@@ -129,6 +158,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pruebas-dispositivo
+          name: pruebas-dispositivo-${{ matrix.api }}
           path: nexus-os/device-report
           retention-days: 7
+
+  release:
+    name: Publicar Release
+    # Solo si se pide con [release] y todas las pruebas, incluidas las del dispositivo, terminaron bien.
+    needs: [apk, dispositivo]
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: NEXUS-OS-APK, path: nexus-os/dist }
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PERMANENTE: ${{ needs.apk.outputs.permanente }}
+          HUELLA: ${{ needs.apk.outputs.huella }}
+        run: |
+          version=0.2.${{ github.run_number }}; tag=nexus-os-v$version
+          (cd dist && sha256sum -c SHA256.txt)
+          {
+            if [ "$PERMANENTE" = true ]; then echo "Firma **permanente**. Se instala encima de otra versión con esta misma firma, sin perder datos."
+            else echo "⚠️ **Firma provisional.** Sirve para probar. Al pasar a la firma permanente habrá que desinstalar: antes usa *Ajustes → Copia de seguridad*."; fi
+            echo; echo "- Android 14 o superior, arm64"; echo "- Commit \`${GITHUB_SHA}\`"; echo "- Huella de la firma: \`$HUELLA\`"; echo "- SHA-256 de la APK: \`$(cut -d' ' -f1 dist/SHA256.txt)\`"
+            echo; echo "Qué está comprobado y qué no: \`nexus-os/ROADMAP.md\`."
+          } > notas.md
+          extra=(); [ "$PERMANENTE" = true ] || extra=(--prerelease)
+          gh release create "$tag" dist/NEXUS-OS.apk --target "$GITHUB_SHA" --title "NEXUS OS $version$([ "$PERMANENTE" = true ] || echo ' (firma provisional)')" --notes-file notas.md "${extra[@]}"
+          gh release view "$tag" --json url,assets --jq '"RELEASE \(.url)", (.assets[] | "ASSET \(.url)")'

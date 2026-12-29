@@ -22,6 +22,7 @@ compose-icons = { module = "androidx.compose.material:material-icons-extended" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version = "2.10.1" }
 work-testing = { module = "androidx.work:work-testing", version = "2.10.1" }
 documentfile = { module = "androidx.documentfile:documentfile", version = "1.0.1" }
