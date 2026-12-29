@@ -71,6 +71,8 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew --console=plain :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease 2>&1 | tee build.log
+      - name: Probar el script de firma con un GitHub simulado
+        run: bash scripts/probar-firma.sh
       - name: Contar pruebas
         run: |
           python3 - <<'P'
@@ -134,6 +136,9 @@ jobs:
         with: { cache-read-only: false }
       - name: Compilar pruebas
         run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease -PnexusAbi=x86_64
+      # El emulador necesita la memoria que retienen los procesos de Gradle y Kotlin; sin ella GitHub apaga el servidor.
+      - name: Liberar memoria
+        run: ./gradlew --stop; pkill -f KotlinCompileDaemon || true; free -m | head -2
       - name: Liberar disco y activar aceleración
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL "$ANDROID_HOME/ndk"
@@ -148,7 +153,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          ram-size: 4096M
+          ram-size: 3072M
           disk-size: 4096M
           emulator-boot-timeout: 600
           disable-animations: true
