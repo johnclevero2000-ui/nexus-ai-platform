@@ -74,16 +74,23 @@ billeteras ni gestores de contraseñas, y se detiene ante contraseñas y código
 
 Para usar `git`, `python` o `node`, instálalos antes en Termux con `pkg install git python nodejs`.
 
-## 8. Firma fija (recomendado)
+## 8. Firma permanente
 
-Para que Android acepte las actualizaciones, todas las APK deben llevar la misma firma. De entrada, la clave se genera sola y vive en la caché
-privada de GitHub Actions, que **se borra tras unos 7 días sin compilar** y es distinta en cada rama. Para fijarla para siempre, en Termux:
+Android solo acepta actualizaciones con la misma firma. `scripts/crear-firma.sh` la crea en tu teléfono, guarda un respaldo cifrado en Descargas y la
+deja en los Secrets del repositorio, iguales para todas las ramas. En Termux:
 
 ```
-pkg install openjdk-17
-keytool -genkeypair -keystore nexus.jks -alias nexus -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=NEXUS OS"
-base64 -w0 nexus.jks
+pkg install -y openjdk-17 gh
+gh auth login --hostname github.com --git-protocol https --web
+termux-setup-storage
+gh api "repos/johnclevero2000-ui/nexus-ai-platform/contents/nexus-os/scripts/crear-firma.sh?ref=nexus-os" -H "Accept: application/vnd.github.raw" > firma.sh
+bash firma.sh --revisar
+bash firma.sh
 ```
 
-En GitHub, *Settings → Secrets and variables → Actions*, crea `NEXUS_KEYSTORE_BASE64` con el texto que muestra la última orden y
-`NEXUS_KEYSTORE_PASSWORD` con la contraseña que elegiste. Guarda `nexus.jks` en un lugar seguro y no lo subas al repositorio.
+- Se niega a continuar si el repositorio ya tiene una firma o si no puede comprobarlo.
+- El respaldo `nexus-firma-respaldo.p12` solo se abre con la contraseña que elijas. Guárdalos en sitios distintos: sin ellos ni los Secrets no
+  podrás publicar actualizaciones.
+- No compartas la carpeta `nexus-firma` de Termux.
+
+Sin firma permanente, las compilaciones usan una provisional que caduca. El diagnóstico de la aplicación indica cuál tienes.
