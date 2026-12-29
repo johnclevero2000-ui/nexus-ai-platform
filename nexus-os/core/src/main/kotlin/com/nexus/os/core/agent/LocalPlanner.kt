@@ -25,7 +25,8 @@ class LocalPlanner private constructor(private val steps: List<Step>, private va
     private var waiting = false
     private var surrendered = false
     private var searchOpened = false
-    private var patience = PATIENCE
+    private val maxPatience = if (fallback == null) PATIENCE_ALONE else PATIENCE
+    private var patience = maxPatience
 
     /** Cuántos pasos se decidieron sin gastar. */
     var free = 0
@@ -38,7 +39,7 @@ class LocalPlanner private constructor(private val steps: List<Step>, private va
                 if (FAILED.any { it in last }) surrendered = true else advance()
             }
             if (!surrendered) {
-                decide(screen)?.let { free++; patience = PATIENCE; return it }
+                decide(screen)?.let { free++; patience = maxPatience; return it }
                 waiting = false
                 // Quizá la pantalla todavía está cargando: se espera un poco antes de pedir ayuda.
                 if (patience-- > 0) return reply("wait")
@@ -97,6 +98,9 @@ class LocalPlanner private constructor(private val steps: List<Step>, private va
 
     companion object {
         private const val PATIENCE = 2
+
+        /** Sin IA a la que recurrir, esperar unos segundos más es mejor que rendirse en un teléfono lento. */
+        private const val PATIENCE_ALONE = 5
         private val FAILED = listOf("FALLÓ", "SIN EFECTO", "NO se", "ERROR", "Dijiste que terminaste", "cambia de estrategia")
         private val SEARCH = Regex("\\b(buscar?|busqueda|search|find)\\b")
         private val SPLIT = Regex("\\s*,\\s*(?:y |luego |despues |entonces )?|\\s+(?:y luego|y despues|y entonces|luego|despues|entonces|y|e)\\s+(?=(?:abr|entr|ve |busc|puls|toc|presion|escrib|baj|sub|desplaz|vuelv|regres|atras|dale))")

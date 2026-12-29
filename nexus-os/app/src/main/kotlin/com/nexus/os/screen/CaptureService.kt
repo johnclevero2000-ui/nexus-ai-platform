@@ -74,7 +74,7 @@ class CaptureService : Service() {
         val d = display ?: return null
         withContext(Dispatchers.Main.immediate) {
             try {
-                withTimeoutOrNull(2_000) {
+                withTimeoutOrNull(4_000) {
                     suspendCancellableCoroutine { c ->
                         r.setOnImageAvailableListener({ source ->
                             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener

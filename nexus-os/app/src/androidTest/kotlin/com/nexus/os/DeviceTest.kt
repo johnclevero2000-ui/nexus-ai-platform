@@ -474,6 +474,7 @@ class DeviceTest {
         }
         // Sin la contraseña detrás, sí lee; y no repite el OCR de una pantalla igual.
         device.pressBack(); target("canvas")
+        assertTrue(device.wait(Until.gone(By.text("ENVIAR")), 10_000) == true)
         graph.screen.newTask()
         val first = runBlocking { graph.screen.observe() }!!
         assertTrue(first.fromOcr); assertNotNull(first.imageJpegBase64)
@@ -643,7 +644,8 @@ class DeviceTest {
         assertTrue(r.tokens > 0 && r.costUsd > 0)
 
         shot("j1-investigar")
-        press("El volcán Huaynaputina")
+        // El ejemplo del cuadro dice lo mismo que el título: se abre por los datos del informe.
+        assertNotNull(device.wait(Until.findObject(By.textContains("Fuentes: 3")), 8_000)).also { device.findObject(By.textContains("Fuentes: 3")).click() }
         assertNotNull(device.wait(Until.findObject(By.text("Compartir PDF")), 8_000)); shot("j1-informe")
         device.swipe(500, 1900, 500, 500, 20); shot("j1-informe-2")
 
