@@ -1,0 +1,114 @@
+package com.nexus.os
+
+import android.app.Activity
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Bundle
+import androidx.room.Room
+import com.nexus.os.ai.AiEngine
+import com.nexus.os.ai.CatalogRepository
+import com.nexus.os.assistant.AgentController
+import com.nexus.os.assistant.AssistantEngine
+import com.nexus.os.assistant.CommandExecutor
+import com.nexus.os.automation.Reminders
+import com.nexus.os.automation.Routines
+import com.nexus.os.core.ai.OpenUncensoredClient
+import com.nexus.os.data.EventLog
+import com.nexus.os.data.NexusDatabase
+import com.nexus.os.data.Routine
+import com.nexus.os.data.SecretStore
+import com.nexus.os.data.SettingsStore
+import com.nexus.os.device.DeviceControls
+import com.nexus.os.files.FileStore
+import com.nexus.os.screen.Ocr
+import com.nexus.os.screen.PageReader
+import com.nexus.os.screen.ScreenReader
+import com.nexus.os.terminal.Termux
+import com.nexus.os.voice.Listener
+import com.nexus.os.voice.Speaker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+import java.lang.ref.WeakReference
+
+object Channels {
+    const val SESSION = "sesion"
+    const val REMINDERS = "recordatorios"
+    const val ROUTINES = "rutinas"
+}
+
+class NexusApp : Application() {
+    lateinit var graph: AppGraph
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(Channels.REMINDERS, "Recordatorios", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(Channels.ROUTINES, "Rutinas", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(Channels.SESSION, "Sesión de captura", NotificationManager.IMPORTANCE_LOW))
+        graph = AppGraph(this)
+        registerActivityLifecycleCallbacks(graph.visible)
+        recordCrashes()
+        graph.scope.launch { graph.routines.scheduleMaintenance() }
+    }
+
+    /** Guarda el último fallo grave en un archivo y lo pasa al registro en el siguiente arranque. */
+    private fun recordCrashes() {
+        val file = File(filesDir, "crash.txt")
+        if (file.exists()) { graph.log.add(EventLog.ERROR, "Cierre inesperado anterior:\n" + file.readText()); file.delete() }
+        val default = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { file.writeText(e.stackTraceToString().take(550)) }
+            default?.uncaughtException(t, e)
+        }
+    }
+}
+
+/** Dependencias de la aplicación, creadas una sola vez y sin bibliotecas de inyección. */
+class AppGraph(app: Application) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val visible = VisibleActivity()
+    private val database = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").build()
+    val dao = database.dao()
+    val log = EventLog(dao, scope)
+    val secrets = SecretStore(app)
+    val settings = SettingsStore(app)
+    val client = OpenUncensoredClient(secrets::apiKey)
+    val catalog = CatalogRepository(client, File(app.filesDir, "models.json"), scope)
+    val ai = AiEngine(client, catalog, dao, settings)
+    val device = DeviceControls(app)
+    val speaker = Speaker(app)
+    val listener = Listener(app)
+    val reminders = Reminders(app, dao)
+    val routines = Routines(app, dao)
+    val files = FileStore(app, log)
+    val termux = Termux(app, log)
+    private val screen = ScreenReader(Ocr(), settings)
+    val pageReader = PageReader(screen, ai)
+    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)
+    val agent: AgentController = AgentController(scope, screen, ai, settings, log, app.packageName) { action, service -> commands.open(action, service) }
+    val assistant = AssistantEngine(scope, dao, ai, commands, agent, settings, speaker, log)
+
+    /** Reprograma una rutina cuando su ejecución actual ya terminó. */
+    fun scheduleLater(r: Routine) { scope.launch { delay(3_000); dao.routine(r.id)?.let(routines::schedule) } }
+}
+
+class VisibleActivity : Application.ActivityLifecycleCallbacks {
+    private var ref = WeakReference<Activity>(null)
+    fun get(): Context? = ref.get()
+    override fun onActivityResumed(a: Activity) { ref = WeakReference(a) }
+    override fun onActivityPaused(a: Activity) { if (ref.get() === a) ref.clear() }
+    override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
+    override fun onActivityStarted(a: Activity) = Unit
+    override fun onActivityStopped(a: Activity) = Unit
+    override fun onActivitySaveInstanceState(a: Activity, b: Bundle) = Unit
+    override fun onActivityDestroyed(a: Activity) = Unit
+}
+
+val Context.graph: AppGraph get() = (applicationContext as NexusApp).graph

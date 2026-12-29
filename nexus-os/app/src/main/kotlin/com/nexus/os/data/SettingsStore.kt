@@ -1,0 +1,65 @@
+package com.nexus.os.data
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class Settings(
+    val dailyUsd: Double = 0.10,
+    val monthlyUsd: Double = 2.0,
+    /** Null = elección automática del más económico. */
+    val chatModel: String? = null,
+    val agentModel: String? = null,
+    val visionModel: String? = null,
+    val speakReplies: Boolean = false,
+    /** Permite enviar capturas al proveedor. Apagado hasta que el usuario lo active. */
+    val allowImages: Boolean = false,
+    val cacheEnabled: Boolean = true,
+    val bubble: Boolean = true,
+    val agentMaxSteps: Int = 15,
+    val blockedPackages: Set<String> = emptySet(),
+)
+
+class SettingsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(load())
+    val flow: StateFlow<Settings> = state.asStateFlow()
+    val value: Settings get() = state.value
+
+    private fun load() = Settings().let { d ->
+        Settings(
+            dailyUsd = prefs.getString("dailyUsd", null)?.toDoubleOrNull() ?: d.dailyUsd,
+            monthlyUsd = prefs.getString("monthlyUsd", null)?.toDoubleOrNull() ?: d.monthlyUsd,
+            chatModel = prefs.getString("chatModel", null),
+            agentModel = prefs.getString("agentModel", null),
+            visionModel = prefs.getString("visionModel", null),
+            speakReplies = prefs.getBoolean("speakReplies", d.speakReplies),
+            allowImages = prefs.getBoolean("allowImages", d.allowImages),
+            cacheEnabled = prefs.getBoolean("cacheEnabled", d.cacheEnabled),
+            bubble = prefs.getBoolean("bubble", d.bubble),
+            agentMaxSteps = prefs.getInt("agentMaxSteps", d.agentMaxSteps),
+            blockedPackages = prefs.getStringSet("blockedPackages", null)?.toSet() ?: d.blockedPackages,
+        )
+    }
+
+    @Synchronized
+    fun update(change: (Settings) -> Settings) {
+        val s = change(state.value)
+        prefs.edit {
+            putString("dailyUsd", s.dailyUsd.toString())
+            putString("monthlyUsd", s.monthlyUsd.toString())
+            putString("chatModel", s.chatModel)
+            putString("agentModel", s.agentModel)
+            putString("visionModel", s.visionModel)
+            putBoolean("speakReplies", s.speakReplies)
+            putBoolean("allowImages", s.allowImages)
+            putBoolean("cacheEnabled", s.cacheEnabled)
+            putBoolean("bubble", s.bubble)
+            putInt("agentMaxSteps", s.agentMaxSteps)
+            putStringSet("blockedPackages", s.blockedPackages)
+        }
+        state.value = s
+    }
+}

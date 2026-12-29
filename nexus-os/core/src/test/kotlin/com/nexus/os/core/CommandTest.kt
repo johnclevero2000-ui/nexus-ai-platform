@@ -1,5 +1,6 @@
 package com.nexus.os.core
 
+import com.nexus.os.core.command.AppMatcher
 import com.nexus.os.core.command.LocalCommand
 import com.nexus.os.core.command.LocalCommandParser
 import com.nexus.os.core.command.Schedule
@@ -76,5 +77,20 @@ class CommandTest {
         assertEquals(LocalDateTime.of(2027, 1, 4, 7, 0), Schedule.next(seven, setOf(DayOfWeek.MONDAY), now))
         assertEquals(LocalDateTime.of(2026, 12, 28, 22, 0), Schedule.next(LocalTime.of(22, 0), setOf(DayOfWeek.MONDAY), now))
         assertNull(Schedule.next(seven, emptySet(), now))
+    }
+
+    @Test fun nombresDeAplicaciones() {
+        val apps = listOf("YouTube", "YouTube Music", "WhatsApp", "Cámara", "Ajustes", "Chrome", "Google Maps", "WhatsApp Business")
+        fun find(q: String) = AppMatcher.best(q, apps)?.let { apps[it] }
+        assertEquals("YouTube", find("youtube"))
+        assertEquals("YouTube Music", find("youtube music"))
+        assertEquals("WhatsApp", find("wasap"))
+        assertEquals("WhatsApp", find("whatsaap"))
+        assertEquals("Cámara", find("camara"))
+        assertEquals("Ajustes", find("configuración"))
+        assertEquals("Chrome", find("navegador"))
+        assertEquals("Google Maps", find("maps"))
+        assertNull(find("tinder"))
+        assertNull(find("a"))
     }
 }

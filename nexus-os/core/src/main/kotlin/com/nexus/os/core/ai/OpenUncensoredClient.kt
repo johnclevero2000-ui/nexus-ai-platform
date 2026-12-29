@@ -18,6 +18,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 
 data class ChatMessage(val role: String, val text: String, val imageJpegBase64: String? = null)
@@ -54,7 +55,7 @@ class OpenUncensoredClient(
     private val json = Json { ignoreUnknownKeys = true }
 
     /** El catálogo es público: funciona aunque todavía no haya clave. No genera consumo. */
-    suspend fun models(): List<ModelInfo> = ModelCatalog.parse(get("/models?available=true"))
+    suspend fun modelsJson(): String = get("/models?available=true")
 
     /** Saldo restante en USD. No genera consumo; también sirve para comprobar que la clave es válida. */
     suspend fun remainingUsd(): Double? {
@@ -177,7 +178,8 @@ class OpenUncensoredClient(
                 throw e
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive()
-                throw AiException(0, "network", "Sin conexión con OpenUncensored (${e.javaClass.simpleName})")
+                throw if (e is SocketTimeoutException) AiException(0, "timeout", "OpenUncensored tardó demasiado en responder")
+                else AiException(0, "network", "Sin conexión con OpenUncensored (${e.javaClass.simpleName})")
             } finally {
                 runCatching { c.disconnect() }
             }
