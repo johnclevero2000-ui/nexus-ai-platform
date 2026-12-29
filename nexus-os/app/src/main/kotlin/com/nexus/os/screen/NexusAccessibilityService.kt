@@ -50,7 +50,7 @@ class NexusAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
-    override fun onInterrupt() = graph.agent.stop("Android interrumpió el servicio")
+    override fun onInterrupt() { graph.agent.stop("Android interrumpió el servicio") }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean { shutdown(); return super.onUnbind(intent) }
     override fun onDestroy() { shutdown(); super.onDestroy() }

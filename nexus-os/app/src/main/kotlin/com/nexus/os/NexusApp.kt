@@ -43,7 +43,7 @@ object Channels {
     const val ROUTINES = "rutinas"
 }
 
-class NexusApp : Application() {
+open class NexusApp : Application() {
     lateinit var graph: AppGraph
         private set
 
@@ -53,11 +53,14 @@ class NexusApp : Application() {
         nm.createNotificationChannel(NotificationChannel(Channels.REMINDERS, "Recordatorios", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(Channels.ROUTINES, "Rutinas", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(Channels.SESSION, "Sesión de captura", NotificationManager.IMPORTANCE_LOW))
-        graph = AppGraph(this)
+        graph = createGraph()
         registerActivityLifecycleCallbacks(graph.visible)
         recordCrashes()
         graph.scope.launch { graph.routines.scheduleMaintenance() }
     }
+
+    /** Las pruebas en dispositivo lo sustituyen para hablar con un servidor local. */
+    protected open fun createGraph() = AppGraph(this)
 
     /** Guarda el último fallo grave en un archivo y lo pasa al registro en el siguiente arranque. */
     private fun recordCrashes() {
@@ -72,7 +75,7 @@ class NexusApp : Application() {
 }
 
 /** Dependencias de la aplicación, creadas una sola vez y sin bibliotecas de inyección. */
-class AppGraph(app: Application) {
+class AppGraph(app: Application, baseUrl: String = OpenUncensoredClient.BASE_URL) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val visible = VisibleActivity()
     private val database = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").build()
@@ -80,7 +83,7 @@ class AppGraph(app: Application) {
     val log = EventLog(dao, scope)
     val secrets = SecretStore(app)
     val settings = SettingsStore(app)
-    val client = OpenUncensoredClient(secrets::apiKey)
+    val client = OpenUncensoredClient(secrets::apiKey, baseUrl)
     val catalog = CatalogRepository(client, File(app.filesDir, "models.json"), scope)
     val ai = AiEngine(client, catalog, dao, settings)
     val device = DeviceControls(app)
