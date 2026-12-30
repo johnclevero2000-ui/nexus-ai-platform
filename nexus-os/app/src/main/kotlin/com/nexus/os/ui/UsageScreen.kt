@@ -74,6 +74,10 @@ fun UsageScreen(graph: AppGraph) {
                 TextButton(onClick = { scope.launch { balance = "Consultando…"; balance = runCatching { graph.client.remainingUsd()?.let { "Quedan ${AiEngine.usd(it)}" } ?: "El proveedor no informó el saldo" }.getOrElse { it.message } } }) { Text("Consultar (no gasta tokens)") }
             }
         }
+        item {
+            val radar by remember { graph.dao.usageOf(com.nexus.os.radar.RadarSettings.ROLE, AiEngine.startOfMonth()) }.collectAsStateWithLifecycle(zero)
+            NexusCard { Text("De eso, el Radar"); Hint("${AiEngine.usd(radar.costUsd)} de ${AiEngine.usd(graph.radarSettings.value.monthlyUsd)} · ${radar.requests} análisis. Buscar, medir y avisar no gasta.") }
+        }
         item { SectionTitle("Por modelo, este mes") }
         if (models.isEmpty()) item { Hint("Todavía no hay consumo.") }
         items(models, key = { it.model }) { m -> NexusCard { Text(m.model); Hint("${AiEngine.usd(m.costUsd)} · ${m.tokens} tokens · ${m.requests} consultas") } }

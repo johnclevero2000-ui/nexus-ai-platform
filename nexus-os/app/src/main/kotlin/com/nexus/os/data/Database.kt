@@ -216,6 +216,9 @@ interface NexusDao {
     @Query("SELECT COALESCE(SUM(costUsd),0) AS costUsd, COALESCE(SUM(promptTokens),0) AS promptTokens, COALESCE(SUM(completionTokens),0) AS completionTokens, COUNT(*) AS requests FROM usage WHERE at >= :since")
     fun usageSince(since: Long): Flow<UsageTotal>
     @Query("SELECT COALESCE(SUM(costUsd),0) FROM usage WHERE at >= :since") suspend fun costSince(since: Long): Double
+    @Query("SELECT COALESCE(SUM(costUsd),0) FROM usage WHERE role = :role AND at >= :since") suspend fun costOf(role: String, since: Long): Double
+    @Query("SELECT COALESCE(SUM(costUsd),0) AS costUsd, COALESCE(SUM(promptTokens),0) AS promptTokens, COALESCE(SUM(completionTokens),0) AS completionTokens, COUNT(*) AS requests FROM usage WHERE role = :role AND at >= :since")
+    fun usageOf(role: String, since: Long): Flow<UsageTotal>
     @Query("SELECT model, SUM(costUsd) AS costUsd, SUM(promptTokens + completionTokens) AS tokens, COUNT(*) AS requests FROM usage WHERE at >= :since GROUP BY model ORDER BY costUsd DESC")
     fun usageByModel(since: Long): Flow<List<ModelUsage>>
 
@@ -249,10 +252,13 @@ interface NexusDao {
 }
 
 @Database(
-    entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class, Report::class, SkillRecord::class, SkillVersion::class, SkillRun::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class, Report::class, SkillRecord::class, SkillVersion::class, SkillRun::class,
+        RadarRepository::class, RadarSource::class, RadarFilterRow::class, RadarSubscription::class, RadarRelease::class, RadarAsset::class, RadarSnapshot::class, RadarNotification::class, RadarFavorite::class,
+        RadarAnalysis::class, RadarPreference::class, RadarSyncState::class, RadarUsage::class],
+    version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class NexusDatabase : RoomDatabase() {
     abstract fun dao(): NexusDao
+    abstract fun radar(): RadarDao
 }

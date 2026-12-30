@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,6 +42,7 @@ import com.nexus.os.AppGraph
 
 enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     ASSISTANT("NEXUS", "NEXUS", Icons.Rounded.AutoAwesome),
+    RADAR("Radar", "NEXUS Radar", Icons.Rounded.Radar),
     HISTORY("Historial", "Historial", Icons.Rounded.History),
     AUTOMATION("Rutinas", "Automatizaciones", Icons.Rounded.Bolt),
     USAGE("Consumo", "Consumo", Icons.Rounded.DataUsage),
@@ -57,6 +59,8 @@ fun NexusRoot(graph: AppGraph) {
     var report by rememberSaveable { mutableStateOf<Long?>(null) }
     val goTo by graph.goTo.collectAsStateWithLifecycle()
     LaunchedEffect(goTo) { goTo?.let { page = it; tab = Tab.AUTOMATION; graph.goTo.value = null } }
+    val radarGo by graph.radarGo.collectAsStateWithLifecycle()
+    LaunchedEffect(radarGo) { if (radarGo != null) { page = null; tab = Tab.RADAR } }
     BackHandler(enabled = page != null || tab != Tab.ASSISTANT) { if (page != null) page = null else tab = Tab.ASSISTANT }
 
     Scaffold(
@@ -92,6 +96,7 @@ fun NexusRoot(graph: AppGraph) {
                     Page.SKILLS -> SkillsScreen(graph)
                     null -> when (t) {
                         Tab.ASSISTANT -> AssistantScreen(graph, onReport = { report = it; page = Page.RESEARCH }) { tab = Tab.SETTINGS }
+                        Tab.RADAR -> RadarScreen(graph)
                         Tab.HISTORY -> HistoryScreen(graph) { graph.assistant.open(it); tab = Tab.ASSISTANT }
                         Tab.AUTOMATION -> AutomationScreen(graph) { page = it }
                         Tab.USAGE -> UsageScreen(graph)

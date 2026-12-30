@@ -32,7 +32,7 @@ class NoConnection : IOException("No hay conexión a internet")
 
 sealed interface Fetched {
     /** [confirm] recuerda la versión recibida: se llama después de guardar los datos, para no perderlos si algo falla antes. */
-    class Fresh(val body: String, val confirm: suspend () -> Unit) : Fetched
+    class Fresh(val body: String, val headers: Map<String, String> = emptyMap(), val confirm: suspend () -> Unit) : Fetched
     /** Sin cambios desde la última vez (HTTP 304). */
     data object Same : Fetched
     data object Missing : Fetched
@@ -70,7 +70,7 @@ class Gate(private val http: Http, private val memory: RadarMemory, private val 
         q = QuotaPolicy.after(q, r, now())
         memory.save(s.key, QuotaCodec.encode(q)); memory.used(s, r.status, now() - start)
         when (r.status) {
-            in 200..299 -> Fetched.Fresh(r.body) { if (etag) r.header("etag")?.let { memory.save("etag:$url", it) } }
+            in 200..299 -> Fetched.Fresh(r.body, r.headers) { if (etag) r.header("etag")?.let { memory.save("etag:$url", it) } }
             304 -> Fetched.Same
             404, 410, 451 -> Fetched.Missing
             401 -> throw BadResponse("GitHub no aceptó tu token. Revísalo o quítalo en la configuración del radar")
@@ -99,10 +99,12 @@ class Sources(private val gate: Gate, private val memory: RadarMemory, private v
 
     // --- GitHub ---
     suspend fun search(q: String, sort: String, page: Int = 1, reserve: Int = 0, patience: Long = 0): SearchPage =
-        Parsers.githubSearch(gate.get(Service.GITHUB_SEARCH, "https://api.github.com/search/repositories?q=${enc(q)}&sort=$sort&order=desc&per_page=100&page=$page", reserve, patience = patience).text() ?: throw BadResponse("GitHub no devolvió resultados"))
+        Parsers.githubSearch(gate.get(Service.GITHUB_SEARCH, "https://api.github.com/search/repositories?q=${enc(q)}${if (sort.isEmpty()) "" else "&sort=$sort&order=desc"}&per_page=100&page=$page", reserve, patience = patience).text() ?: throw BadResponse("GitHub no devolvió resultados"))
 
     suspend fun repo(name: String): Project? = gate.get(Service.GITHUB_CORE, "https://api.github.com/repos/$name").text()?.let(Parsers::githubRepo)
     suspend fun user(login: String): Parsers.Account? = gate.get(Service.GITHUB_CORE, "https://api.github.com/users/$login").text()?.let(Parsers::githubUser)
+    /** Alcances de un permiso clásico de GitHub. Los de grano fino no los informan. */
+    suspend fun tokenScopes(): List<String> = (gate.get(Service.GITHUB_CORE, "https://api.github.com/rate_limit") as? Fetched.Fresh)?.headers?.get("x-oauth-scopes").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
     /** Null = sin cambios. */
     suspend fun releases(name: String, reserve: Int = 0, etag: Boolean = false): Pair<List<Release>, suspend () -> Unit>? = when (val f = gate.get(Service.GITHUB_CORE, "https://api.github.com/repos/$name/releases?per_page=10", reserve, etag)) {
         is Fetched.Fresh -> Parsers.githubReleases(f.body) to f.confirm; Fetched.Same -> null; Fetched.Missing -> emptyList<Release>() to {}

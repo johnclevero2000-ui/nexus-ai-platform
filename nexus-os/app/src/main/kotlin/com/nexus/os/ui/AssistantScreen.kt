@@ -93,7 +93,7 @@ fun AssistantScreen(graph: AppGraph, onReport: (Long) -> Unit, onSettings: () ->
     Column(Modifier.fillMaxSize()) {
         if (messages.isEmpty() && !turn.busy) Welcome(graph, state, voice.level, Modifier.weight(1f), onSettings) { graph.assistant.send(it) }
         else LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(messages, key = { it.id }) { Box(Modifier.animateItem()) { Bubble(it, onReport) } }
+            items(messages, key = { it.id }) { Box(Modifier.animateItem()) { Bubble(it, { ids -> graph.radarGo.value = com.nexus.os.RadarGo(ids) }, onReport) } }
             if (turn.busy) item("turno") {
                 if (turn.streaming.isNotEmpty()) Bubble(Message(0, 0, "assistant", turn.streaming, 0))
                 else Row(verticalAlignment = Alignment.CenterVertically) { Orb(OrbState.THINKING, size = 44.dp); Hint("Pensando…") }
@@ -158,7 +158,8 @@ private fun Welcome(graph: AppGraph, state: OrbState, level: Float, modifier: Mo
 }
 
 @Composable
-private fun Bubble(m: Message, onReport: (Long) -> Unit = {}) {
+private fun Bubble(m: Message, onRadar: (List<Long>) -> Unit = {}, onReport: (Long) -> Unit = {}) {
+    val radar = m.source.takeIf { it.startsWith(AssistantEngine.RADAR) }?.removePrefix(AssistantEngine.RADAR)?.split(',')?.mapNotNull { it.toLongOrNull() }
     val report = m.source.takeIf { it.startsWith(AssistantEngine.REPORT) }?.removePrefix(AssistantEngine.REPORT)?.toLongOrNull()
     val mine = m.role == "user"
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -170,8 +171,9 @@ private fun Bubble(m: Message, onReport: (Long) -> Unit = {}) {
             ) {
                 SelectionContainer { Text(m.text, color = if (m.source == "error") Alert else MaterialTheme.colorScheme.onSurface) }
                 if (report != null) Button(onClick = { onReport(report) }) { Text("Abrir informe") }
+                if (radar != null) Button(onClick = { onRadar(radar) }) { Text("Ver en Radar") }
             }
-            if (!mine && m.source.isNotEmpty() && report == null) Text(
+            if (!mine && m.source.isNotEmpty() && report == null && radar == null) Text(
                 when (m.source) { "local" -> "En el teléfono · 0 tokens"; "resumen" -> "OpenUncensored"; "caché" -> "Caché · 0 tokens"; "agente" -> "Agente"; "error" -> "Error"; else -> m.source },
                 Modifier.padding(start = 8.dp, top = 2.dp), style = MaterialTheme.typography.labelSmall, color = Mist,
             )

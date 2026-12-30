@@ -12,14 +12,18 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Guarda la clave de OpenUncensored cifrada con AES-256-GCM. La clave de cifrado vive en Android Keystore y no puede
+ * Guarda la clave de OpenUncensored, y el permiso opcional de GitHub, cifrados con AES-256-GCM. La clave de cifrado vive en Android Keystore y no puede
  * salir del teléfono; por eso la app también se excluye de las copias de seguridad.
  */
 class SecretStore(context: Context) {
     private val prefs = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
 
-    fun apiKey(): String? {
-        val stored = prefs.getString(API_KEY, null) ?: return null
+    fun apiKey(): String? = read(API_KEY)
+    /** Permiso de solo lectura de GitHub, opcional. Lo pega el usuario: NEXUS nunca lo toma de Termux ni de otro sitio. */
+    fun githubToken(): String? = read(GITHUB)
+
+    private fun read(name: String): String? {
+        val stored = prefs.getString(name, null) ?: return null
         return runCatching {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORM)
@@ -27,16 +31,20 @@ class SecretStore(context: Context) {
             cipher.doFinal(bytes, IV, bytes.size - IV).decodeToString()
         }.getOrElse {
             // Clave de cifrado perdida (restauración, cambio de bloqueo): el valor ya es irrecuperable.
-            clear()
+            prefs.edit { remove(name) }
             null
         }
     }
 
-    fun setApiKey(value: String) {
+    fun setApiKey(value: String) = write(API_KEY, value)
+    fun setGithubToken(value: String?) = if (value.isNullOrBlank()) prefs.edit { remove(GITHUB) } else write(GITHUB, value)
+    fun hasGithubToken(): Boolean = prefs.contains(GITHUB)
+
+    private fun write(name: String, value: String) {
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val bytes = cipher.iv + cipher.doFinal(value.trim().toByteArray())
-        prefs.edit { putString(API_KEY, Base64.encodeToString(bytes, Base64.NO_WRAP)) }
+        prefs.edit { putString(name, Base64.encodeToString(bytes, Base64.NO_WRAP)) }
     }
 
     fun hasApiKey(): Boolean = prefs.contains(API_KEY)
@@ -59,6 +67,7 @@ class SecretStore(context: Context) {
     private companion object {
         const val ALIAS = "nexus_api_key"
         const val API_KEY = "openuncensored"
+        const val GITHUB = "github"
         const val TRANSFORM = "AES/GCM/NoPadding"
         const val IV = 12
     }

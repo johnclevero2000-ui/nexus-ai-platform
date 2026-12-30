@@ -187,6 +187,7 @@ class CommandExecutor(
             "subir, volver atrás, ir al inicio y hacer tareas claras de varios pasos («abre YouTube y busca huaynos»).\n\n" +
             "Puedes enseñarme tareas con el botón ENSEÑAR y repetirlas sin gastar («ejecuta la habilidad…»).\n\n" +
             "También busco en internet y preparo informes con sus fuentes («haz un informe sobre el volcán Huaynaputina»).\n\n" +
+            "El radar busca proyectos nuevos en GitHub y otras fuentes («busca proyectos de IA publicados hoy», «avísame cuando aparezca un teclado con IA»).\n\n" +
             "Con OpenUncensored puedo conversar, resumir pantallas y documentos, y hacer tareas más complejas."
     }
 }

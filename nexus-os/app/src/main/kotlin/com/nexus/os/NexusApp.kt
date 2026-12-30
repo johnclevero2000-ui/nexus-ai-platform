@@ -5,8 +5,10 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.room.Room
+import androidx.room.withTransaction
 import com.nexus.os.ai.AiEngine
 import com.nexus.os.ai.CatalogRepository
 import com.nexus.os.assistant.AgentController
@@ -28,6 +30,16 @@ import com.nexus.os.device.PowerMeter
 import com.nexus.os.diagnostics.Diagnostics
 import com.nexus.os.files.DocumentReader
 import com.nexus.os.files.FileStore
+import com.nexus.os.core.radar.Http
+import com.nexus.os.radar.Network
+import com.nexus.os.radar.RadarAnalyst
+import com.nexus.os.radar.RadarEngine
+import com.nexus.os.radar.RadarNotifier
+import com.nexus.os.radar.RadarSchedule
+import com.nexus.os.radar.RadarSettingsStore
+import com.nexus.os.radar.RadarTools
+import com.nexus.os.radar.RadarTranslator
+import com.nexus.os.radar.UrlHttp
 import com.nexus.os.research.ReportPdf
 import com.nexus.os.research.ResearchEngine
 import com.nexus.os.research.ResearchService
@@ -76,8 +88,12 @@ open class NexusApp : Application() {
         graph = createGraph()
         registerActivityLifecycleCallbacks(graph.visible)
         recordCrashes()
-        graph.scope.launch { graph.routines.scheduleMaintenance() }
+        graph.radarNotifier.createChannels()
+        graph.scope.launch { graph.routines.scheduleMaintenance(); if (radarInBackground) graph.radarSchedule.apply() }
     }
+
+    /** En las pruebas el radar solo consulta cuando la prueba lo pide. */
+    protected open val radarInBackground = true
 
     /** Las pruebas en dispositivo lo sustituyen para hablar con un servidor local. */
     protected open fun createGraph() = AppGraph(this)
@@ -101,11 +117,13 @@ class AppGraph(
     /** Solo para pruebas: páginas de un servidor en el propio teléfono y un buscador simulado. */
     localPages: Boolean = false,
     search: SearchProvider = WebSearch(),
+    radarHttp: Http = UrlHttp(),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val visible = VisibleActivity()
     private val database = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").build()
     val dao = database.dao()
+    val radarDao = database.radar()
     val log = EventLog(dao, scope)
     val secrets = SecretStore(app)
     val settings = SettingsStore(app)
@@ -137,11 +155,29 @@ class AppGraph(
     val skills: SkillManager = SkillManager(app, scope, dao, settings, agent, teacher, screen, ai, secrets::hasApiKey, commands, device, log) { it.overlay.openSkills() }
     val research = ResearchEngine(scope, WebReader(app, localPages), search, ai, secrets::hasApiKey, dao, log, perDomain = if (localPages) 9 else 2) { on -> ResearchService.keepAlive(app, on) }
     val reportPdf = ReportPdf(app)
-    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
+
+    // Radar
+    val network = Network(app)
+    val radarSettings = RadarSettingsStore(app)
+    val radarNotifier = RadarNotifier(app)
+    val radarTranslator = RadarTranslator()
+    val radar = RadarEngine(scope, radarDao, radarSettings, radarHttp, secrets::githubToken, network, radarNotifier, log, radarTranslator::spanish) { work -> database.withTransaction { work() } }
+    val radarAnalyst = RadarAnalyst(radarDao, radar, ai, secrets::hasApiKey, log).also { a -> radar.after = a::automatic }
+    val radarSchedule = RadarSchedule(app, radarSettings)
+    /** Qué debe mostrar la pantalla del radar al abrirse desde un aviso, la conversación o la voz. */
+    val radarGo = MutableStateFlow<RadarGo?>(null)
+    val radarTools = RadarTools(radarDao, radar, radarAnalyst, secrets::hasApiKey, appOnScreen = { NexusAccessibilityService.current.value?.activeApp()?.takeIf { it.first != app.packageName }?.second }) {
+        radarGo.value = RadarGo()
+        if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, radarTools, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
     /** Reprograma una rutina cuando su ejecución actual ya terminó. */
     fun scheduleLater(r: Routine) { scope.launch { delay(3_000); dao.routine(r.id)?.let(routines::schedule) } }
 }
+
+/** Sin proyectos = la pantalla principal del radar. */
+data class RadarGo(val ids: List<Long> = emptyList(), val analyze: Boolean = false)
 
 class VisibleActivity : Application.ActivityLifecycleCallbacks {
     private var ref = WeakReference<Activity>(null)

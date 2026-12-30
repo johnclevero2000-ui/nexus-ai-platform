@@ -21,6 +21,8 @@ import com.nexus.os.data.Memory
 import com.nexus.os.data.Message
 import com.nexus.os.data.NexusDao
 import com.nexus.os.data.SettingsStore
+import com.nexus.os.core.radar.RadarCommands
+import com.nexus.os.radar.RadarTools
 import com.nexus.os.research.ResearchEngine
 import com.nexus.os.skills.Learned
 import com.nexus.os.skills.SkillManager
@@ -51,6 +53,7 @@ class AssistantEngine(
     private val agent: AgentController,
     private val research: ResearchEngine,
     private val skills: SkillManager,
+    private val radar: RadarTools,
     private val settings: SettingsStore,
     private val speaker: Speaker,
     private val log: EventLog,
@@ -76,6 +79,7 @@ class AssistantEngine(
         val stopping = local == LocalCommand.Stop
         // Lo que enseñaste tiene preferencia: es más concreto que una orden general.
         val skill = if (mode == Mode.CHAT || stopping) null else skills.match(safe)
+        val asked = if (mode == Mode.CHAT || stopping || skill != null) null else RadarCommands.parse(safe)
         val wasActive = _turn.value.busy || agent.state.value.running || research.state.value.running
         if (stopping) stop() else if (_turn.value.busy) return
         val previous = job
@@ -89,6 +93,10 @@ class AssistantEngine(
                 when {
                     stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
                     skill != null -> skill(id, skill.first, skill.second, spoken, fromOverlay)
+                    asked != null -> radar.run(asked).let { a ->
+                        reply(id, a.text, if (!a.ok) "error" else if (a.ids.isEmpty()) "local" else RADAR + a.ids.joinToString(","), spoken)
+                        if (fromOverlay) show(a.text)
+                    }
                     local is LocalCommand.Research -> investigate(id, safe, spoken, fromOverlay)
                     local != null -> commands.run(local, background = fromOverlay).let {
                         reply(id, it.text, it.source, it.speak || spoken)
@@ -206,12 +214,14 @@ class AssistantEngine(
         if (speak) withContext(Dispatchers.Main) { speaker.speak(text) }
     }
 
-    private fun inContext(m: Message) = m.source !in NOT_CONTEXT && !m.source.startsWith(REPORT)
+    private fun inContext(m: Message) = m.source !in NOT_CONTEXT && !m.source.startsWith(REPORT) && !m.source.startsWith(RADAR)
     private fun now() = System.currentTimeMillis()
 
     companion object {
         /** Prefijo del origen de un mensaje que enlaza con un informe. */
         const val REPORT = "informe:"
+        /** Prefijo del origen de un mensaje con proyectos del radar. Lleva datos de internet: nunca pasa al contexto de la IA. */
+        const val RADAR = "radar:"
         private val NOT_CONTEXT = setOf("error", "local", "agente")
         private const val SYSTEM = "Eres NEXUS, asistente personal en un teléfono Android. Responde en español, claro y breve, sin tablas. " +
             "No afirmes haber hecho acciones en el teléfono: desde esta conversación no puedes. Si no sabes algo o puede haber cambiado, dilo."

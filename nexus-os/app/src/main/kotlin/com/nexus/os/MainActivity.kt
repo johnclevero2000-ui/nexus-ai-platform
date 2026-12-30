@@ -1,5 +1,6 @@
 package com.nexus.os
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,6 +14,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // Al girar la pantalla Android repite el mismo Intent: solo cuenta la primera vez.
+        if (savedInstanceState == null) radar(intent)
         setContent { NexusTheme { NexusRoot(graph) } }
     }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); radar(intent) }
+
+    /** Abre el radar desde un aviso. Solo muestra: cualquier gasto o cambio se confirma en la pantalla. */
+    private fun radar(i: Intent) {
+        if (!i.hasExtra(RADAR)) return
+        val id = i.getLongExtra(RADAR, 0)
+        graph.radarGo.value = RadarGo(if (id > 0) listOf(id) else emptyList(), i.getBooleanExtra(ANALYZE, false))
+        i.removeExtra(RADAR)
+    }
+
+    companion object { const val RADAR = "radar"; const val ANALYZE = "analizar" }
 }

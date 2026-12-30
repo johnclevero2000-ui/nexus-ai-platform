@@ -27,7 +27,11 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
-class AiAnswer(val text: String, val model: String, val fromCache: Boolean, val truncated: Boolean)
+/** Presupuesto propio de una parte de la aplicación, siempre dentro del total. [model] fija un modelo; si no sirve o no tiene precio, no se usa. */
+data class Purse(val name: String, val label: String, val dailyUsd: Double, val monthlyUsd: Double, val model: String? = null)
+data class Estimate(val model: String, val promptTokens: Int, val maxTokens: Int, val worstUsd: Double)
+
+class AiAnswer(val text: String, val model: String, val fromCache: Boolean, val truncated: Boolean, val tokens: Int = 0, val costUsd: Double = 0.0)
 
 /** Único punto por el que se gasta: elige modelo, respeta el presupuesto, usa la caché y anota el consumo. */
 class AiEngine(
@@ -38,6 +42,7 @@ class AiEngine(
 ) {
     private val gate = Mutex()
     private var reserved = 0.0
+    private val held = mutableMapOf<String, Double>()
 
     suspend fun complete(
         role: Role,
@@ -47,14 +52,12 @@ class AiEngine(
         /** Texto que identifica la pregunta para la caché. Null = no guardar. Vacío = usar la petición completa. */
         cacheAs: String? = null,
         temperature: Double = 0.4,
+        purse: Purse? = null,
         onDelta: suspend (String) -> Unit = {},
     ): AiAnswer {
         val s = settings.value
         val prompt = Tokens.estimate(messages)
-        // En ahorro extremo se ignora el modelo fijado a mano: siempre el más barato que sirva.
-        val preferred = if (s.saver) null else when (role) { Role.CHAT -> s.chatModel; Role.AGENT -> s.agentModel; Role.VISION -> s.visionModel }
-        val model = ModelSelector.pick(catalog.current(), role, prompt + maxTokens, preferred)
-            ?: throw AiException(404, "no_model", "No hay ningún modelo disponible para esta tarea. Actualiza el catálogo en Ajustes")
+        val model = choose(role, prompt + maxTokens, purse)
         val request = ChatRequest(model.id, messages, maxTokens, temperature, json)
 
         val key = when {
@@ -65,28 +68,42 @@ class AiEngine(
         key?.let { dao.cached(it, System.currentTimeMillis() - CACHE_AGE) }?.let { return AiAnswer(it.text, it.model, fromCache = true, truncated = false) }
 
         val worst = Budget.cost(model, prompt, maxTokens)
-        reserve(worst)
+        reserve(worst, purse)
         val partial = StringBuilder()
         try {
             val r = client.chat(request) { partial.append(it); onDelta(it) }
-            record(model, role, r)
+            val cost = record(model, purse?.name ?: role.name, r)
             if (r.text.isEmpty()) throw AiException(502, "empty", "El modelo devolvió una respuesta vacía")
             if (key != null && !r.truncated) dao.insert(CacheEntry(key, r.text, model.id, System.currentTimeMillis()))
-            return AiAnswer(r.text, model.id, fromCache = false, truncated = r.truncated)
+            return AiAnswer(r.text, model.id, fromCache = false, truncated = r.truncated, tokens = r.promptTokens + r.completionTokens, costUsd = cost)
         } catch (e: Exception) {
             // Si la petición pudo llegar a procesarse se anota una estimación: el límite nunca se queda corto.
             val rejected = e is AiException && (e.status in 300..499 || e.code == "empty")
             val sent = e is CancellationException || partial.isNotEmpty() || (e is AiException && (e.status >= 500 || e.code == "timeout"))
             if (!rejected && sent) withContext(NonCancellable) {
-                record(model, role, ChatResult("", prompt, Tokens.estimate(partial.toString()), null, estimated = true, truncated = true))
+                record(model, purse?.name ?: role.name, ChatResult("", prompt, Tokens.estimate(partial.toString()), null, estimated = true, truncated = true))
             }
             throw e
         } finally {
-            withContext(NonCancellable) { gate.withLock { reserved -= worst } }
+            withContext(NonCancellable) { gate.withLock { reserved -= worst; purse?.let { held[it.name] = (held[it.name] ?: 0.0) - worst } } }
         }
     }
 
-    private suspend fun reserve(worst: Double) = gate.withLock {
+    private suspend fun choose(role: Role, tokens: Int, purse: Purse?): ModelInfo {
+        val s = settings.value
+        // En ahorro extremo se ignora el modelo fijado a mano: siempre el más barato que sirva.
+        val preferred = purse?.model ?: if (s.saver) null else when (role) { Role.CHAT -> s.chatModel; Role.AGENT -> s.agentModel; Role.VISION -> s.visionModel }
+        return ModelSelector.pick(catalog.current(), role, tokens, preferred) ?: throw AiException(404, "no_model", "No hay ningún modelo con precio conocido para esta tarea. Actualiza el catálogo en Ajustes")
+    }
+
+    /** Coste máximo de una consulta antes de hacerla. No gasta. */
+    suspend fun estimate(messages: List<ChatMessage>, maxTokens: Int, purse: Purse? = null): Estimate {
+        val prompt = Tokens.estimate(messages)
+        val model = choose(Role.CHAT, prompt + maxTokens, purse)
+        return Estimate(model.id, prompt, maxTokens, Budget.cost(model, prompt, maxTokens))
+    }
+
+    private suspend fun reserve(worst: Double, purse: Purse?) = gate.withLock {
         val s = settings.value
         val spent = Spent(dao.costSince(startOfDay()) + reserved, dao.costSince(startOfMonth()) + reserved)
         val decision = Budget.check(BudgetLimits(s.dailyUsd, s.monthlyUsd), spent, worst)
@@ -96,17 +113,24 @@ class AiEngine(
                 "Esta consulta podría superar tu límite ${decision.period} de ${usd(decision.limitUsd)} (gastado: ${usd(decision.spentUsd)}). Puedes cambiarlo en Consumo",
             )
         }
+        if (purse != null) {
+            val h = held[purse.name] ?: 0.0
+            val own = Budget.check(BudgetLimits(purse.dailyUsd, purse.monthlyUsd), Spent(dao.costOf(purse.name, startOfDay()) + h, dao.costOf(purse.name, startOfMonth()) + h), worst)
+            if (own is BudgetDecision.Denied) throw AiException(0, "budget", "Esta consulta podría superar el límite ${own.period} de ${purse.label}, de ${usd(own.limitUsd)} (gastado: ${usd(own.spentUsd)}). Puedes cambiarlo en su configuración")
+            held[purse.name] = h + worst
+        }
         reserved += worst
     }
 
-    private suspend fun record(model: ModelInfo, role: Role, r: ChatResult) {
+    private suspend fun record(model: ModelInfo, role: String, r: ChatResult): Double {
         val cost = r.costUsd?.takeIf { it > 0 } ?: Budget.cost(model, r.promptTokens, r.completionTokens)
         dao.insert(
             Usage(
-                at = System.currentTimeMillis(), model = model.id, role = role.name, promptTokens = r.promptTokens,
+                at = System.currentTimeMillis(), model = model.id, role = role, promptTokens = r.promptTokens,
                 completionTokens = r.completionTokens, costUsd = cost, estimated = r.estimated || (r.costUsd ?: 0.0) <= 0,
             ),
         )
+        return cost
     }
 
     companion object {
