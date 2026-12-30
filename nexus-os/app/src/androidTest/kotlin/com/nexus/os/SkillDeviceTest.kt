@@ -53,7 +53,10 @@ class SkillDeviceTest {
     private fun shell(c: String) = device.executeShellCommand(c)
     private fun shot(name: String) { Thread.sleep(600); shell("screencap -p /sdcard/nexus-shots/$name.png") }
     private fun find(s: BySelector, what: String = "$s", ms: Long = 20_000) = device.wait(Until.findObject(s), ms) ?: error("No apareció $what. Panel: ${graph.teacher.state.value} Pasos: ${graph.agent.state.value.steps}")
-    private fun press(text: String) = find(By.text(text), "«$text»").click()
+    /** Altura del texto dibujado: desde Android 15 la vista empieza en el borde de la pantalla. */
+    private val drawn = if (android.os.Build.VERSION.SDK_INT >= 35) 1_470 else 1_744
+    /** El panel se vuelve a dibujar entre pasos: si cambió justo al tocar, se busca otra vez. */
+    private fun press(text: String) { for (i in 1..4) try { return find(By.text(text), "«$text»").click() } catch (e: androidx.test.uiautomator.StaleObjectException) { Thread.sleep(200) }; error("«$text» no se dejó pulsar") }
     private fun id(name: String) = By.res(SHOP, name)
     private fun type(text: String) { shell("input text ${text.replace(" ", "%s")}"); Thread.sleep(900) }
 
@@ -286,13 +289,13 @@ class SkillDeviceTest {
         runBlocking { withTimeout(15_000) { CaptureService.current.first { it != null } } }
         variant("dibujo")
         startTeaching()
-        device.click(400, 1_744); Thread.sleep(1_500)
+        device.click(400, drawn); Thread.sleep(1_500)
         assertEquals("Android no informa de ese toque", 1, graph.teacher.state.value.count)
         // Se vuelve a empezar, ahora señalando.
         graph.teacher.cancel(); runBlocking { withTimeout(8_000) { graph.teacher.state.first { !it.active } } }
         variant("dibujo"); startTeaching(authorized = true)
         press("SEÑALAR"); Thread.sleep(800); shot("k7-senalar")
-        device.click(400, 1_744)
+        device.click(400, drawn)
         runBlocking { withTimeout(15_000) { graph.teacher.state.first { it.count == 2 } } }
         val l = save(finishTeaching(), "Tocar dibujo")
         assertTrue("${l.skill.steps} ${runBlocking { graph.dao.log().first().take(6).map { it.text } }}", l.skill.steps[1].target!!.label.startsWith("PULSAR"))

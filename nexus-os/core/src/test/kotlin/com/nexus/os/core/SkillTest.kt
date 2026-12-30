@@ -264,6 +264,17 @@ class SkillTest {
         assertEquals(Match.Found(s.nodes[0]), Locator.find(Target("", "texto", "PULSAR AQUI", x = 395, y = 728), s))
     }
 
+    @Test fun releeElCampoSiFaltanAvisos() {
+        val shop = Shop().apply { app = SHOP }
+        val r = DemoRecorder(detector, policy, now = { clock })
+        r.allow(SHOP, "Tienda"); r.begin(SHOP); clock += 600; r.screen(shop.screen(), true); clock += 500
+        val field = shop.screen().nodes.first { it.editable }
+        r.refresh(SHOP, field, "algo que ya estaba")
+        assertEquals("sin escribir no se registra lo que hubiera", 1, r.size)
+        r.text(SHOP, field, "volcan m"); r.refresh(SHOP, field, "volcan misti")
+        assertEquals("volcan misti", r.finish().variables.single().value)
+    }
+
     @Test fun notaUnToqueQueAndroidNoComunica() {
         val shop = Shop().apply { app = SHOP }
         val r = DemoRecorder(detector, policy, now = { clock })

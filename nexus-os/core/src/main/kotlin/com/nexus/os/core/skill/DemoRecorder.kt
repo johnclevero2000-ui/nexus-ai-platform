@@ -119,6 +119,12 @@ class DemoRecorder(
         raws += Raw(StepKind.TYPE, pkg, now(), target, field = (node.hint + " " + node.viewId.replace('_', ' ')).trim()).also { store(it, text) }
     }
 
+    /** Relee el campo cuando la pantalla se queda quieta: hay aplicaciones que no avisan de los últimos cambios. Solo si ya se estaba escribiendo en él. */
+    fun refresh(pkg: String, node: ScreenNode, text: String) {
+        val previous = raws.lastOrNull()?.takeIf { it.kind == StepKind.TYPE && !it.submit && it.app == pkg } ?: return
+        if (previous.target?.let { it.viewId == node.viewId && it.hint == node.hint } == true) text(pkg, node, text)
+    }
+
     private fun store(r: Raw, text: String) {
         val secret = Redactor.hasSecret(text)
         r.hidden = secret || PRIVATE_FIELD.containsMatchIn(r.field.fold()) && !SEARCH.containsMatchIn(r.field.fold())

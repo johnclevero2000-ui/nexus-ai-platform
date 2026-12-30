@@ -238,8 +238,10 @@ class DeviceTest {
         target("canvas")
         // El texto se dibuja a 1500 px del borde superior de la vista; la barra de estado y el título van aparte.
         val place = runBlocking { withTimeout(20_000) { var n: com.nexus.os.core.agent.ScreenNode? = null; while (n == null) { n = graph.screen.observe()?.nodes?.firstOrNull { it.label.startsWith("PULSAR") }; kotlinx.coroutines.delay(300) }; n } }
+        // Desde Android 15 la vista empieza en el borde de la pantalla.
+        val line = if (android.os.Build.VERSION.SDK_INT >= 35) 1_470 else 1_744
         android.util.Log.i("NEXUS-TEST", "texto por OCR en ${place.box}")
-        assertTrue("${place.box}", place.box.top < 1_744 && place.box.bottom > 1_744 && place.box.left in 130..175)
+        assertTrue("${place.box}", place.box.top < line && place.box.bottom > line && place.box.left in 130..175)
         var sawImage = false
         val script: (String) -> String = { body ->
             val s = prompt(body)

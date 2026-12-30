@@ -212,6 +212,8 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
             if (dirtyAt != 0L && (t - dirtyAt > 450 || t - firstDirtyAt > 2_000)) {
                 dirtyAt = 0L
                 val s = service.snapshot() ?: continue
+                val field = withContext(Dispatchers.Default) { service.focusedField() }
+                if (field != null && r.isAllowed(field.first) && !field.second.password && screen.detector().blockedScreen(s) == null) r.refresh(field.first, field.second, field.third)
                 val odd = r.screen(s, service.keyboardVisible())
                 show(if (odd) "La pantalla cambió sin que Android informara de un toque. Si tocaste algo, vuelve atrás y repítelo con SEÑALAR." else null)
             } else if (_state.value.candidate != null || _state.value.paused != r.paused) show()

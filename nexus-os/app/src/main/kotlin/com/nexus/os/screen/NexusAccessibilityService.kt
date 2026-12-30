@@ -68,6 +68,15 @@ class NexusAccessibilityService : AccessibilityService() {
 
     /** Aplicación que está a la vista, sin leer su contenido. */
     fun activeApp(): Pair<String, String>? = appRoot()?.packageName?.toString()?.let { it to labelOf(it) }
+    /** Campo en el que se está escribiendo y su texto, sin lo que la aplicación haya completado sola. Null si es una contraseña. */
+    fun focusedField(): Triple<String, ScreenNode, String>? {
+        val n = appRoot()?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && !it.isPassword && !it.isShowingHintText } ?: return null
+        val text = n.text?.toString().orEmpty()
+        // El autocompletado aparece seleccionado al final del texto.
+        val typed = if (n.textSelectionStart in 1 until text.length && n.textSelectionEnd == text.length) text.take(n.textSelectionStart) else text
+        return Triple(n.packageName?.toString() ?: return null, NodeReader().single(n), typed)
+    }
+
     fun keyboardVisible() = windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
     override fun onInterrupt() { graph.agent.stop("Android interrumpió el servicio"); graph.teacher.cancel() }
 

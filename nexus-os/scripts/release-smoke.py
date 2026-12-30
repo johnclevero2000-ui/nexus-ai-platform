@@ -40,6 +40,9 @@ def tap(text):
 
 
 adb("logcat", "-c")
+# Sin teclado en pantalla: su corrector cambia lo que se escribe («informe» → «informed»).
+for ime in adb("shell", "ime", "list", "-s").split():
+    adb("shell", "ime", "disable", ime)
 adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity")
 find("¿Qué hacemos?", 40)
 tap("Escribe o habla")
