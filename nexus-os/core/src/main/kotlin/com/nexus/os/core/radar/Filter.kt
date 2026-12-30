@@ -178,19 +178,4 @@ object Defaults {
             "gui agent", "screen understanding", "ui grounding", "android gui", "phone automation", "ocr android", "vision language model", "semantic memory", "context compression", "token saving", "whisper android", "text to speech android",
             "programming by demonstration", "deep research", "termux api", "llama.cpp android", "litert", "mlkit", "ime android")),
     )
-
-    /** Temas para la sección «Mejoras para NEXUS» y la parte de la aplicación a la que ayudarían. */
-    val nexusParts: List<Pair<Regex, String>> = listOf(
-        Regex("gui agent|computer use|phone agent|android agent|ui grounding|screen understanding|accessibility") to "Agente y control de pantalla (AgentRunner, NexusAccessibilityService)",
-        Regex("ocr|vision|vlm|multimodal|image") to "Lectura de pantalla y OCR (ScreenReader, Ocr)",
-        Regex("memory|embedding|vector|semantic") to "Memoria (MemoryRanker, MemoryExtractor)",
-        Regex("token|compression|context|prompt cach") to "Ahorro de tokens (ContextBuilder, Compressor, caché)",
-        Regex("speech recognition|speech to text|asr|whisper|dictation") to "Dictado (Listener)",
-        Regex("text to speech|tts|speech synthesis|voice") to "Voz de salida (Speaker)",
-        Regex("demonstration|record and replay|macro|automation|workflow|tasker") to "Habilidades aprendidas y rutinas (SkillRunner, Routines)",
-        Regex("deep research|web research|scrap|browser|crawler") to "Investigación web (ResearchEngine, WebReader)",
-        Regex("termux|shell|terminal") to "Terminal (Termux, CommandReviewer)",
-        Regex("gguf|llama cpp|litert|on device|local llm|small language model|offline") to "Modelos locales pequeños (hoy no existe: sería una pieza nueva)",
-        Regex("keyboard|ime|input method") to "Teclado propio (hoy no existe: sería una pieza nueva)",
-    )
 }

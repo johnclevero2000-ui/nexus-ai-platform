@@ -26,6 +26,8 @@ interface Supervisor {
     fun onStep(number: Int, description: String)
     fun onPlan(plan: List<String>, stage: Int) = Unit
     fun onAlert() = Unit
+    /** Cómo acabó un paso: «acción → comprobado…», «→ FALLÓ…», «→ NO se hizo…». */
+    fun onOutcome(note: String) = Unit
 }
 
 sealed interface AgentResult {
@@ -154,11 +156,12 @@ class AgentRunner(
         return AgentResult.Stopped("Llegué al límite de $maxSteps pasos sin terminar")
     }
 
-    private fun progress(note: String) { history += note; troubles = 0 }
+    private fun progress(note: String) { history += note; troubles = 0; supervisor.onOutcome(note) }
 
     private fun stumble(note: String) {
         troubles++
         history += note
+        supervisor.onOutcome(note)
         if (troubles == 2) history += "Van dos tropiezos seguidos: cambia de estrategia y actualiza el plan."
     }
 

@@ -43,7 +43,7 @@ data class Project(
     val canonical: String get() = Canonical.of(url)
 }
 
-data class Asset(val id: String, val name: String, val size: Long, val digest: String = "", val url: String = "", val downloads: Int? = null) {
+data class Asset(val id: String, val name: String, val size: Long, val digest: String = "", val url: String = "", val downloads: Int? = null, /** Cuándo se subió: puede ser después de publicar la versión. */ val createdAt: Long? = null) {
     val isApk get() = name.endsWith(".apk", true) || name.endsWith(".apks", true) || name.endsWith(".xapk", true)
     /** Un APK para otra arquitectura no sirve en un Samsung actual. */
     val fitsArm64 get() = isApk && !Regex("x86|armeabi|armv7|arm-v7|mips", RegexOption.IGNORE_CASE).containsMatchIn(name) || isApk && name.contains("arm64", true)

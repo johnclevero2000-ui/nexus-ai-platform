@@ -148,5 +148,6 @@ class LocalPlanner private constructor(private val steps: List<Step>, private va
         }
     }
 
+    val route: List<Step> get() = steps
     val plan: List<String> get() = steps.map { describe(it).replaceFirstChar(Char::uppercase) }
 }

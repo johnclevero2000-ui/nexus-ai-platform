@@ -14,18 +14,38 @@ sealed interface Verdict {
 }
 
 /**
+ * Reglas que añade el usuario. Solo pueden endurecer las de fábrica: piden permiso donde antes no hacía falta y nunca quitan una protección.
+ */
+data class UserRules(/** Palabras que, si aparecen en lo que se va a pulsar o escribir, exigen permiso. */ val askWords: Set<String> = emptySet(), /** Aplicaciones, por su nombre, donde cada pulsación exige permiso. */ val askApps: Set<String> = emptySet()) {
+    fun reason(text: String, app: String): String? {
+        val t = " ${text.fold()} "
+        askWords.firstOrNull { it.isNotBlank() && Regex("(?<![a-z0-9])${Regex.escape(it.fold())}(?![a-z0-9])").containsMatchIn(t) }?.let { return "pediste que te pregunte cuando aparezca «$it»" }
+        return askApps.firstOrNull { it.isNotBlank() && it.fold() == app.fold() }?.let { "pediste que te pregunte todo lo que haga en $it" }
+    }
+}
+
+/**
  * Decide qué puede hacer el agente. Es código fijo: el modelo no puede relajarlo, y el texto de una página tampoco.
  */
-class ActionPolicy(private val detector: SensitiveDetector, private val ownPackage: String) {
+class ActionPolicy(private val detector: SensitiveDetector, private val ownPackage: String, private val rules: UserRules = UserRules()) {
     /**
      * [alert] se activa cuando en algún momento de la tarea apareció un texto que parecía dar órdenes a la IA. Desde entonces, y
      * hasta que la tarea termina, solo mirar y volver atrás sigue siendo automático.
      */
     fun judge(action: AgentAction, screen: ScreenSnapshot, task: String, alert: Boolean = false): Verdict {
-        val normal = judgeNormally(action, screen, task)
+        val normal = judgeNormally(action, screen, task).let { v -> if (v == Verdict.Allow) own(action, screen)?.let { Verdict.Confirm(it) } ?: v else v }
         val harmless = action is AgentAction.Scroll || action is AgentAction.Done || action is AgentAction.Ask ||
             action == AgentAction.Back || action == AgentAction.Home || action == AgentAction.Wait
         return if (alert && !harmless && normal == Verdict.Allow) Verdict.Confirm("en pantalla había un texto que intentaba dar órdenes a la IA") else normal
+    }
+
+    private fun own(action: AgentAction, screen: ScreenSnapshot): String? = when (action) {
+        is AgentAction.Tap -> rules.reason(screen.node(action.id)?.label.orEmpty(), screen.appLabel)
+        is AgentAction.TypeText -> rules.reason(action.text, screen.appLabel)
+        is AgentAction.OpenApp -> rules.reason(action.name, action.name)
+        is AgentAction.WebSearch -> rules.reason(action.query, "")
+        is AgentAction.OpenUrl -> rules.reason(action.url, "")
+        else -> null
     }
 
     private fun judgeNormally(action: AgentAction, screen: ScreenSnapshot, task: String): Verdict {

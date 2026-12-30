@@ -1,50 +1,7 @@
 package com.nexus.os.core.radar
 
 import com.nexus.os.core.util.fold
-import kotlin.math.ln
 import kotlin.math.roundToInt
-
-/** Medición real de un proyecto en un momento. */
-data class Snapshot(val at: Long, val stars: Int, val forks: Int)
-
-object Growth {
-    const val HOUR = 3_600_000L
-    val WINDOWS = listOf("1 hora" to HOUR, "6 horas" to 6 * HOUR, "24 horas" to 24 * HOUR, "7 días" to 168 * HOUR)
-
-    /**
-     * Estrellas ganadas en [window], o null si no hay mediciones suficientes. Nunca se extrapola: hace falta una medición de hace al menos ese
-     * tiempo y no mucho más antigua. La única excepción es un hecho, no una estimación: un proyecto recién creado empezó con cero.
-     */
-    fun stars(points: List<Snapshot>, window: Long, createdAt: Long?, now: Long): Int? = delta(points, window, createdAt, now) { it.stars }
-    fun forks(points: List<Snapshot>, window: Long, createdAt: Long?, now: Long): Int? = delta(points, window, createdAt, now) { it.forks }
-
-    private fun delta(points: List<Snapshot>, window: Long, createdAt: Long?, now: Long, value: (Snapshot) -> Int): Int? {
-        val sorted = points.sortedBy { it.at }
-        val last = sorted.lastOrNull() ?: return null
-        // Una medición vieja no dice nada de la ventana actual.
-        if (now - last.at > maxOf(window / 2, HOUR)) return null
-        if (createdAt != null && last.at - createdAt <= window) return value(last)
-        val from = last.at - window
-        val base = sorted.lastOrNull { it.at <= from + window / 10 && it.at >= from - window / 2 } ?: return null
-        return value(last) - value(base)
-    }
-
-    /**
-     * Impulso de 0 a 1 para descubrir lo que empieza a crecer, aunque tenga pocas estrellas. Compara lo ganado con el tamaño y premia la juventud.
-     * Null si no hay datos.
-     */
-    fun momentum(points: List<Snapshot>, createdAt: Long?, pushedAt: Long?, now: Long): Double? {
-        val last = points.maxByOrNull { it.at } ?: return null
-        val rates = WINDOWS.mapNotNull { (_, w) -> stars(points, w, createdAt, now)?.let { gained -> gained to (if (createdAt != null && last.at - createdAt < w) maxOf(last.at - createdAt, HOUR) else w) } }
-        if (rates.isEmpty()) return null
-        val perDay = rates.maxOf { (g, w) -> g.toDouble() * 24 * HOUR / w }
-        val speed = (ln(1 + maxOf(0.0, perDay)) / ln(1 + 200.0)).coerceIn(0.0, 1.0)
-        val relative = (perDay / (last.stars + 10)).coerceIn(0.0, 1.0)
-        val young = if (createdAt == null) 0.0 else (1 - (now - createdAt) / (60.0 * RadarFilter.DAY)).coerceIn(0.0, 1.0)
-        val alive = if (pushedAt != null && now - pushedAt < 7 * RadarFilter.DAY) 1.0 else 0.0
-        return (0.55 * speed + 0.25 * relative + 0.12 * young + 0.08 * alive).coerceIn(0.0, 1.0)
-    }
-}
 
 /** ¿Sirve en un Android sin root con 8 GB? Se decide con lo que hay a la vista y se dice en qué se basa. */
 data class Compatibility(val level: Level, val why: String) {
@@ -74,19 +31,45 @@ data class Compatibility(val level: Level, val why: String) {
     }
 }
 
-data class Weights(val interest: Int = 30, val novelty: Int = 20, val growth: Int = 15, val compatibility: Int = 15, val docs: Int = 10, val releases: Int = 10) { val total get() = interest + novelty + growth + compatibility + docs + releases }
+/** Cuánto cuenta cada puntuación en el total. Se reparten siempre sobre 100. */
+data class Weights(val interest: Int = 30, val novelty: Int = 15, val growth: Int = 10, val compatibility: Int = 15, val docs: Int = 5, val utility: Int = 15, val maturity: Int = 5, val nexus: Int = 5) {
+    val list get() = listOf(interest, novelty, growth, compatibility, docs, utility, maturity, nexus)
+    val total get() = list.sum()
+}
 
 data class Bands(val top: Int = 90, val high: Int = 75, val mid: Int = 60, val low: Int = 40) {
     fun label(score: Int) = when { score >= top -> "Prioridad máxima"; score >= high -> "Muy interesante"; score >= mid -> "Interesante"; score >= low -> "Revisión opcional"; else -> "Baja prioridad" }
     fun problem(): String? = if (top in 1..100 && high in 1..<top && mid in 1..<high && low in 0..<mid) null else "Los umbrales tienen que ir de mayor a menor, entre 0 y 100"
 }
 
-data class Part(val name: String, val points: Int, val max: Int, val why: String, /** Falso si no había datos y se puso un valor neutro. */ val known: Boolean = true)
-data class Score(val total: Int, val parts: List<Part>) { val missing get() = parts.filter { !it.known }.map { it.name } }
+/** Una puntuación independiente. [value] va de 0 a 100 y es null si no hay datos: entonces no cuenta, ni a favor ni en contra. */
+data class Part(val name: String, val points: Int, val max: Int, val why: String, val value: Int?) { val known get() = value != null }
+/** Resta con motivo comprobado. */
+data class Penalty(val points: Int, val why: String)
+data class Score(val total: Int, val parts: List<Part>, val penalties: List<Penalty> = emptyList()) {
+    val missing get() = parts.filter { !it.known }.map { it.name }
+    /** «+30 Coincide con…». Suman exactamente el total y solo aparece lo comprobado. */
+    val lines: List<Pair<Int, String>> get() = parts.filter { it.known && it.points > 0 }.sortedByDescending { it.points }.map { it.points to "${it.name}: ${it.why}" } + penalties.map { -it.points to it.why }
+}
+
+/** Lo que se sabe de un proyecto además de sus datos públicos. */
+data class Evidence(
+    val points: List<Snapshot> = emptyList(), /** Null = todavía no se miraron. */ val releases: List<Release>? = null, /** Cuántos proyectos de otros dueños tienen la misma descripción. */ val twins: Int = 0,
+    /** Resultado del motor de compatibilidad, si se pudo comprobar algo concreto. */ val light: Light? = null, val lightWhy: String = "", val model: ModelInfo? = null,
+)
 
 /** Puntuación local de 0 a 100. No gasta tokens, no mide seguridad y explica cada punto. */
 object Relevance {
-    fun score(p: Project, interests: List<Interest>, points: List<Snapshot>, releases: List<Release>?, taste: Map<String, Double>, w: Weights, now: Long): Score {
+    private fun r(p: String) = Regex("(?<![a-z0-9])(?:$p)(?![a-z0-9])")
+    private val OFFLINE = r("offline|on device|fully local|runs? locally|self hosted|sin conexion")
+    private val LIST = r("awesome|curated list|cheat ?sheet|interview questions|my portfolio|portfolio website|homework|assignment|course ?work|class project|college project|final year project|practice repo|test repo|hello world|learning project|tutorial|dotfiles|profile readme")
+    private val SPAM = r("casino|betting|slots?|viagra|airdrops?|giveaway|free robux|v ?bucks|gift ?cards?|seo services|onlyfans|followers? bot|account generator|token grabber|cracked?|keygen|premium unlocked|mod apk")
+    private val BAIT = r("bit ly|tinyurl com|cutt ly|adf ly|linkvertise com|mediafire com|mega nz|t me/joinchat|discord gg")
+    private val OPEN = Regex("^(?:mit|apache|bsd|gpl|lgpl|agpl|mpl|isc|unlicense|cc0|0bsd|bsl-1|epl|zlib|gemma|llama)", RegexOption.IGNORE_CASE)
+    fun free(license: String) = OPEN.containsMatchIn(license)
+
+    fun score(p: Project, interests: List<Interest>, e: Evidence, taste: Map<String, Double>, w: Weights, now: Long): Score {
+        val releases = e.releases
         val hits = interests.mapNotNull { i -> if (Words.contains(p.text, i.phrase)) i to 1.0 else if (Words.matches(p.text, i.phrase)) i to 0.8 else if (i.phrase.equals(p.language, true)) i to 0.7 else null }
             .sortedByDescending { it.first.tier.weight * it.second }
         val best = hits.firstOrNull()?.let { it.first.tier.weight * it.second } ?: 0.0
@@ -95,38 +78,88 @@ object Relevance {
         val interestWhy = (if (hits.isEmpty()) "No coincide con tus temas" else "Coincide con ${hits.take(3).joinToString(", ") { "«${it.first.phrase}»" }}") +
             (if (learned > 0.1) ". Se parece a lo que te interesa" else if (learned < -0.1) ". Se parece a lo que descartas" else "")
 
-        val age = p.createdAt?.let { now - it }
+        val age = p.createdAt?.let { (now - it).coerceAtLeast(0) }
         val recentRelease = releases?.mapNotNull { it.publishedAt }?.maxOrNull()?.let { now - it }
-        val novelty = maxOf(
-            when { age == null -> 0.5; age < 1 * RadarFilter.DAY -> 1.0; age < 3 * RadarFilter.DAY -> 0.9; age < 7 * RadarFilter.DAY -> 0.75; age < 30 * RadarFilter.DAY -> 0.45; age < 120 * RadarFilter.DAY -> 0.2; else -> 0.05 },
+        val novelty = if (age == null && recentRelease == null) null else maxOf(
+            when { age == null -> 0.0; age < 1 * RadarFilter.DAY -> 1.0; age < 3 * RadarFilter.DAY -> 0.9; age < 7 * RadarFilter.DAY -> 0.75; age < 30 * RadarFilter.DAY -> 0.45; age < 120 * RadarFilter.DAY -> 0.2; else -> 0.05 },
             if (recentRelease != null && recentRelease < 3 * RadarFilter.DAY) 0.7 else if (recentRelease != null && recentRelease < 14 * RadarFilter.DAY) 0.45 else 0.0,
         )
-        val noveltyWhy = when { age == null -> "La fuente no dice cuándo se creó"; recentRelease != null && recentRelease < 14 * RadarFilter.DAY && age > 14 * RadarFilter.DAY -> "Publicó una versión hace ${Ago.text(recentRelease)}"; else -> "Creado hace ${Ago.text(age)}" }
+        val noveltyWhy = when { novelty == null -> "La fuente no dice cuándo se creó"; recentRelease != null && recentRelease < 14 * RadarFilter.DAY && (age == null || age > 14 * RadarFilter.DAY) -> "Publicó una versión hace ${Ago.text(recentRelease)}"; else -> "Creado hace ${Ago.text(age!!)}" }
 
-        val momentum = Growth.momentum(points, p.createdAt, p.pushedAt, now)
-        // Sin historial se da la mitad: un proyecto nuevo no tiene la culpa de no haber sido medido.
-        val growth = momentum?.let { maxOf(it, if (age != null && age < 2 * RadarFilter.DAY) 0.4 else 0.0) } ?: 0.5
-        val growthWhy = if (momentum == null) "Datos insuficientes: hace falta medirlo más tiempo" else Growth.WINDOWS.mapNotNull { (n, ms) -> Growth.stars(points, ms, p.createdAt, now)?.let { "+$it en $n" } }.joinToString(", ").ifEmpty { "Sin cambios medidos" }
+        val g = Growth.report(e.points, p.createdAt, now)
+        // Las estrellas desde que nació solo dicen algo si ya pasaron unas horas y alguien lo vio.
+        val measured = g.measured || g.created != null && g.created.ms < 14 * Growth.DAY && g.created.stars > 0
+        val growth = if (measured) Growth.momentum(e.points, p.createdAt, p.pushedAt, now) else null
+        val growthWhy = when {
+            growth == null -> "Datos insuficientes: hace falta medirlo más tiempo"
+            g.measured -> Growth.WINDOWS.mapNotNull { (n, ms) -> g.window(ms)?.let { "${if (it >= 0) "+" else ""}$it en $n" } }.joinToString(", ")
+            else -> "+${g.created!!.stars} desde su creación, hace ${Ago.text(g.created.ms)}"
+        }
 
         val fit = Compatibility.of(p, releases.orEmpty())
-        val fitValue = when (fit.level) { Compatibility.Level.YES -> 1.0; Compatibility.Level.PARTIAL -> 0.65; Compatibility.Level.UNKNOWN -> 0.4; Compatibility.Level.NO -> 0.0 }
+        val fitValue = when (e.light) { Light.GREEN -> 1.0; Light.YELLOW -> if (fit.level == Compatibility.Level.YES) 0.85 else 0.6; Light.RED -> 0.0; else -> when (fit.level) { Compatibility.Level.YES -> 0.85; Compatibility.Level.PARTIAL -> 0.55; Compatibility.Level.NO -> 0.0; Compatibility.Level.UNKNOWN -> null } }
+        val fitWhy = e.lightWhy.takeIf { it.isNotEmpty() && e.light != null && e.light != Light.GRAY } ?: fit.why
 
         val docs = (if (p.description.length > 25) 0.45 else if (p.description.isNotEmpty()) 0.2 else 0.0) + (if (p.topics.isNotEmpty()) 0.2 else 0.0) + (if (p.license.isNotEmpty() && p.license != "NOASSERTION") 0.2 else 0.0) + (if (p.homepage.isNotEmpty()) 0.15 else 0.0)
         val docsWhy = listOf("descripción" to p.description.isNotEmpty(), "temas" to p.topics.isNotEmpty(), "licencia" to p.license.isNotEmpty(), "página propia" to p.homepage.isNotEmpty()).let { l ->
             "Tiene " + l.filter { it.second }.joinToString(", ") { it.first }.ifEmpty { "nada" } + l.filter { !it.second }.let { m -> if (m.isEmpty()) "" else ". Falta " + m.joinToString(", ") { it.first } } }
 
-        val usable = when { releases == null -> if (p.source == SourceId.FDROID) 1.0 else 0.4; releases.any { r -> r.assets.any { it.fitsArm64 } } -> 1.0; releases.any { it.apks.isNotEmpty() } -> 0.8; releases.isNotEmpty() -> 0.7; else -> 0.15 }
-        val usableWhy = when { releases == null && p.source == SourceId.FDROID -> "Se instala desde F-Droid"; releases == null -> "Todavía no miré sus publicaciones"; releases.any { it.apks.isNotEmpty() } -> "Publica APK"; releases.isNotEmpty() -> "Publica versiones, sin APK"; else -> "No publica versiones" }
+        val useful = mutableListOf<Pair<Double, String>>()
+        when {
+            p.source == SourceId.FDROID -> useful += 0.7 to "se instala desde F-Droid"
+            releases?.any { r -> r.assets.any { it.fitsArm64 } } == true -> useful += 0.7 to "publica una APK"
+            releases?.any { it.apks.isNotEmpty() } == true -> useful += 0.4 to "publica una APK, para otra arquitectura"
+            e.model?.formats?.any { it == "GGUF" || it == "LiteRT" } == true -> useful += 0.6 to "trae archivos listos para usar en local"
+            releases?.isNotEmpty() == true -> useful += 0.5 to "publica versiones"
+        }
+        if (OFFLINE.containsMatchIn(p.text)) useful += 0.2 to "dice funcionar sin conexión"
+        if (free(p.license)) useful += 0.15 to "es de código abierto"
+        if (Classifier.of(p).any { it in setOf(Category.AGENT, Category.AUTOMATION, Category.KEYBOARD, Category.DEV, Category.PRODUCTIVITY) }) useful += 0.15 to "es una herramienta"
+        val listing = LIST.containsMatchIn(p.text)
+        val utility = if (listing) 0.05 else useful.sumOf { it.first }.coerceAtMost(1.0)
+        val utilityWhy = if (listing) "Parece una lista, un curso o una práctica, no una herramienta" else useful.joinToString(", ") { it.second }.replaceFirstChar(Char::uppercase).ifEmpty { "Nada comprobado que se pueda usar ya" } + (if (releases == null && p.source == SourceId.GITHUB) ". Todavía no miré sus publicaciones" else "")
 
-        val f = 100.0 / w.total.coerceAtLeast(1)
-        fun part(name: String, v: Double, max: Int, why: String, known: Boolean = true) = Part(name, (v * max * f).roundToInt(), (max * f).roundToInt(), why, known)
-        val parts = listOf(
-            part("Tus intereses", interest, w.interest, interestWhy), part("Novedad", novelty, w.novelty, noveltyWhy, age != null), part("Crecimiento", growth, w.growth, growthWhy, momentum != null),
-            part("Compatibilidad", fitValue, w.compatibility, fit.why, fit.level != Compatibility.Level.UNKNOWN), part("Documentación", docs.coerceAtMost(1.0), w.docs, docsWhy), part("Versiones", usable, w.releases, usableWhy, releases != null || p.source == SourceId.FDROID),
+        val solid = mutableListOf<Pair<Double, String>>()
+        releases?.filter { !it.prerelease }?.size?.let { if (it > 1) solid += 0.4 to "$it versiones estables o más" else if (it == 1) solid += 0.25 to "una versión estable" }
+        if (age != null && age > 30 * RadarFilter.DAY && p.pushedAt != null && now - p.pushedAt < 60 * RadarFilter.DAY) solid += 0.25 to "se mantiene desde hace ${Ago.text(age)}"
+        p.stars?.let { if (it >= 500) solid += 0.25 to "$it estrellas" else if (it >= 50) solid += 0.15 to "$it estrellas" }
+        p.forks?.let { if (it >= 10) solid += 0.1 to "$it copias" }
+        val maturity = solid.sumOf { it.first }.coerceAtMost(1.0)
+        val maturityWhy = solid.joinToString(", ") { it.second }.replaceFirstChar(Char::uppercase).ifEmpty { "Es demasiado reciente para saberlo" }
+
+        val area = Lab.areas(p).firstOrNull()
+        val nexus = if (area == null) 0.0 else 0.5 + (if (p.language in setOf("Kotlin", "Java")) 0.25 else 0.0) + (if (free(p.license) && !License.of(p.license).copyleft) 0.25 else 0.0)
+        val nexusWhy = area?.let { "Podría servir para ${it.label.lowercase()}" + if (p.language in setOf("Kotlin", "Java")) ", y está en ${p.language}" else "" } ?: "No encaja en ninguna parte de NEXUS"
+
+        val raw = listOf(
+            Triple("Relevancia personal", interest, interestWhy) to w.interest, Triple("Novedad", novelty, noveltyWhy) to w.novelty, Triple("Utilidad práctica", utility, utilityWhy) to w.utility, Triple("Compatibilidad", fitValue, fitWhy) to w.compatibility,
+            Triple("Crecimiento", growth, growthWhy) to w.growth, Triple("Madurez técnica", maturity.takeIf { age != null || releases != null || p.stars != null }, maturityWhy) to w.maturity, Triple("Documentación", docs.coerceAtMost(1.0), docsWhy) to w.docs, Triple("Potencial para NEXUS", nexus, nexusWhy) to w.nexus,
         )
+        // Lo que no se sabe no suma ni resta: los 100 puntos se reparten entre lo que sí se pudo comprobar.
+        val f = 100.0 / raw.filter { it.first.second != null }.sumOf { it.second }.coerceAtLeast(1)
+        val parts = raw.map { (x, max) -> Part(x.first, ((x.second ?: 0.0) * max * f).roundToInt(), if (x.second == null) 0 else (max * f).roundToInt(), x.third, x.second?.let { (it * 100).roundToInt() }) }
+        val penalties = penalties(p, e, listing, now).toMutableList()
+        val sum = parts.sumOf { it.points } - penalties.sumOf { it.points }
         // Lo que no tiene nada que ver con los intereses no puede colarse arriba solo por ser nuevo y tener APK.
-        val cap = if (hits.isEmpty() && learned <= 0.1) 58 else 100
-        return Score(parts.sumOf { it.points }.coerceIn(0, cap), parts)
+        if (hits.isEmpty() && learned <= 0.1 && sum > OFF_TOPIC) penalties += Penalty(sum - OFF_TOPIC, "No tiene que ver con tus temas")
+        val total = parts.sumOf { it.points } - penalties.sumOf { it.points }
+        // Redondear ocho sumandos puede dar 101: se quita del mayor para que las cuentas cuadren.
+        val fixed = if (total > 100) parts.toMutableList().also { l -> val i = l.indices.maxBy { l[it].points }; l[i] = l[i].copy(points = l[i].points - (total - 100)) } else parts
+        return Score(total.coerceIn(0, 100), fixed, penalties)
+    }
+    const val OFF_TOPIC = 58
+
+    fun penalties(p: Project, e: Evidence, listing: Boolean, now: Long): List<Penalty> = buildList {
+        // GitHub calcula el tamaño con retraso, a veces de días: cero solo significa vacío si además nadie subió nada, o si ya pasó tiempo de sobra.
+        val untouched = p.createdAt != null && p.pushedAt != null && p.pushedAt - p.createdAt < 5_000 && now - p.createdAt > 6 * Growth.HOUR
+        if (p.source == SourceId.GITHUB && p.sizeKb == 0 && (untouched || p.createdAt == null || now - p.createdAt > 4 * Growth.DAY)) add(Penalty(20, "El repositorio está vacío"))
+        if (p.description.isEmpty() && p.source != SourceId.HUGGING_FACE) add(Penalty(6, "No explica qué es"))
+        if (e.twins > 0 && p.description.length > 20) add(Penalty(if (e.twins > 2) 20 else 10, "Su descripción es idéntica a la de ${if (e.twins == 1) "otro proyecto" else "otros ${e.twins} proyectos"}"))
+        if (SPAM.containsMatchIn(p.text)) add(Penalty(40, "Usa términos propios de spam o programas pirateados"))
+        else if (BAIT.containsMatchIn((p.description + " " + p.homepage).fold().replace('.', ' '))) add(Penalty(15, "Lleva a un enlace acortado o a una descarga fuera de la fuente"))
+        if (p.archived) add(Penalty(15, "Está archivado: ya no se mantiene")) else if (p.pushedAt != null && now - p.pushedAt > 365 * RadarFilter.DAY) add(Penalty(12, "Lleva más de un año sin cambios"))
+        if (p.fork) add(Penalty(if ((p.stars ?: 0) < 3) 20 else 8, "Es una copia (fork) de otro proyecto"))
+        if (listing) add(Penalty(8, "Parece una lista, un curso o una práctica"))
     }
 }
 

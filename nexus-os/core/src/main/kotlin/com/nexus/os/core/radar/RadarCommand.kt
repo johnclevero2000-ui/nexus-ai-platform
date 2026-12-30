@@ -6,7 +6,7 @@ import com.nexus.os.core.util.fold
 /** Lo que se le puede pedir al radar hablando o escribiendo. Lista cerrada, con parámetros ya validados. */
 sealed interface RadarCommand {
     data class Search(val words: List<String>, val days: Int?, val android: Boolean, val note: String = "") : RadarCommand
-    data class Watch(val name: String, val words: List<String>, val android: Boolean) : RadarCommand
+    data class Watch(val name: String, val words: List<String>, val android: Boolean, val apk: Boolean = false) : RadarCommand
     /** [ref] nulo = el proyecto que se está viendo. */
     data class FollowProject(val ref: String?) : RadarCommand
     data class FollowUser(val login: String) : RadarCommand
@@ -15,6 +15,12 @@ sealed interface RadarCommand {
     data class Compare(val refs: List<String>, val count: Int) : RadarCommand
     data class ClaudeBrief(val ref: String?) : RadarCommand
     data object WhileAway : RadarCommand
+    /** «Los mejores proyectos de hoy». */
+    data class Best(val kind: TopKind) : RadarCommand
+    /** Modelos de Hugging Face. [fit]: solo los que podrían funcionar en este teléfono. */
+    data class NewModels(val fit: Boolean, val words: List<String>, val online: Boolean) : RadarCommand
+    /** APK encontradas hace poco. */
+    data object NewApks : RadarCommand
     data object Summary : RadarCommand
     data object Status : RadarCommand
     data object SyncNow : RadarCommand
@@ -26,6 +32,8 @@ object RadarCommands {
     private val SEARCH = Regex("^(?:busca|buscar|buscame|encuentra|encuentrame|muestrame|muestra|ensename|dime|hay|que) (?:unas? |unos |algun\\w* |los |las |mas |nuev[oa]s |buen[oa]s )*($THING)\\b(.*)$")
     private val ELSEWHERE = Regex(" en (?:youtube|whatsapp|facebook|instagram|tiktok|play store|internet|google|la web|la red|mis archivos|ajustes|chrome)\\b")
     private val WATCH = Regex("^(?:avisa|avisame|notificame|alertame)(?:me)? (?:cuando|si) (?:aparezcan?|salgan?|haya|publiquen|se publiquen?|encuentres|lancen) (?:un[oa]?s? |algun\\w* |el |la )?(?:nuev[oa]s? )?(.+)$")
+    private val BEST = Regex("(?:los |las |lo )?mejor(?:es)? (?:proyectos?|aplicaciones|apps|modelos?|herramientas?|repositorios?|para mi|de hoy|de la semana)|\\btop (?:10|diez)\\b")
+    private val MODELS = Regex("^(?:busca|buscar|buscame|encuentra|muestra|muestrame|investiga|dime|que|hay)\\b.{0,20}\\bmodelos?\\b.{0,60}(?:hugging ?face|funcion\\w+ en|para (?:mi )?(?:celular|telefono|samsung|android)|nuevos|publicad)|\\bnuevos modelos\\b")
     private val HERE = Regex("\\b(?:este|esta|ese|esa) (?:proyecto|repositorio|repo|aplicacion|app|caracteristica|herramienta|funcion)\\b")
     private val NEW_VERSION = Regex("^(?:apk|version|actualizacion|publicacion|release)\\b")
     private val AWAY = Regex("(?:mientras|cuando) (?:estaba |yo )?(?:dorm|durm|no estaba|estuve)|\\banoche\\b|esta noche pasada|desde la ultima vez")
@@ -61,8 +69,14 @@ object RadarCommands {
             Regex("^(?:actualiza|sincroniza|busca (?:ahora )?(?:en|con)|lanza|activa) (?:el )?radar$").matches(s) -> return RadarCommand.SyncNow
             Regex("^(?:dame |hazme |quiero )?(?:un |el )?resumen (?:del|de) (?:el )?radar$").matches(s) -> return RadarCommand.Summary
         }
+        if (WATCH.find(s)?.groupValues?.get(1)?.let { Regex("^(?:apks?|aplicacion(?:es)?(?: android)?)$").matches(it) } == true && refs.isEmpty()) return RadarCommand.Watch("APK nuevas para Android", listOf("android app", "android client", "apk", "jetpack compose"), true, apk = true)
+        BEST.find(s)?.let { m -> return RadarCommand.Best(when { "modelo" in s -> TopKind.LOCAL; "root" in s -> TopKind.NO_ROOT; "nexus" in s -> TopKind.NEXUS; "android" in s || "celular" in s -> TopKind.ANDROID; Regex("\\bia\\b|inteligencia").containsMatchIn(s) -> TopKind.AI; "gratis" in s || "gratuit" in s -> TopKind.FREE; "semana" in s -> TopKind.WEEK; "24 horas" in s -> TopKind.H24; else -> TopKind.DAY }) }
+        if (Regex("(?:muestra|muestrame|que|hay|ensename|dime|busca)(?: las| hay)?(?: nuevas)? apks?(?: nuevas| recientes)?(?: de hoy)?").matches(s)) return RadarCommand.NewApks
+        if (MODELS.containsMatchIn(s) && !ELSEWHERE.containsMatchIn(s.replace("hugging face", ""))) return RadarCommand.NewModels(Regex("celular|telefono|samsung|movil|android|\\d+ ?gb|local").containsMatchIn(s), words(s.replace(Regex("hugging ?face|investiga\\w*|modelos?|publicad[oa]s"), " ")).filter { it !in setOf("ai", "android", "local llm", "llm", "local") && it.length > 2 }, "hugging" in s || "investiga" in s)
+        if (Regex("herramientas?|proyectos?|ideas").containsMatchIn(s) && Regex("mejorar (?:tu (?:propio )?(?:funcionamiento|codigo)|te\\b)|mejorarte").containsMatchIn(s)) return RadarCommand.Improvements("")
         if (Regex("\\b(?:instruccion|prompt|texto) para claude\\b").containsMatchIn(s)) return RadarCommand.ClaudeBrief(refs.firstOrNull())
         if (AWAY.containsMatchIn(s) && Regex("proyectos?|novedades|repositorios?|radar|aparec").containsMatchIn(s)) return RadarCommand.WhileAway
+        if (Regex("^(?:genera|crea|haz|prepara)(?:me)? (?:una |un )?(?:instruccion|prompt)(?: para claude(?: code)?)?$").matches(s)) return RadarCommand.ClaudeBrief(null)
         if (s.startsWith("compara") && (refs.size > 1 || Regex("proyectos?|repositorios?").containsMatchIn(s))) return RadarCommand.Compare(refs, Regex("\\b(\\d)\\b").find(s)?.value?.toInt() ?: if ("dos" in s.split(' ')) 2 else if ("cuatro" in s) 4 else 3)
         if (ANALYZE.containsMatchIn(s) || s.startsWith("analiza") && refs.isNotEmpty()) return RadarCommand.Analyze(refs.firstOrNull())
         Regex("^(?:sigue|seguir|empieza a seguir) (?:a |al (?:desarrollador|usuario) |el (?:proyecto|repositorio) )?(.+?)(?: en (?:github|el radar))?$").find(s)?.let { m ->

@@ -41,19 +41,20 @@ object FilterCodec {
 
 /** La ficha y la revisión de riesgos, para no volver a pedirlas a internet. */
 object ReviewCodec {
-    data class Saved(val facts: List<Fact>, val risk: RiskReport, val readme: String, val changes: String, val brief: Brief.Proposal?)
+    data class Saved(val facts: List<Fact>, val risk: RiskReport, val readme: String, val changes: String, val brief: Brief.Proposal?, val references: List<String> = emptyList(), val minSdk: Int? = null)
 
     fun encode(s: Saved): String = buildJsonObject {
         putJsonArray("facts") { s.facts.forEach { f -> addJsonObject { put("l", f.label); put("v", f.value); put("o", f.origin.name); put("s", f.source) } } }
         put("risk", s.risk.level.name); list("signals", s.risk.signals); list("reviewed", s.risk.reviewed); list("pending", s.risk.pending); put("readme", s.readme); put("changes", s.changes)
-        s.brief?.let { list("brief", listOf(it.gives, it.improves, it.requirements, it.license, it.difficulty, it.resources, it.risks, it.savings, it.advice)) }
+        s.brief?.let { list("brief", listOf(it.gives, it.improves, it.requirements, it.license, it.difficulty, it.resources, it.risks, it.savings, it.advice, it.problem, it.reusable, it.dependencies, it.benefit)) }; list("refs", s.references); s.minSdk?.let { put("minSdk", it) }
     }.toString()
 
     fun decode(t: String): Saved? = parse(t)?.let { o ->
         val b = o.l("brief")
         Saved(o.o("facts").map { Fact(it.s("l"), it.s("v"), Origin.entries.firstOrNull { x -> x.name == it.s("o") } ?: Origin.MISSING, it.s("s")) },
             RiskReport(RiskLevel.entries.firstOrNull { it.name == o.s("risk") } ?: RiskLevel.INSUFFICIENT, o.l("signals"), o.l("reviewed"), o.l("pending")), o.s("readme"), o.s("changes"),
-            if (b.size == 9) Brief.Proposal(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8]) else null)
+            // Las fichas de versiones anteriores tenían nueve apartados.
+            if (b.size >= 9) Brief.Proposal(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b.getOrElse(9) { "" }, b.getOrElse(10) { "" }, b.getOrElse(11) { "" }, b.getOrElse(12) { "" }) else null, o.l("refs"), o.i("minSdk"))
     }
 }
 

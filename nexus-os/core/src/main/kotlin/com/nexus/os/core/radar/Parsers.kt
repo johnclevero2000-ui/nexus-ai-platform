@@ -67,7 +67,7 @@ object Parsers {
     fun githubReleases(body: String): List<Release> = arr(body).mapNotNull { (it as? JsonObject)?.let(::release) }
     private fun release(o: JsonObject): Release? = if (o.b("draft") || o.s("id").isEmpty()) null else Release(
         o.s("id"), o.s("tag_name").clip(60), clean(o.s("name"), 120), time(o.s("published_at")), o.b("prerelease"), InjectionGuard.clean(o.s("body")).text.clip(4_000), link(o.s("html_url")),
-        o.a("assets").mapNotNull { it as? JsonObject }.take(40).map { a -> Asset(a.s("id"), a.s("name").clip(120), a.n("size")?.toLong() ?: 0, a.s("digest").clip(80), link(a.s("browser_download_url")), a.n("download_count")?.toInt()) },
+        o.a("assets").mapNotNull { it as? JsonObject }.take(40).map { a -> Asset(a.s("id"), a.s("name").clip(120), a.n("size")?.toLong() ?: 0, a.s("digest").clip(80), link(a.s("browser_download_url")), a.n("download_count")?.toInt(), time(a.s("created_at"))) },
     )
 
     fun githubEvents(body: String): List<UserEvent> = arr(body).mapNotNull { e ->

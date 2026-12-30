@@ -51,18 +51,22 @@ class Gate(private val http: Http, private val memory: RadarMemory, private val 
     /** [reserve]: consultas que se dejan libres para el usuario. [patience]: cuánto se acepta esperar aquí mismo. */
     suspend fun get(s: Service, url: String, reserve: Int = 0, etag: Boolean = false, accept: String = "", patience: Long = 0): Fetched = turn.withLock {
         require(url.startsWith("https://") && (s == Service.RSS || url.removePrefix("https://").substringBefore('/').substringBefore('?') == s.host)) { "Dirección no permitida" }
-        var q = quota(s)
+        // Con cuenta y sin ella son cuotas distintas: al añadir o quitar el permiso, lo que se sabía de la otra ya no vale.
+        val key = if (s == Service.GITHUB_SEARCH || s == Service.GITHUB_CORE) token() else null
+        var q = quota(s).let { if (it.auth == (key != null)) it else Quota(auth = key != null) }
         QuotaPolicy.wait(q, now(), reserve).let { if (it > patience) throw RadarWait(s, it, q.reason) else if (it > 0) delay(it) }
         last[s]?.let { delay((it + s.pause - now()).coerceIn(0, s.pause)) }
         val stamp = if (etag) memory.load("etag:$url") else null
         val headers = buildMap {
             put("User-Agent", "NEXUS-OS (asistente personal para Android)")
             put("Accept", accept.ifEmpty { if (s.source == SourceId.GITHUB && s != Service.GITHUB_FILES) "application/vnd.github+json" else "*/*" })
-            if (s == Service.GITHUB_SEARCH || s == Service.GITHUB_CORE) { put("X-GitHub-Api-Version", "2022-11-28"); token()?.let { put("Authorization", "Bearer $it") } }
+            if (s == Service.GITHUB_SEARCH || s == Service.GITHUB_CORE) { put("X-GitHub-Api-Version", "2022-11-28"); key?.let { put("Authorization", "Bearer $it") } }
             stamp?.let { put("If-None-Match", it) }
         }
         val start = now()
-        val r = try { http.get(url, headers, s.maxBytes) } catch (e: CancellationException) { throw e } catch (e: BadResponse) { throw e } catch (e: IOException) {
+        /** Un fallo pasajero del servidor se reintenta una sola vez, tras una pausa. Un rechazo o un límite, nunca. */
+        suspend fun ask() = http.get(url, headers, s.maxBytes).let { first -> if (first.status in setOf(500, 502, 503, 504) && first.header("retry-after") == null) { delay(1_500); http.get(url, headers, s.maxBytes) } else first }
+        val r = try { ask() } catch (e: CancellationException) { throw e } catch (e: BadResponse) { throw e } catch (e: IOException) {
             memory.save(s.key, QuotaCodec.encode(QuotaPolicy.offline(q, now()))); memory.used(s, 0, now() - start)
             throw NoConnection()
         }
@@ -85,12 +89,14 @@ class Gate(private val http: Http, private val memory: RadarMemory, private val 
 }
 
 object QuotaCodec {
-    fun encode(q: Quota) = listOf(q.limit ?: "", q.remaining ?: "", q.resetAt ?: "", q.blockedUntil, q.failures, q.reason).joinToString("|")
-    fun decode(t: String): Quota = t.split('|', limit = 6).takeIf { it.size == 6 }?.let { Quota(it[0].toIntOrNull(), it[1].toIntOrNull(), it[2].toLongOrNull(), it[3].toLongOrNull() ?: 0, it[4].toIntOrNull() ?: 0, it[5]) } ?: Quota()
+    fun encode(q: Quota) = listOf(q.limit ?: "", q.remaining ?: "", q.resetAt ?: "", q.blockedUntil, q.failures, q.resource, if (q.auth) 1 else 0, q.reason).joinToString("|")
+    fun decode(t: String): Quota = t.split('|', limit = 8).takeIf { it.size == 8 }?.let { Quota(it[0].toIntOrNull(), it[1].toIntOrNull(), it[2].toLongOrNull(), it[3].toLongOrNull() ?: 0, it[4].toIntOrNull() ?: 0, it[7], it[5], it[6] == "1") }
+        // Formato de las versiones anteriores a la 0.6.
+        ?: t.split('|', limit = 6).takeIf { it.size == 6 }?.let { Quota(it[0].toIntOrNull(), it[1].toIntOrNull(), it[2].toLongOrNull(), it[3].toLongOrNull() ?: 0, it[4].toIntOrNull() ?: 0, it[5]) } ?: Quota()
 }
 
 /** Un hallazgo: el proyecto y, si la fuente lo trae, la versión publicada. */
-data class Found(val project: Project, val release: Release? = null)
+data class Found(val project: Project, val release: Release? = null, val model: ModelInfo? = null)
 
 /** Consultas concretas a cada servicio. Sin estado: el estado vive en [RadarMemory]. */
 class Sources(private val gate: Gate, private val memory: RadarMemory, private val now: () -> Long = System::currentTimeMillis) {
@@ -123,15 +129,24 @@ class Sources(private val gate: Gate, private val memory: RadarMemory, private v
         return (0 until minOf(n, words.size)).map { words[(i + it) % words.size] }
     }
 
-    suspend fun huggingFace(): List<Found> = rotate(SourceId.HUGGING_FACE, listOf("abliterated", "heretic", "uncensored", "litert", "mobile", "agent", "tiny-gguf", "on-device"), 2)
-        .flatMap { w -> Parsers.huggingFace(gate.get(Service.HUGGING_FACE, "https://huggingface.co/api/models?search=${enc(w)}&sort=createdAt&direction=-1&limit=40&full=true").text() ?: "[]") }.map { Found(it) }
+    /** Modelos nuevos y actualizados. Los temas se turnan; [n] de ellos por sincronización. */
+    suspend fun huggingFace(n: Int = 5): List<Found> {
+        val i = memory.load("turn:HF")?.toIntOrNull() ?: 0
+        val chosen = (0 until minOf(n, Models.TOPICS.size)).map { Models.TOPICS[(i + it) % Models.TOPICS.size] }
+        return chosen.flatMap { t -> models(t.params) }.distinctBy { it.project.externalId }.also { memory.save("turn:HF", "${(i + n) % Models.TOPICS.size}") }
+    }
+    suspend fun models(params: String): List<Found> = Models.projects(gate.get(Service.HUGGING_FACE, "https://huggingface.co/api/models?$params").text() ?: "[]").map { (p, m) -> Found(p, model = m) }
+    /** Los archivos de un modelo, con su tamaño real y su huella. */
+    suspend fun model(id: String): ModelInfo? = gate.get(Service.HUGGING_FACE, "https://huggingface.co/api/models/$id?blobs=true").text()?.let(Models::one)
     suspend fun huggingFaceReadme(id: String): String? = gate.get(Service.HUGGING_FACE, "https://huggingface.co/$id/raw/main/README.md").text()
 
-    suspend fun gitlab(): List<Found> = rotate(SourceId.GITLAB, listOf("android", "llm", "agent", "keyboard", "termux", "mcp"), 1)
+    suspend fun gitlab(words: List<String>? = null): List<Found> = (words ?: rotate(SourceId.GITLAB, listOf("android", "llm", "agent", "keyboard", "termux", "mcp"), 1))
         .flatMap { w -> Parsers.gitlab(gate.get(Service.GITLAB, "https://gitlab.com/api/v4/projects?order_by=created_at&sort=desc&visibility=public&simple=true&per_page=50&search=${enc(w)}").text() ?: "[]") }.map { Found(it) }
-    suspend fun codeberg(): List<Found> = rotate(SourceId.CODEBERG, listOf("android", "llm", "ai", "keyboard", "termux", "launcher"), 1)
+    suspend fun codeberg(words: List<String>? = null): List<Found> = (words ?: rotate(SourceId.CODEBERG, listOf("android", "llm", "ai", "keyboard", "termux", "launcher"), 1))
         .flatMap { w -> Parsers.codeberg(gate.get(Service.CODEBERG, "https://codeberg.org/api/v1/repos/search?q=${enc(w)}&sort=created&order=desc&limit=50").text() ?: """{"data":[]}""") }.map { Found(it) }
     suspend fun hackerNews(since: Long): List<Found> = Parsers.hackerNews(gate.get(Service.HACKER_NEWS, "https://hn.algolia.com/api/v1/search_by_date?tags=show_hn&hitsPerPage=100&numericFilters=created_at_i%3E${since / 1000}").text() ?: """{"hits":[]}""").map { Found(it) }
+
+    suspend fun hackerNewsSearch(q: String): List<Found> = Parsers.hackerNews(gate.get(Service.HACKER_NEWS, "https://hn.algolia.com/api/v1/search?tags=show_hn&hitsPerPage=30&query=${enc(q)}").text() ?: """{"hits":[]}""").map { Found(it) }
 
     /** F-Droid publica qué cambió desde cada fecha. La primera vez solo se anota la fecha: bajar el catálogo entero serían decenas de MB. */
     suspend fun fdroid(): List<Found> {

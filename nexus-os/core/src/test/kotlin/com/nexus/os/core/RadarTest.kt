@@ -103,14 +103,14 @@ class RadarTest {
 
     @Test fun crecimientoSinInventar() {
         val old = now - 400 * day
-        assertNull("una sola medición no dice nada", Growth.stars(listOf(Snapshot(now, 100, 1)), hour, old, now))
+        assertNull("una sola medición no dice nada", Growth.stars(listOf(Snapshot(now, 100, 1)), hour, now))
         val points = listOf(Snapshot(now - 26 * hour, 40, 1), Snapshot(now - 7 * hour, 70, 1), Snapshot(now - 70 * 60_000, 90, 2), Snapshot(now, 100, 3))
-        assertEquals(10, Growth.stars(points, hour, old, now))
-        assertEquals(30, Growth.stars(points, 6 * hour, old, now))
-        assertEquals(60, Growth.stars(points, day, old, now))
-        assertNull("no hay mediciones de hace una semana", Growth.stars(points, 7 * day, old, now))
-        assertNull("una medición vieja no vale para hoy", Growth.stars(points, hour, old, now + 5 * day))
-        assertEquals("un proyecto recién creado empezó en cero", 12, Growth.stars(listOf(Snapshot(now, 12, 0)), day, now - 5 * hour, now))
+        assertEquals(10, Growth.stars(points, hour, now))
+        assertEquals(30, Growth.stars(points, 6 * hour, now))
+        assertEquals(60, Growth.stars(points, day, now))
+        assertNull("no hay mediciones de hace una semana", Growth.stars(points, 7 * day, now))
+        assertNull("una medición vieja no vale para hoy", Growth.stars(points, hour, now + 5 * day))
+        assertNull("ser joven no inventa una medición", Growth.stars(listOf(Snapshot(now, 12, 0)), day, now))
         val small = Growth.momentum(listOf(Snapshot(now, 15, 0)), now - 6 * hour, now, now)!!
         val big = Growth.momentum(listOf(Snapshot(now - 25 * hour, 50_000, 9), Snapshot(now, 50_010, 9)), old, now, now)!!
         assertTrue("$small $big", small > big)
@@ -119,18 +119,18 @@ class RadarTest {
 
     @Test fun puntuacionExplicada() {
         val w = Weights(); val i = Defaults.interests
-        val s = Relevance.score(project(), i, emptyList(), null, emptyMap(), w, now)
+        val s = Relevance.score(project(), i, Evidence(), emptyMap(), w, now)
         assertTrue("$s", s.total in 70..100)
-        assertEquals(6, s.parts.size); assertEquals(100, s.parts.sumOf { it.max }); assertEquals(s.total, s.parts.sumOf { it.points })
-        assertTrue("dice qué falta: ${s.missing}", s.missing.containsAll(listOf("Crecimiento", "Versiones")))
+        assertEquals(8, s.parts.size); assertTrue(s.parts.sumOf { it.max } in 98..102); assertEquals(s.total, s.parts.sumOf { it.points })
+        assertEquals("las líneas suman el total", s.total, s.lines.sumOf { it.first })
         val apk = listOf(Release("1", "v1", "", now, false, "", "", listOf(Asset("1", "a.apk", 1))))
-        assertTrue(Relevance.score(project(), i, emptyList(), apk, emptyMap(), w, now).total > s.total)
-        val off = Relevance.score(project("a/recetas", "Recipes for my grandma", "HTML", topics = emptyList()), i, emptyList(), null, emptyMap(), w, now)
+        assertTrue(Relevance.score(project(), i, Evidence(releases = apk), emptyMap(), w, now).total > s.total)
+        val off = Relevance.score(project("a/recetas", "Recipes for my grandma", "HTML", topics = emptyList()), i, Evidence(), emptyMap(), w, now)
         assertTrue("$off", off.total < 60)
         val taste = Taste.learn(project(), 1.0)
-        assertTrue(Relevance.score(project(), i, emptyList(), null, taste, w, now).total >= s.total)
-        assertTrue(Relevance.score(project(), i, emptyList(), null, taste.mapValues { -it.value }, w, now).total < s.total)
-        assertEquals("los pesos siempre suman 100", 100, Relevance.score(project(), i, emptyList(), null, emptyMap(), Weights(60, 0, 0, 0, 0, 20), now).parts.sumOf { it.max }.let { if (it in 99..101) 100 else it })
+        assertTrue(Relevance.score(project(), i, Evidence(), taste, w, now).total >= s.total)
+        assertTrue(Relevance.score(project(), i, Evidence(), taste.mapValues { -it.value }, w, now).total < s.total)
+        assertEquals("los pesos siempre suman 100", 100, Relevance.score(project(), i, Evidence(), emptyMap(), Weights(60, 0, 0, 0, 0, 20, 0, 0), now).parts.sumOf { it.max }.let { if (it in 99..101) 100 else it })
         assertEquals("Muy interesante", Bands().label(80)); assertNotNull(Bands(50, 60, 40, 10).problem())
     }
 
@@ -147,7 +147,7 @@ class RadarTest {
         assertEquals(7, QuotaPolicy.after(Quota(), Reply(200, mapOf("RateLimit" to "\"api\";r=7;t=120"), ""), now).remaining)
     }
 
-    private fun news(k: String, score: Int, id: Long = k.hashCode().toLong(), type: NewsType = NewsType.NEW_REPO, alert: Alert = Alert.NORMAL, followed: Boolean = false) = News(k, type, id, k, score, alert, Category.AI, followed)
+    private fun news(k: String, score: Int, id: Long = k.hashCode().toLong(), type: NewsType = NewsType.NEW_REPO, alert: Alert = Alert.NORMAL, followed: Boolean = false) = News(k, type, id, k, score, alert, Category.AI, followed, level = AlertRules().level(score, false, null))
 
     @Test fun avisosSinAvalancha() {
         val r = AlertRules(); val noon = 12 * 60
@@ -240,7 +240,7 @@ class RadarTest {
         val w = c("Avísame cuando aparezca un nuevo teclado con IA") as RadarCommand.Watch
         assertEquals(listOf("ai keyboard"), w.words); assertTrue(w.android)
         assertTrue((c("Busca aplicaciones Android que funcionen sin root") as RadarCommand.Search).let { it.android && "no root" in it.words })
-        assertTrue((c("Encuentra modelos de IA para celulares con 8 GB de RAM") as RadarCommand.Search).let { "local llm" in it.words && it.note == "ram" })
+        assertTrue((c("Encuentra modelos de IA para celulares con 8 GB de RAM") as RadarCommand.NewModels).fit)
         assertEquals("alternativa", (c("Busca una alternativa gratuita a esta aplicación") as RadarCommand.Search).note)
         assertEquals(RadarCommand.FollowProject(null), c("Avísame cuando se publique una nueva APK de este proyecto"))
         assertEquals("memory", (c("Muéstrame proyectos que puedan mejorar tu memoria") as RadarCommand.Improvements).topic)

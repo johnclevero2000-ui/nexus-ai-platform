@@ -33,6 +33,22 @@ sealed interface LocalCommand {
     data object TellDate : LocalCommand
     data object Battery : LocalCommand
     data object Help : LocalCommand
+    /** Repetir la última orden local. */
+    data object Again : LocalCommand
+    /** «Un poco más», «un poco menos»: sobre la última orden que admite grados. */
+    data class More(val more: Boolean) : LocalCommand
+    /** Ensayar una tarea sin ejecutarla. */
+    data class Simulate(val task: String) : LocalCommand
+}
+
+/** Qué significa «otra vez» o «un poco más» según lo último que se hizo. Null si no se puede repetir. */
+object Followup {
+    fun of(ask: LocalCommand, last: LocalCommand?): LocalCommand? = when (ask) {
+        // Solo lo que es inofensivo repetir: un recordatorio, una nota o un recuerdo no se duplican por un «otra vez».
+        LocalCommand.Again -> last?.takeIf { it is LocalCommand.StepVolume || it is LocalCommand.SetVolume || it is LocalCommand.Scroll || it is LocalCommand.OpenApp || it is LocalCommand.WebSearch || it is LocalCommand.OpenUrl || it is LocalCommand.Say || it is LocalCommand.Torch || it in setOf(LocalCommand.Back, LocalCommand.ReadScreen, LocalCommand.ReadNotifications, LocalCommand.TellTime, LocalCommand.Battery) }
+        is LocalCommand.More -> when (last) { is LocalCommand.StepVolume -> LocalCommand.StepVolume(if (ask.more) last.up else !last.up); is LocalCommand.SetVolume -> LocalCommand.StepVolume(ask.more); is LocalCommand.Scroll -> LocalCommand.Scroll(if (ask.more) last.down else !last.down); else -> null }
+        else -> ask
+    }
 }
 
 object LocalCommandParser {
@@ -72,6 +88,10 @@ object LocalCommandParser {
     private val TIME = Regex("^(?:que hora es|dime la hora|la hora|hora)$")
     private val DATE = Regex("^(?:que (?:fecha|dia) es(?: hoy)?|dime la fecha|fecha)$")
     private val BATTERY = Regex("^(?:(?:cuanta|que|nivel de|como esta la|dime la) )?bateria(?: (?:tengo|me queda|queda))?$")
+    private val AGAIN = Regex("^(?:otra vez|de nuevo|repite(?:lo)?|hazlo (?:otra vez|de nuevo)|repite lo ultimo)$")
+    private val MORE = Regex("^(?:(?:un )?poco mas|mas|aun mas|mas todavia)$")
+    private val LESS = Regex("^(?:(?:un )?poco menos|menos|aun menos)$")
+    private val SIMULATE = Regex("^(?:simula(?:r)?|ensaya(?:r)?|prueba sin hacerlo|que harias si te pido|que pasaria si te pido)(?: la tarea| esta tarea)?:? (?:que )?(.+)$")
     private val HELP = Regex("^(?:ayuda|que puedes hacer|comandos|ordenes)$")
 
     /** «abre X y escribe…» son varios pasos: eso es trabajo del agente, no una orden sencilla. */
@@ -88,6 +108,7 @@ object LocalCommandParser {
         val s = clean(input)
         if (s.isEmpty()) return null
         if (STOP.matches(s)) return LocalCommand.Stop
+        SIMULATE.find(s)?.let { return LocalCommand.Simulate(original(input, it.groupValues[1])) }
         REMIND.find(s)?.let { m ->
             val body = m.groupValues[1]
             val time = TimeParser.find(body, now)
@@ -113,6 +134,9 @@ object LocalCommandParser {
             DATE.matches(s) -> return LocalCommand.TellDate
             BATTERY.matches(s) -> return LocalCommand.Battery
             HELP.matches(s) -> return LocalCommand.Help
+            AGAIN.matches(s) -> return LocalCommand.Again
+            MORE.matches(s) -> return LocalCommand.More(true)
+            LESS.matches(s) -> return LocalCommand.More(false)
         }
         if (LIST_FILES.matches(s)) return LocalCommand.ListFiles
         if (DIAGNOSE.matches(s)) return LocalCommand.Diagnose

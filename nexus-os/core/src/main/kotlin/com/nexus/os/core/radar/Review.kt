@@ -111,6 +111,9 @@ object Risk {
 object Facts {
     private val ANDROID = mapOf(21 to "5.0", 22 to "5.1", 23 to "6", 24 to "7", 25 to "7.1", 26 to "8", 27 to "8.1", 28 to "9", 29 to "10", 30 to "11", 31 to "12", 32 to "12L", 33 to "13", 34 to "14", 35 to "15", 36 to "16", 37 to "17")
 
+    fun version(sdk: Int) = ANDROID[sdk] ?: if (sdk < 21) "anterior a 5" else "API $sdk"
+    fun minSdk(gradle: String?): Int? = gradle?.let { Regex("minSdk(?:Version)?\\s*(?:=|\\()?\\s*\"?(\\d{2})").find(it) }?.groupValues?.get(1)?.toIntOrNull()
+
     fun of(m: Material, now: Long): List<Fact> {
         val p = m.project
         val readme = m.readme.orEmpty()
@@ -130,8 +133,8 @@ object Facts {
             add(if (tech.any { it.isNotEmpty() }) Fact("Tecnologías", tech.filter { it.isNotEmpty() }.distinct().joinToString(", "), Origin.CONFIRMED, p.url) else Fact("Tecnologías", "La fuente no lo indica", Origin.MISSING))
             val c = Compatibility.of(p, m.releases.orEmpty())
             add(when { m.manifest != null -> Fact("Compatible con Android", "Sí: contiene una aplicación Android", Origin.CONFIRMED, base); m.releases.orEmpty().any { it.apks.isNotEmpty() } -> Fact("Compatible con Android", "Sí: publica una APK", Origin.CONFIRMED, "${p.url}/releases"); else -> Fact("Compatible con Android", "${c.level.label}. ${c.why}", if (c.level == Compatibility.Level.UNKNOWN) Origin.MISSING else Origin.ESTIMATED) })
-            val min = m.gradle?.let { Regex("minSdk(?:Version)?\\s*(?:=|\\()?\\s*\"?(\\d{2})").find(it) }?.groupValues?.get(1)?.toIntOrNull()
-            add(if (min != null) Fact("Android mínimo", "Android ${ANDROID[min] ?: "?"} (API $min)", Origin.CONFIRMED, base) else said("Android mínimo", Regex("(?i)android\\s*(?:\\d{1,2}(?:\\.\\d)?)\\s*(?:\\+|or (?:higher|later|above|newer)|o superior)"), "No lo indica"))
+            val min = minSdk(m.gradle)
+            add(if (min != null) Fact("Android mínimo", "Android ${version(min)} (API $min)", Origin.CONFIRMED, base) else said("Android mínimo", Regex("(?i)android\\s*(?:\\d{1,2}(?:\\.\\d)?)\\s*(?:\\+|or (?:higher|later|above|newer)|o superior)"), "No lo indica"))
             val apks = m.releases.orEmpty().flatMap { it.apks }
             add(when { apks.any { it.name.contains("arm64", true) } || m.gradle?.contains("arm64-v8a") == true -> Fact("ARM64", "Sí", Origin.CONFIRMED, "${p.url}/releases"); apks.any { it.fitsArm64 } -> Fact("ARM64", "Probablemente: la APK no se limita a otra arquitectura", Origin.ESTIMATED); else -> Fact("ARM64", "No hay datos", Origin.MISSING) })
             add(said("Memoria RAM", Regex("(?i)\\b\\d{1,3}\\s?GB\\s*(?:of\\s*|de\\s*)?(?:V?RAM|memory|memoria)|V?RAM[^.\\n]{0,25}\\d{1,3}\\s?GB"), "No lo indica"))

@@ -13,3 +13,6 @@ fun String.fold(): String =
 fun String.words(): List<String> = WORD.findAll(fold()).map { it.value }.toList()
 
 fun String.clip(max: Int): String = if (length <= max) this else take(max - 1).trimEnd() + "…"
+
+/** Primera letra en minúscula, salvo en siglas: «IA», «APK». */
+fun String.lower(): String = if (length > 1 && this[1].isUpperCase()) this else replaceFirstChar(Char::lowercase)

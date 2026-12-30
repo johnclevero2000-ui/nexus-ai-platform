@@ -9,7 +9,7 @@ class Reply(val status: Int, headers: Map<String, String>, val body: String) {
 }
 
 /** Lo que se sabe de la cuota de un servicio. [blockedUntil] manda sobre todo lo demás. */
-data class Quota(val limit: Int? = null, val remaining: Int? = null, val resetAt: Long? = null, val blockedUntil: Long = 0, val failures: Int = 0, val reason: String = "")
+data class Quota(val limit: Int? = null, val remaining: Int? = null, val resetAt: Long? = null, val blockedUntil: Long = 0, val failures: Int = 0, val reason: String = "", /** Nombre real de la cuota según el servicio: «core», «search»… */ val resource: String = "", /** Consultas hechas con tu cuenta de GitHub. */ val auth: Boolean = false)
 
 /**
  * Cuándo se puede volver a preguntar. Sigue lo que pide cada servicio: Retry-After, la hora de reinicio o, si no dice nada, una espera que se
@@ -24,7 +24,7 @@ object QuotaPolicy {
         val limit = r.header("x-ratelimit-limit")?.toIntOrNull() ?: r.header("ratelimit-limit")?.toIntOrNull()
         val reset = (r.header("x-ratelimit-reset") ?: r.header("ratelimit-reset"))?.toLongOrNull()?.let { if (it > 1_000_000_000) it * 1000 else now + it * 1000 }
             ?: r.header("ratelimit")?.let { Regex("t=(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }?.let { now + it * 1000 }
-        val known = Quota(limit ?: q.limit, remaining ?: q.remaining, reset ?: q.resetAt)
+        val known = Quota(limit ?: q.limit, remaining ?: q.remaining, reset ?: q.resetAt, resource = r.header("x-ratelimit-resource") ?: q.resource, auth = q.auth)
         return when (r.status) {
             in 200..399, 404, 410, 451 -> known
             403, 429 -> {
@@ -47,5 +47,18 @@ object QuotaPolicy {
         q.blockedUntil > now -> q.blockedUntil - now
         q.remaining != null && q.remaining <= reserve && q.resetAt != null && q.resetAt > now -> q.resetAt - now
         else -> 0
+    }
+}
+
+/** Lo que se le enseña al usuario de cada fuente. */
+enum class SourceState(val label: String) { ACTIVE("Activa"), OFF("Apagada"), SETUP("Pendiente de configuración"), OFFLINE("Temporalmente sin conexión"), LIMITED("Limitada por su cuota"), FAILING("No responde bien"), UNSUPPORTED("No compatible");
+    companion object {
+        fun of(enabled: Boolean, lastRun: Long, error: String, quotas: List<Quota>, now: Long): SourceState = when {
+            !enabled -> OFF
+            quotas.any { it.blockedUntil > now && it.reason == "sin conexión" } || "conexión" in error -> OFFLINE
+            quotas.any { QuotaPolicy.wait(it, now) > 0 } || "cuota" in error || "esperar" in error -> LIMITED
+            error.isNotEmpty() -> FAILING
+            else -> ACTIVE
+        }
     }
 }
