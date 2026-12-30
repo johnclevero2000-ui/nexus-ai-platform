@@ -23,11 +23,11 @@ import kotlinx.serialization.json.putJsonArray
 /** La parte del radar en la copia de seguridad: temas, radares, seguimientos y marcas. El permiso de GitHub no se incluye nunca. */
 class RadarBackup(private val dao: RadarDao, private val settings: RadarSettingsStore) {
     suspend fun export(): JsonObject {
-        val marks = dao.allMarks(); val subs = dao.allSubscriptions(); val filters = dao.allFilters()
+        val marks = dao.allMarks(); val subs = dao.allSubscriptions(); val filters = dao.allFilters(); val learned = dao.preferences()
         val repos = dao.repos((marks.map { it.repoId } + subs.mapNotNull { it.repoId }).distinct().take(900)).associateBy { it.id }
         return buildJsonObject {
             put("interests", InterestCodec.encode(settings.value.interests)); put("critical", settings.value.critical.joinToString("\n"))
-            putJsonArray("learned") { dao.preferences().take(400).forEach { p -> addJsonObject { put("trait", p.trait); put("weight", p.weight.toString()) } } }
+            putJsonArray("learned") { learned.take(400).forEach { p -> addJsonObject { put("trait", p.trait); put("weight", p.weight.toString()) } } }
             putJsonArray("filters") { filters.forEach { f -> addJsonObject { put("builtIn", f.builtIn); put("json", f.json); put("enabled", f.enabled) } } }
             putJsonArray("projects") { repos.values.forEach { r -> val m = marks.firstOrNull { it.repoId == r.id }; addJsonObject {
                 put("source", r.source); put("id", r.externalId); put("name", r.fullName); put("about", r.description); put("language", r.language); put("license", r.license); put("url", r.url)
@@ -40,14 +40,15 @@ class RadarBackup(private val dao: RadarDao, private val settings: RadarSettings
     /** El perfil de intereses en un texto que se puede guardar o llevar a otro sitio. No incluye claves. */
     suspend fun profile(): String {
         val marks = dao.allMarks(); val repos = dao.repos(marks.map { it.repoId }.take(900)).associateBy { it.id }
+        val learned = dao.preferences(); val people = dao.allSubscriptions().filter { it.type == RadarEngine.USER }.map { it.target }
         val json = kotlinx.serialization.json.Json { prettyPrint = true }
         fun kotlinx.serialization.json.JsonObjectBuilder.names(k: String, f: (RadarFavorite) -> Boolean) = putJsonArray(k) { marks.filter(f).mapNotNull { repos[it.repoId]?.fullName }.forEach { add(JsonPrimitive(it)) } }
         return json.encodeToString(JsonObject.serializer(), buildJsonObject {
             put("aplicacion", "NEXUS Radar"); put("aprender", settings.value.learning)
             putJsonArray("temas") { settings.value.interests.forEach { i -> addJsonObject { put("tema", i.phrase); put("prioridad", i.tier.label); put("critico", i.phrase in settings.value.critical) } } }
-            putJsonArray("aprendido") { dao.preferences().forEach { p -> addJsonObject { put("rasgo", p.trait); put("peso", p.weight) } } }
+            putJsonArray("aprendido") { learned.forEach { p -> addJsonObject { put("rasgo", p.trait); put("peso", p.weight) } } }
             names("favoritos") { it.favorite }; names("me_interesan") { it.interest == 1 }; names("descartados") { it.interest == -1 || it.muted }; names("para_nexus") { it.nexus }; names("analizar_despues") { it.later }
-            putJsonArray("desarrolladores") { dao.allSubscriptions().filter { it.type == RadarEngine.USER }.forEach { add(JsonPrimitive(it.target)) } }
+            putJsonArray("desarrolladores") { people.forEach { add(JsonPrimitive(it)) } }
         })
     }
 

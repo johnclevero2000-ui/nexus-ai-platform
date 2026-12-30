@@ -356,7 +356,7 @@ data class RadarList(
 ) {
     fun sql(): SupportSQLiteQuery {
         val where = mutableListOf("COALESCE(f.muted, 0) = 0"); val args = mutableListOf<Any>()
-        fun add(c: String, vararg a: Any) { where += c; args += a }
+        fun add(c: String, vararg a: Any) { where += c; args.addAll(a) }
         q.filter { it.isNotBlank() }.take(6).forEach { add("r.search LIKE ? ESCAPE '\\'", "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%") }
         if (category.isNotEmpty()) add("r.categories LIKE ?", "%,$category,%"); if (source.isNotEmpty()) add("(r.source = ? OR r.alsoIn LIKE ?)", source, "%$source%"); if (light.isNotEmpty()) add("r.light = ?", light); if (language.isNotEmpty()) add("r.language = ?", language)
         if (radar != 0L) add("r.radars LIKE ?", "%,$radar,%"); if (apk) add("r.hasApk = 1"); if (licensed) add("r.license NOT IN ('', 'NOASSERTION')"); if (minScore > 0) add("r.score >= ?", minScore); if (nexus) add("(r.nexusPart != '' OR f.nexus = 1)"); if (android) add("(r.categories LIKE '%,ANDROID,%' OR r.categories LIKE '%,KEYBOARD,%' OR r.hasApk = 1 OR r.source = 'FDROID')")

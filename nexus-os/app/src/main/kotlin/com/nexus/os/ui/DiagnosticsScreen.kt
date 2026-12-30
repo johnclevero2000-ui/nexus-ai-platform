@@ -42,7 +42,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-private val Amber = Color(0xFFFFB454)
 
 @Composable
 fun DiagnosticsScreen(graph: AppGraph) {

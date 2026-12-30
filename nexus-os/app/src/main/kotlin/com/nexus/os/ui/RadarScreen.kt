@@ -523,7 +523,7 @@ private fun Followed(graph: AppGraph, settings: RadarSettings, show: (Long) -> U
         item { NexusCard { Text("Seguir un proyecto"); OutlinedTextField(ref, { ref = it }, Modifier.fillMaxWidth(), placeholder = { Text("Enlace o dueño/proyecto") }, singleLine = true)
             Button(enabled = ref.isNotBlank(), onClick = { val n = ref; ref = ""; scope.launch { message = "Buscando…"; message = try { graph.radar.followProject(graph.radar.fetch(n).id) } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message } } }) { Text("Seguir") }; message?.let { Hint(it) } } }
         if (rows.isEmpty()) item { Hint("No sigues ningún proyecto. Al seguirlo te aviso de sus versiones y APK.") }
-        items(rows, key = { it.repo.id }) { r -> ProjectCard(r, settings, emptySet(), show, if (r.repo.latestTag.isEmpty()) "Sin versiones publicadas" else "Última: ${r.repo.latestTag}" + (r.repo.latestAt?.let { ", hace ${Ago.text(System.currentTimeMillis() - it)}" } ?: "") + if (r.repo.hasApk == true) ", con APK" else "") {} }
+        items(rows, key = { it.repo.id }) { r -> ProjectCard(graph, r, settings, show, if (r.repo.latestTag.isEmpty()) "Sin versiones publicadas" else "Última: ${r.repo.latestTag}" + (r.repo.latestAt?.let { ", hace ${Ago.text(System.currentTimeMillis() - it)}" } ?: "") + if (r.repo.hasApk == true) ", con APK" else "") }
     }
 }
 
