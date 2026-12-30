@@ -13,7 +13,6 @@ import com.nexus.os.core.agent.ScreenSerializer
 import com.nexus.os.core.ai.AiException
 import com.nexus.os.core.ai.ChatMessage
 import com.nexus.os.core.ai.Role
-import com.nexus.os.core.safety.ActionPolicy
 import com.nexus.os.core.safety.Redactor
 import com.nexus.os.core.skill.AppRef
 import com.nexus.os.core.skill.Coach
@@ -233,7 +232,7 @@ class SkillManager(
     private suspend fun play(service: NexusAccessibilityService, s: Skill, values: Map<String, String>, onReady: (SkillRunner) -> Unit = {}): SkillOutcome {
         screen.newTask()
         val detector = screen.detector()
-        return SkillRunner(Phone(service, agent.environment(service)), ActionPolicy(detector, context.packageName), detector, agent.supervisor(service), PhoneCoach(service, values), policy()).also(onReady).run(s, values)
+        return SkillRunner(Phone(service, agent.environment(service)), agent.policy(), detector, agent.supervisor(service), PhoneCoach(service, values), policy()).also(onReady).run(s, values)
     }
 
     private suspend fun record(l: Learned, started: Long, result: AgentResult, o: SkillOutcome?, runner: SkillRunner?) {

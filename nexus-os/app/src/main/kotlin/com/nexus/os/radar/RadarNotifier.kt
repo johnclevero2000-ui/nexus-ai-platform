@@ -14,6 +14,7 @@ import com.nexus.os.core.radar.Ago
 import com.nexus.os.core.radar.Alerts
 import com.nexus.os.core.radar.Blurb
 import com.nexus.os.core.radar.Channel
+import com.nexus.os.core.radar.Level
 import com.nexus.os.core.radar.News
 import com.nexus.os.core.radar.NewsType
 import com.nexus.os.core.util.clip
@@ -26,25 +27,28 @@ class RadarNotifier(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     fun createChannels() = Channel.entries.forEach { c ->
-        manager.createNotificationChannel(NotificationChannel(c.id, c.label, when (c) { Channel.PRIORITY -> NotificationManager.IMPORTANCE_HIGH; Channel.TREND, Channel.DIGEST -> NotificationManager.IMPORTANCE_LOW; else -> NotificationManager.IMPORTANCE_DEFAULT }))
+        manager.createNotificationChannel(NotificationChannel(c.id, c.label, when (c) { Channel.PRIORITY, Channel.CRITICAL -> NotificationManager.IMPORTANCE_HIGH; Channel.TREND, Channel.DIGEST -> NotificationManager.IMPORTANCE_LOW; else -> NotificationManager.IMPORTANCE_DEFAULT }))
     }
 
     fun allowed() = manager.areNotificationsEnabled()
 
-    fun one(n: News, r: RadarRepository, top: Int) {
+    fun one(n: News, r: RadarRepository, top: Int, more: Boolean = false) {
         val versions = n.type in setOf(NewsType.NEW_RELEASE, NewsType.PRERELEASE, NewsType.NEW_APK)
         val now = System.currentTimeMillis()
         val facts = listOfNotNull(
-            "${r.score}/100", r.categoryList.firstOrNull()?.label, n.at?.let { (if (versions) "publicada hace " else if (n.type == NewsType.NEW_REPO || n.type == NewsType.AUTHOR_REPO) "creado hace " else "hace ") + Ago.text(now - it) },
-            r.stars?.let { "$it ★" }, r.language.takeIf { it.isNotEmpty() }, when (r.hasApk) { true -> "con APK"; false -> "sin APK"; null -> null }, r.sourceId.label,
+            if (n.level == Level.CRITICAL || n.level == Level.HIGH) "Prioridad ${n.level.label.lowercase()}" else null, "${r.score}/100", r.categoryList.firstOrNull()?.label, n.at?.let { (if (versions) "publicada hace " else if (n.type == NewsType.NEW_REPO || n.type == NewsType.AUTHOR_REPO) "creado hace " else "hace ") + Ago.text(now - it) },
+            r.stars?.let { "$it ★" }, r.language.takeIf { it.isNotEmpty() }, when (r.hasApk) { true -> "con APK"; false -> "sin APK"; null -> null }, r.lightOf?.takeIf { it == com.nexus.os.core.radar.Light.GREEN || it == com.nexus.os.core.radar.Light.RED }?.label?.lowercase(), r.sourceId.label,
         ).joinToString(" · ")
         val about = r.spanish.ifEmpty { Blurb.of(r.project(), r.hasApk == true) }
         val text = "$about\n$facts" + if (r.spanish.isEmpty() && r.description.isNotEmpty()) "\n«${r.description.clip(160)}»" else ""
-        val b = base(Alerts.channel(n, top)).setContentTitle("${n.type.label}: ${n.title}".clip(110)).setSubText(r.owner).setContentText(about).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(detail(r.id, false))
-        // Android enseña tres botones; el resto está en la pantalla del proyecto, al tocar el aviso.
-        if (versions) b.addAction(action("Ver versiones", web(r, if (r.source == "GITHUB") "${r.url}/releases" else r.url, 1))) else b.addAction(action("Abrir proyecto", web(r, r.url, 1)))
-        b.addAction(action("Analizar con IA", detail(r.id, true)))
-        b.addAction(if (n.followed) action("Silenciar", order(MUTE, r.id)) else action("Guardar", order(SAVE, r.id)))
+        val b = base(Alerts.channel(n, top)).setContentTitle("${n.special?.label ?: n.type.label}: ${n.title}".clip(110)).setSubText(r.owner).setContentText(about).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(detail(r.id, false))
+        // Android enseña tres botones: «Más» cambia los tres por los otros tres, en el mismo aviso y sin volver a sonar.
+        if (more) {
+            b.addAction(action(if (versions) "Ver versiones" else "Abrir", web(r, if (versions && r.source == "GITHUB") "${r.url}/releases" else r.url, 1))); b.addAction(action("Analizar", detail(r.id, true))); b.addAction(action("Silenciar", order(MUTE, r.id)))
+        } else {
+            b.addAction(action("Guardar", order(SAVE, r.id))); b.addAction(if (n.followed) action("Analizar", detail(r.id, true)) else action("Seguir", order(FOLLOW, r.id))); b.addAction(action("Más", order(MORE, r.id, n, top)))
+        }
+        b.setOnlyAlertOnce(more)
         manager.notify(TAG, r.id.toInt(), b.build())
     }
 
@@ -67,9 +71,9 @@ class RadarNotifier(private val context: Context) {
     private fun radar() = PendingIntent.getActivity(context, 40, app().putExtra(MainActivity.RADAR, 0L), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     private fun detail(id: Long, analyze: Boolean) = PendingIntent.getActivity(context, (id * 2 + if (analyze) 1 else 0).toInt() + 1_000, app().putExtra(MainActivity.RADAR, id).putExtra(MainActivity.ANALYZE, analyze), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     private fun web(r: RadarRepository, url: String, slot: Int) = PendingIntent.getActivity(context, r.id.toInt() * 2 + slot, Intent(Intent.ACTION_VIEW, Uri.parse(url)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    private fun order(what: String, id: Long) = PendingIntent.getBroadcast(context, id.toInt(), Intent(context, RadarReceiver::class.java).setAction(what).putExtra(MainActivity.RADAR, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun order(what: String, id: Long, n: News? = null, top: Int = 0) = PendingIntent.getBroadcast(context, id.toInt(), Intent(context, RadarReceiver::class.java).setAction(what).putExtra(MainActivity.RADAR, id).apply { n?.let { putExtra("key", it.key); putExtra("top", top) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    companion object { const val TAG = "radar"; const val GROUP = -1; const val DIGEST = -2; const val SAVE = "com.nexus.os.RADAR_SAVE"; const val MUTE = "com.nexus.os.RADAR_MUTE" }
+    companion object { const val TAG = "radar"; const val GROUP = -1; const val DIGEST = -2; const val SAVE = "com.nexus.os.RADAR_SAVE"; const val MUTE = "com.nexus.os.RADAR_MUTE"; const val FOLLOW = "com.nexus.os.RADAR_FOLLOW"; const val MORE = "com.nexus.os.RADAR_MORE" }
 }
 
 /** Botones de los avisos que no abren la aplicación. No está exportado: ninguna otra aplicación puede usarlo. */
@@ -80,7 +84,11 @@ class RadarReceiver : BroadcastReceiver() {
         val result = goAsync()
         g.scope.launch {
             try {
-                when (intent.action) { RadarNotifier.SAVE -> g.radar.mark(id, Mark.FAVORITE); RadarNotifier.MUTE -> g.radar.mark(id, Mark.MUTE) }
+                when (intent.action) {
+                    RadarNotifier.SAVE -> g.radar.mark(id, Mark.FAVORITE); RadarNotifier.MUTE -> g.radar.mark(id, Mark.MUTE); RadarNotifier.FOLLOW -> g.radar.followProject(id)
+                    // Se rehace el mismo aviso con los otros botones, a partir de lo que quedó guardado.
+                    RadarNotifier.MORE -> { val r = g.radarDao.repo(id); val n = g.radarDao.noticed(intent.getStringExtra("key").orEmpty()); if (r != null && n != null) g.radarNotifier.one(News(n.key, NewsType.valueOf(n.type), id, n.title, n.score, com.nexus.os.core.radar.Alert.NORMAL, r.categoryList.firstOrNull() ?: com.nexus.os.core.radar.Category.OTHER, n.followed, n.eventAt, Level.valueOf(n.level), com.nexus.os.core.radar.Special.entries.firstOrNull { it.name == n.special }), r, intent.getIntExtra("top", 90), more = true); return@launch }
+                }
                 g.radarNotifier.dismiss(id)
             } finally { result.finish() }
         }

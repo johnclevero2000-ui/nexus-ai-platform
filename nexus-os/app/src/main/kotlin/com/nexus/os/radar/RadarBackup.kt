@@ -26,7 +26,8 @@ class RadarBackup(private val dao: RadarDao, private val settings: RadarSettings
         val marks = dao.allMarks(); val subs = dao.allSubscriptions(); val filters = dao.allFilters()
         val repos = dao.repos((marks.map { it.repoId } + subs.mapNotNull { it.repoId }).distinct().take(900)).associateBy { it.id }
         return buildJsonObject {
-            put("interests", InterestCodec.encode(settings.value.interests))
+            put("interests", InterestCodec.encode(settings.value.interests)); put("critical", settings.value.critical.joinToString("\n"))
+            putJsonArray("learned") { dao.preferences().take(400).forEach { p -> addJsonObject { put("trait", p.trait); put("weight", p.weight.toString()) } } }
             putJsonArray("filters") { filters.forEach { f -> addJsonObject { put("builtIn", f.builtIn); put("json", f.json); put("enabled", f.enabled) } } }
             putJsonArray("projects") { repos.values.forEach { r -> val m = marks.firstOrNull { it.repoId == r.id }; addJsonObject {
                 put("source", r.source); put("id", r.externalId); put("name", r.fullName); put("about", r.description); put("language", r.language); put("license", r.license); put("url", r.url)
@@ -36,10 +37,27 @@ class RadarBackup(private val dao: RadarDao, private val settings: RadarSettings
         }
     }
 
+    /** El perfil de intereses en un texto que se puede guardar o llevar a otro sitio. No incluye claves. */
+    suspend fun profile(): String {
+        val marks = dao.allMarks(); val repos = dao.repos(marks.map { it.repoId }.take(900)).associateBy { it.id }
+        val json = kotlinx.serialization.json.Json { prettyPrint = true }
+        fun kotlinx.serialization.json.JsonObjectBuilder.names(k: String, f: (RadarFavorite) -> Boolean) = putJsonArray(k) { marks.filter(f).mapNotNull { repos[it.repoId]?.fullName }.forEach { add(JsonPrimitive(it)) } }
+        return json.encodeToString(JsonObject.serializer(), buildJsonObject {
+            put("aplicacion", "NEXUS Radar"); put("aprender", settings.value.learning)
+            putJsonArray("temas") { settings.value.interests.forEach { i -> addJsonObject { put("tema", i.phrase); put("prioridad", i.tier.label); put("critico", i.phrase in settings.value.critical) } } }
+            putJsonArray("aprendido") { dao.preferences().forEach { p -> addJsonObject { put("rasgo", p.trait); put("peso", p.weight) } } }
+            names("favoritos") { it.favorite }; names("me_interesan") { it.interest == 1 }; names("descartados") { it.interest == -1 || it.muted }; names("para_nexus") { it.nexus }; names("analizar_despues") { it.later }
+            putJsonArray("desarrolladores") { dao.allSubscriptions().filter { it.type == RadarEngine.USER }.forEach { add(JsonPrimitive(it.target)) } }
+        })
+    }
+
     /** Solo añade. Todo se vuelve a validar: el archivo pudo cambiarse fuera. */
     suspend fun import(o: JsonObject): String {
         val now = System.currentTimeMillis()
         o.str("interests").let(InterestCodec::decode).takeIf { it.isNotEmpty() }?.let { l -> settings.update { it.copy(interests = l.take(120)) } }
+        o.str("critical").split('\n').map { it.trim().clip(60) }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { l -> settings.update { it.copy(critical = it.critical + l.take(60)) } }
+        val known = dao.preferences().map { it.trait }.toSet()
+        o.list("learned").take(400).forEach { x -> val t = x.str("trait").clip(80); val w = x.str("weight").toDoubleOrNull(); if (w != null && t !in known && Regex("(?:cat|lang|owner|topic):.+").matches(t)) dao.save(com.nexus.os.data.RadarPreference(t, w.coerceIn(-1.0, 1.0), now)) }
         val have = dao.allFilters()
         val filters = o.list("filters").filter { it.str("builtIn").isEmpty() }.mapNotNull { f -> FilterCodec.decode(f.str("json"), 0, f.flag("enabled"), "")?.takeIf { it.problem() == null } }.filter { f -> have.none { it.filter()?.name == f.name } }
         filters.forEach { dao.insert(RadarFilterRow(json = FilterCodec.encode(it), enabled = it.enabled, position = 100)) }

@@ -21,6 +21,18 @@ data class GrowthReport(
 ) {
     fun window(ms: Long) = when (ms) { Growth.HOUR -> h1; 6 * Growth.HOUR -> h6; 24 * Growth.HOUR -> h24; else -> d7 }
     val measured get() = listOf(h1, h6, h24, d7).any { it != null }
+    /** Una línea para la tarjeta: lo más representativo que se midió, diciendo siempre a qué periodo corresponde. */
+    fun short(): String {
+        fun n(v: Int) = if (v >= 0) "+$v" else "$v"
+        return if (h24 != null) "${n(h24)} ★ en 24 horas" + (percent?.let { " (${if (it >= 0) "+" else ""}${"%.0f".format(it)} %)" } ?: "") else if (h6 != null) "${n(h6)} ★ en 6 horas" else if (h1 != null && h1 != 0) "${n(h1)} ★ en 1 hora" else if (created != null && created.ms < 30 * Growth.DAY && created.stars > 0) "+${created.stars} ★ desde que se creó"
+        else if (observed != null && observed.stars != 0) "${n(observed.stars)} ★ desde que lo observo" else "Crecimiento: datos insuficientes"
+    }
+    /** Todo lo que se sabe, con su periodo. El segundo valor es null si no hay datos. */
+    fun rows(): List<Pair<String, String?>> {
+        fun n(v: Int?) = v?.let { (if (it >= 0) "+" else "") + "$it ★" }
+        fun d(v: Double) = "%.1f".format(java.util.Locale.US, v).removeSuffix(".0").replace('.', ',')
+        return listOf("Estrellas totales" to total?.let { "$it ★" }, "Desde que lo observo" to observed?.let { "${n(it.stars)} en ${Ago.text(it.ms)}" }, "Última hora" to n(h1), "Últimas 6 horas" to n(h6), "Últimas 24 horas" to n(h24), "Últimos 7 días" to n(d7), "Desde su creación" to created?.let { "${n(it.stars)} en ${Ago.text(it.ms)}" },
+            "Velocidad" to speed?.let { "${d(it)} ★ al día ($speedFrom)" }, "Porcentaje en 24 horas" to percent?.let { (if (it >= 0) "+" else "") + "${d(it)} %" }, "Aceleración" to acceleration?.let { if (it > 0.5) "Crece más deprisa que antes" else if (it < -0.5) "Crece más despacio que antes" else "Estable" }) }
 }
 
 object Growth {

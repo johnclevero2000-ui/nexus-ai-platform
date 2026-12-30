@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -59,6 +60,11 @@ import com.nexus.os.core.radar.Category
 import com.nexus.os.core.radar.Channel
 import com.nexus.os.core.radar.Defaults
 import com.nexus.os.core.radar.Interest
+import com.nexus.os.core.radar.Level
+import com.nexus.os.core.radar.QuotaCodec
+import com.nexus.os.core.radar.Service
+import com.nexus.os.core.radar.SourceState
+import com.nexus.os.core.radar.Special
 import com.nexus.os.core.radar.RadarFilter
 import com.nexus.os.core.radar.Tier
 import com.nexus.os.core.radar.Weights
@@ -131,6 +137,10 @@ fun RadarConfig(graph: AppGraph, s: RadarSettings) {
     var hasToken by remember { mutableStateOf(graph.secrets.hasGithubToken()) }
     var tokenNote by remember { mutableStateOf<String?>(null) }
     var forget by remember { mutableStateOf(false) }
+    val states by remember { dao.statesFlow("quota:%") }.collectAsStateWithLifecycle(emptyList())
+    fun quotas(kind: String) = Service.entries.filter { it.source.name == kind }.mapNotNull { q -> states.firstOrNull { it.key == q.key }?.let { QuotaCodec.decode(it.value) } }
+    val translation by graph.radarTranslations.state.collectAsStateWithLifecycle()
+    val phone = remember { graph.probe.profile() }
     var themes by remember(s.interests) { mutableStateOf(Tier.entries.associateWith { t -> s.interests.filter { it.tier == t }.joinToString(", ") { it.phrase } }) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -144,13 +154,18 @@ fun RadarConfig(graph: AppGraph, s: RadarSettings) {
         item { SectionTitle("Avisos") }
         item { NexusCard {
             SwitchRow("Avisarme", "Si lo apagas, todo queda en la pantalla y el historial", s.rules.enabled) { v -> set { it.copy(rules = it.rules.copy(enabled = v)) } }
-            Number("Puntuación mínima", s.rules.minScore, 0f..100f) { v -> set { it.copy(rules = it.rules.copy(minScore = v)) } }
+            Number("Prioridad alta, por encima de", s.rules.high, 50f..99f) { v -> set { it.copy(rules = it.rules.copy(high = v, minScore = minOf(it.rules.minScore, v - 1))) } }
+            Number("Prioridad media, desde", s.rules.minScore, 0f..98f) { v -> set { it.copy(rules = it.rules.copy(minScore = v, high = maxOf(it.rules.high, v + 1))) } }
+            Hint("Por debajo es prioridad baja: se guarda para el resumen. Crítica es lo que coincide con tus temas críticos o con un radar tuyo de prioridad máxima.")
+            Text("Suena desde la prioridad"); Choice(Level.entries.dropLast(1).map { it to it.label }, s.rules.sound) { v -> set { it.copy(rules = it.rules.copy(sound = v)) } }
             Number("Máximo por hora", s.rules.maxPerHour, 1f..20f) { v -> set { it.copy(rules = it.rules.copy(maxPerHour = v)) } }
             SwitchRow("Agrupar", "Varios proyectos en un solo aviso", s.rules.group) { v -> set { it.copy(rules = it.rules.copy(group = v)) } }
             SwitchRow("Avisar solo con Wi-Fi", "Con datos móviles se guardan en silencio", s.notifyWifiOnly) { v -> set { it.copy(notifyWifiOnly = v) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Hour("Silencio desde", s.rules.quietFrom, Modifier.weight(1f)) { v -> set { it.copy(rules = it.rules.copy(quietFrom = v)) } }; Hour("hasta", s.rules.quietTo, Modifier.weight(1f)) { v -> set { it.copy(rules = it.rules.copy(quietTo = v)) } } }
             Text("Sonido, vibración y prioridad de cada tipo"); Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Channel.entries.forEach { c -> OutlinedButton(onClick = { runCatching { context.startActivity(Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName).putExtra(AndroidSettings.EXTRA_CHANNEL_ID, c.id)) } }) { Text(c.label.removePrefix("Radar: ").replaceFirstChar(Char::uppercase)) } } }
         } }
+        item { SectionTitle("Avisos especiales") }
+        item { NexusCard { Special.entries.forEach { x -> SwitchRow(x.label, x.detail, x in s.rules.specials) { v -> set { it.copy(rules = it.rules.copy(specials = if (v) it.rules.specials + x else it.rules.specials - x)) } } } } }
         item { SectionTitle("Resúmenes") }
         item { NexusCard {
             DigestKind.entries.forEach { k -> val at = s.digests[k]
@@ -167,8 +182,8 @@ fun RadarConfig(graph: AppGraph, s: RadarSettings) {
         } }
         item { SectionTitle("Puntuación") }
         item { var w by remember(s.weights) { mutableStateOf(s.weights) }; var b by remember(s.bands) { mutableStateOf(s.bands) }; NexusCard {
-            Number("Tus intereses", w.interest, 0f..60f) { w = w.copy(interest = it) }; Number("Novedad", w.novelty, 0f..60f) { w = w.copy(novelty = it) }; Number("Crecimiento", w.growth, 0f..60f) { w = w.copy(growth = it) }
-            Number("Compatibilidad", w.compatibility, 0f..60f) { w = w.copy(compatibility = it) }; Number("Documentación", w.docs, 0f..60f) { w = w.copy(docs = it) }; Number("Versiones", w.releases, 0f..60f) { w = w.copy(releases = it) }
+            Number("Tus intereses", w.interest, 0f..60f) { w = w.copy(interest = it) }; Number("Novedad", w.novelty, 0f..60f) { w = w.copy(novelty = it) }; Number("Utilidad práctica", w.utility, 0f..60f) { w = w.copy(utility = it) }; Number("Crecimiento", w.growth, 0f..60f) { w = w.copy(growth = it) }
+            Number("Compatibilidad", w.compatibility, 0f..60f) { w = w.copy(compatibility = it) }; Number("Documentación", w.docs, 0f..60f) { w = w.copy(docs = it) }; Number("Madurez técnica", w.maturity, 0f..60f) { w = w.copy(maturity = it) }; Number("Potencial para NEXUS", w.nexus, 0f..60f) { w = w.copy(nexus = it) }
             Hint("Se reparten siempre sobre 100, sumen lo que sumen.")
             Number("Prioridad máxima desde", b.top, 1f..100f) { b = b.copy(top = it) }; Number("Muy interesante desde", b.high, 1f..100f) { b = b.copy(high = it) }; Number("Interesante desde", b.mid, 1f..100f) { b = b.copy(mid = it) }; Number("Revisión opcional desde", b.low, 0f..100f) { b = b.copy(low = it) }
             b.problem()?.let { Hint(it, Alert) }
@@ -181,9 +196,9 @@ fun RadarConfig(graph: AppGraph, s: RadarSettings) {
         } }
         item { SectionTitle("Fuentes") }
         item { NexusCard {
-            sources.forEach { x -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(x.label); Hint(when { !x.enabled -> "Apagada"; x.lastError.isNotEmpty() -> x.lastError; x.lastRun == 0L -> "Sin consultar todavía"; else -> "Consultada hace ${Ago.text(System.currentTimeMillis() - x.lastRun)} · ${x.found} guardados" }, if (x.lastError.isNotEmpty() && x.enabled) Alert else Mist) }
+            sources.forEach { x -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(x.label); Hint(when { x.enabled && x.lastError.isEmpty() && x.lastRun > 0 && SourceState.of(true, x.lastRun, "", quotas(x.kind), System.currentTimeMillis()) == SourceState.LIMITED -> "Limitada por su cuota"; !x.enabled -> "Apagada"; x.lastError.isNotEmpty() -> x.lastError; x.lastRun == 0L -> "Sin consultar todavía"; else -> "Consultada hace ${Ago.text(System.currentTimeMillis() - x.lastRun)} · ${x.found} guardados" }, if (x.lastError.isNotEmpty() && x.enabled) Alert else Mist) }
                 if (x.kind == "RSS") IconButton(onClick = { scope.launch { dao.deleteSource(x.key) } }) { Icon(Icons.Rounded.Delete, "Quitar ${x.label}") }; Switch(x.enabled, { on -> scope.launch { dao.save(x.copy(enabled = on)) } }) } }
-            Hint("Product Hunt no está: su servicio exige una cuenta y un permiso propios.")
+            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Product Hunt, por su API"); Hint("${SourceState.SETUP.label}: exige una cuenta y una clave propias, y no la uso sin tu permiso. Su canal público está en la lista de arriba.", Amber) } }
             OutlinedTextField(feed, { feed = it }, Modifier.fillMaxWidth(), label = { Text("Añadir una fuente RSS (https://…)") }, singleLine = true)
             OutlinedButton(enabled = feed.isNotBlank(), onClick = { val u = feed; scope.launch { note = "Leyendo…"; note = graph.radar.addFeed(u); if (note!!.startsWith("Fuente")) feed = "" } }) { Text("Añadir") }
             note?.let { Hint(it) }
@@ -200,10 +215,20 @@ fun RadarConfig(graph: AppGraph, s: RadarSettings) {
             if (picking) { TextButton(onClick = { set { it.copy(model = null) }; picking = false }) { Text("El más económico") }; models.filter { it.available && it.priced && !it.thinking }.sortedBy { ModelSelector.blended(it) }.take(12).forEach { x -> TextButton(onClick = { set { it.copy(model = x.id) }; picking = false }) { Text("${x.id} · US$${"%.2f".format(ModelSelector.blended(x))}/M") } } }
         } }
         item { SectionTitle("Traducción en el teléfono") }
-        item { var busy by remember { mutableStateOf(false) }; var why by remember { mutableStateOf<String?>(null) }; NexusCard {
-            SwitchRow("Traducir las descripciones al español", "Gratis y sin conexión. Descarga una vez un modelo de Google de unos 30 MB", s.translate) { v -> if (!v) set { it.copy(translate = false) } else if (!busy) scope.launch { busy = true; why = "Descargando el modelo…"; why = graph.radarTranslator.download(s.wifiOnly) ?: run { set { it.copy(translate = true) }; "Listo" }; busy = false } }
-            why?.let { Hint(it) }
+        item { NexusCard {
+            val have by produceState(emptySet<String>(), translation) { value = graph.radarTranslator.languages() }
+            SwitchRow("Traducir las descripciones al español", "Gratis y sin conexión, sin gastar tokens. Cada idioma se descarga una vez, unos 30 MB, por Wi-Fi", s.translate) { v -> set { it.copy(translate = v) }; if (v) scope.launch { graph.radarTranslations.recent(200) } }
+            Fact("Idiomas en el teléfono", have.filter { it != "es" }.joinToString(", ") { com.nexus.os.core.radar.Tongue.NAMES[it] ?: it }.ifEmpty { "Ninguno todavía" })
+            if (translation.downloading.isNotEmpty()) Hint("Descargando ${com.nexus.os.core.radar.Tongue.NAMES[translation.downloading] ?: translation.downloading}…", Turquoise) else if (translation.note.isNotEmpty()) Hint(translation.note)
+            (translation.need + (if ("en" in have) emptySet() else setOf("en"))).forEach { l -> OutlinedButton(enabled = translation.downloading.isEmpty(), onClick = { scope.launch { if (graph.radarTranslations.fetch(l, now = true)) graph.radarTranslations.recent(200) } }) { Text("Descargar ${com.nexus.os.core.radar.Tongue.NAMES[l] ?: l} ahora") } }
         } }
+        item { SectionTitle("Tu teléfono") }
+        item { NexusCard {
+            Fact("Modelo", phone.model); Fact("Android", "${phone.android} (API ${phone.sdk})"); Fact("Memoria", "${phone.ramText} de ${phone.ramClass} GB; libres ahora ${phone.ramFree?.let { com.nexus.os.core.radar.gb(it) } ?: "sin dato"}"); Fact("Procesador", phone.soc.ifEmpty { null }, "Android no lo dice"); Fact("Núcleos", "${phone.cores}"); Fact("Arquitecturas", phone.abis.joinToString(", ")); Fact("Espacio libre", phone.storageFree?.let { com.nexus.os.core.radar.gb(it) }, "Sin dato"); Fact("Capacidades", phone.features.joinToString(", ").ifEmpty { null }, "Sin dato")
+            Hint("Con esto se calcula el semáforo de compatibilidad. No sale del teléfono.")
+        } }
+        item { SectionTitle("Pantalla") }
+        item { NexusCard { SwitchRow("Vista compacta", "Más proyectos por pantalla", s.compact) { v -> set { it.copy(compact = v) } }; SwitchRow("Avatares de los autores", "Se descargan de GitHub una vez y se guardan", s.avatars) { v -> set { it.copy(avatars = v) } } } }
         item { SectionTitle("Cuenta de GitHub (opcional)") }
         item { NexusCard {
             Hint(if (hasToken) "Hay un permiso guardado y cifrado: 5000 consultas por hora." else "Sin cuenta funciona con 60 consultas por hora y 10 búsquedas por minuto. Suele bastar.")

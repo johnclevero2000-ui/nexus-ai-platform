@@ -10,7 +10,9 @@ import com.nexus.os.core.radar.Brief
 import com.nexus.os.core.radar.Canonical
 import com.nexus.os.core.radar.Collector
 import com.nexus.os.core.radar.Comparison
+import com.nexus.os.core.radar.Contender
 import com.nexus.os.core.radar.Facts
+import com.nexus.os.core.radar.Growth
 import com.nexus.os.core.radar.Material
 import com.nexus.os.core.radar.RadarPrompts
 import com.nexus.os.core.radar.Readme
@@ -58,9 +60,10 @@ class RadarAnalyst(private val dao: RadarDao, private val engine: RadarEngine, p
         val facts = Facts.of(m, now)
         val changes = changes(m)
         val version = m.commit.ifEmpty { "${r.latestTag}@${r.pushedAt ?: r.createdAt ?: 0}" }
-        val out = ReviewCodec.Saved(facts, risk, readme.text, changes, if (r.nexusPart.isNotEmpty() || dao.mark(id)?.nexus == true) Brief.of(m, facts, risk) else null)
+        val out = ReviewCodec.Saved(facts, risk, readme.text, changes, if (r.nexusPart.isNotEmpty() || dao.mark(id)?.nexus == true) Brief.of(m, facts, risk) else null, Brief.references(m), Facts.minSdk(m.gradle))
         store(r, m, now)
         dao.insert(RadarAnalysis(repoId = id, kind = SHEET, version = version, text = ReviewCodec.encode(out), at = now))
+        engine.regrade(id)
         Review(dao.repo(id) ?: r, out, version, now)
     }
 
@@ -74,10 +77,10 @@ class RadarAnalyst(private val dao: RadarDao, private val engine: RadarEngine, p
         val list = m.releases ?: return
         for (v in list) {
             val id = dao.insert(RadarRelease(repoId = r.id, externalId = v.id, tag = v.tag, name = v.name, publishedAt = v.publishedAt, prerelease = v.prerelease, notes = v.notes, url = v.url, seenAt = now))
-            if (id != -1L) v.assets.forEach { a -> dao.insert(RadarAsset(releaseId = id, externalId = a.id, name = a.name, size = a.size, digest = a.digest, url = a.url, apk = a.isApk)) }
+            if (id != -1L) v.assets.forEach { a -> dao.insert(RadarAsset(releaseId = id, externalId = a.id, name = a.name, size = a.size, digest = a.digest, url = a.url, apk = a.isApk, downloads = a.downloads, createdAt = a.createdAt, seenAt = now)) }
         }
         val top = list.maxByOrNull { it.publishedAt ?: 0 }
-        dao.repo(r.id)?.let { dao.update(it.copy(hasApk = it.hasApk == true || list.any { v -> v.apks.isNotEmpty() }, latestTag = top?.tag ?: it.latestTag, latestAt = top?.publishedAt ?: it.latestAt)) }
+        dao.repo(r.id)?.let { dao.update(it.copy(hasApk = it.hasApk == true || list.any { v -> v.apks.isNotEmpty() }, latestTag = top?.tag ?: it.latestTag, latestAt = top?.publishedAt ?: it.latestAt, releasesAt = now)) }
     }
 
     /** Prepara la consulta y calcula su coste, sin gastar. Si ya hay un análisis de una versión anterior, solo se envía lo que cambió. */
@@ -120,15 +123,29 @@ class RadarAnalyst(private val dao: RadarDao, private val engine: RadarEngine, p
     suspend fun brief(id: Long): String {
         val v = review(id)
         val m = Material(v.repo.project(), v.data.readme, commit = v.version.takeIf { it.length == 40 }.orEmpty())
-        return Brief.instruction(m, v.data.brief ?: Brief.of(m, v.data.facts, v.data.risk))
+        return Brief.instruction(m, v.data.brief ?: Brief.of(m, v.data.facts, v.data.risk), v.data.references.ifEmpty { Brief.references(m) })
     }
 
-    suspend fun compare(ids: List<Long>): String {
-        val now = System.currentTimeMillis()
+    /** Reúne lo comprobado de cada proyecto. Cuesta leer su ficha, si no se tenía; nunca gasta tokens. */
+    suspend fun contenders(ids: List<Long>): List<Contender> = withContext(Dispatchers.IO) {
         val taste = if (settings.learning) dao.preferences().associate { it.trait to it.weight } else emptyMap()
-        val items = ids.map { review(it) }.map { v -> Triple(v.repo.project(), engine.rating(v.repo, dao.snapshots(v.repo.id), engine.stored(v.repo.id), taste, now), v.data.facts) }
-        return Comparison.text(items, now)
+        val now = System.currentTimeMillis(); val d = engine.phone()
+        engine.compared(ids)
+        ids.distinct().take(Comparison.MAX).mapNotNull { id ->
+            val v = try { review(id) } catch (e: CancellationException) { throw e } catch (e: com.nexus.os.core.radar.RadarWait) { if (dao.analysis(id, SHEET) == null) throw e; return@mapNotNull null }
+            val r = dao.repo(id) ?: return@mapNotNull null; val p = r.project()
+            Contender(p, engine.rating(r, taste, now), v.data.facts, v.data.risk, engine.fit(r, d), Growth.report(dao.snapshots(id).map { it.point() }, r.createdAt, now), r.hasApk, v.data.brief, dao.model(id)?.info(r.fullName))
+        }
     }
+    suspend fun compare(ids: List<Long>): String = contenders(ids).let { if (it.size < 2) "No pude reunir los datos para comparar" else Comparison.text(it, System.currentTimeMillis()) }
+
+    /** Lo que costaría pedir la opinión de la IA sobre una comparación. No gasta. */
+    suspend fun planCompare(l: List<Contender>): Pair<List<ChatMessage>, Estimate> {
+        if (!hasKey()) throw AiException(401, "no_key", "Para la opinión de la IA falta tu clave de OpenUncensored, en Ajustes. La recomendación por reglas no la necesita")
+        val messages = RadarPrompts.compare(l.map { it.project to it.facts })
+        return messages to ai.estimate(messages, COMPARE_TOKENS, settings.purse)
+    }
+    suspend fun runCompare(messages: List<ChatMessage>): AiAnswer = ask(messages, COMPARE_TOKENS)
 
     suspend fun digest(title: String, since: Long): String {
         val local = engine.digest(title, since)
@@ -138,6 +155,6 @@ class RadarAnalyst(private val dao: RadarDao, private val engine: RadarEngine, p
         } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Resumen del radar con IA", e); local }
     }
 
-    companion object { const val SHEET = "FICHA"; const val QUICK = "RAPIDO"; const val FULL = "COMPLETO"; const val UPDATE = "CAMBIOS"
+    companion object { const val COMPARE_TOKENS = 350; const val SHEET = "FICHA"; const val QUICK = "RAPIDO"; const val FULL = "COMPLETO"; const val UPDATE = "CAMBIOS"
         fun link(r: RadarRepository): String = Canonical.github(r.homepage)?.takeIf { r.source == SourceId.FDROID.name }?.let { "https://github.com/$it" } ?: r.url }
 }

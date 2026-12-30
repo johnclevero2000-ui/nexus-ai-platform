@@ -148,6 +148,18 @@ fun SettingsScreen(graph: AppGraph, onPage: (Page) -> Unit) {
                 Slider(s.agentMaxSteps.toFloat(), { v -> graph.settings.update { it.copy(agentMaxSteps = v.toInt()) } }, valueRange = 5f..30f, steps = 24)
             }
         }
+        item { SectionTitle("Reglas del agente") }
+        item {
+            var words by remember(s.askWords) { mutableStateOf(s.askWords.joinToString(", ")) }; var apps by remember(s.askApps) { mutableStateOf(s.askApps.joinToString(", ")) }
+            fun list(t: String) = t.split(',', '\n').map { it.trim().take(40) }.filter { it.isNotEmpty() }.take(60).toSet()
+            NexusCard {
+                Hint("Añaden precauciones a las que ya hay; no pueden quitar ninguna.")
+                OutlinedTextField(words, { words = it }, Modifier.fillMaxWidth(), label = { Text("Preguntarme si aparece alguna de estas palabras") }, minLines = 2)
+                OutlinedTextField(apps, { apps = it }, Modifier.fillMaxWidth(), label = { Text("Preguntarme todo lo que haga en estas aplicaciones") })
+                Button(enabled = list(words) != s.askWords || list(apps) != s.askApps, onClick = { graph.settings.update { it.copy(askWords = list(words), askApps = list(apps)) } }) { Text("Guardar reglas") }
+                Hint("Para ver qué haría sin hacerlo, escribe «simula» y la tarea: «simula abre YouTube y busca huaynos».")
+            }
+        }
         item { NexusCard(Modifier.clickable { onPage(Page.DIAGNOSTICS) }, highlight = true) { Text("Diagnóstico"); Hint("Prueba cada función en este teléfono") } }
         item { NexusCard(Modifier.clickable { onPage(Page.BACKUP) }) { Text("Copia de seguridad"); Hint("Guardar o recuperar tus datos en un archivo") } }
         item { NexusCard(Modifier.clickable { onPage(Page.MEMORY) }) { Text("Memoria"); Hint("Ver y borrar lo que NEXUS recuerda") } }

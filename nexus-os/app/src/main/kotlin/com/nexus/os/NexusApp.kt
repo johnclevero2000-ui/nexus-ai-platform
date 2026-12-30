@@ -40,6 +40,10 @@ import com.nexus.os.radar.RadarSchedule
 import com.nexus.os.radar.RadarSettingsStore
 import com.nexus.os.radar.RadarTools
 import com.nexus.os.radar.RadarTranslator
+import com.nexus.os.radar.RadarTranslations
+import com.nexus.os.radar.RadarPictures
+import com.nexus.os.radar.ApkProbe
+import com.nexus.os.device.DeviceProbe
 import com.nexus.os.radar.UrlHttp
 import com.nexus.os.research.ReportPdf
 import com.nexus.os.research.ResearchEngine
@@ -57,6 +61,7 @@ import com.nexus.os.skills.Teacher
 import com.nexus.os.terminal.CommandProposer
 import com.nexus.os.terminal.Termux
 import com.nexus.os.ui.Page
+import com.nexus.os.visual.VisualAssistant
 import com.nexus.os.voice.Listener
 import com.nexus.os.voice.Speaker
 import kotlinx.coroutines.CoroutineScope
@@ -147,7 +152,7 @@ class AppGraph(
     val documents = DocumentReader(app, files, ocr)
     val backup: Backup = Backup(app, dao, settings, routines, reminders, { radarBackup }) { LearningPolicy(screen.detector(), app.packageName) }
     val diagnostics by lazy { Diagnostics(app, this) }
-    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)
+    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, simulate = { agent.simulate(it) }, foreground = visible::get)
     private val notice = SessionNotice(app)
     val agent: AgentController = AgentController(scope, screen, ai, secrets::hasApiKey, settings, dao, power, log, notice, app.packageName) { action, service -> commands.open(action, service) }
     /** Página que debe mostrar la aplicación al abrirse desde el panel flotante. */
@@ -162,12 +167,19 @@ class AppGraph(
     val radarSettings = RadarSettingsStore(app)
     val radarNotifier = RadarNotifier(app)
     val radarTranslator = RadarTranslator()
-    val radar = RadarEngine(scope, radarDao, radarSettings, radarHttp, secrets::githubToken, network, radarNotifier, log, radarTranslator::spanish) { work -> database.withTransaction { work() } }
-    val radarAnalyst = RadarAnalyst(radarDao, radar, ai, secrets::hasApiKey, log).also { a -> radar.after = a::automatic }
+    val radarTranslations = RadarTranslations(scope, radarDao, radarSettings, radarTranslator, network)
+    val probe = DeviceProbe(app)
+    val visual by lazy { VisualAssistant(app, ocr, ai, secrets::hasApiKey, radarTranslator, radarTranslations) }
+    val radarPictures = RadarPictures(app, network, radarSettings)
+    val radar: RadarEngine = RadarEngine(scope, radarDao, radarSettings, radarHttp, secrets::githubToken, network, radarNotifier, log, radarTranslations::run, probe::profile, ApkProbe()) { work -> database.withTransaction { work() } }
+    val radarAnalyst = RadarAnalyst(radarDao, radar, ai, secrets::hasApiKey, log).also { a -> radar.after = { found -> radarTranslations.recent(); a.automatic(found) } }
     val radarSchedule = RadarSchedule(app, radarSettings)
     private val radarBackup = RadarBackup(radarDao, radarSettings)
     /** Qué debe mostrar la pantalla del radar al abrirse desde un aviso, la conversación o la voz. */
     val radarGo = MutableStateFlow<RadarGo?>(null)
+    suspend fun radarProfile(): String = radarBackup.profile()
+    /** Proyectos elegidos para comparar. */
+    val radarCompare = MutableStateFlow<List<Long>>(emptyList())
     val radarTools = RadarTools(radarDao, radar, radarAnalyst, secrets::hasApiKey, appOnScreen = { NexusAccessibilityService.current.value?.activeApp()?.takeIf { it.first != app.packageName }?.second }) {
         radarGo.value = RadarGo()
         if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

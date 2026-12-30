@@ -185,7 +185,7 @@ jobs:
           PERMANENTE: ${{ needs.apk.outputs.permanente }}
           HUELLA: ${{ needs.apk.outputs.huella }}
         run: |
-          version=0.5.${{ github.run_number }}; tag=nexus-os-v$version
+          version=0.6.${{ github.run_number }}; tag=nexus-os-v$version
           (cd dist && sha256sum -c SHA256.txt)
           {
             if [ "$PERMANENTE" = true ]; then echo "Firma **permanente**. Se instala encima de otra versión con esta misma firma, sin perder datos."

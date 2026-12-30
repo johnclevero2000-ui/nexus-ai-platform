@@ -14,6 +14,9 @@ data class Settings(
     val chatModel: String? = null,
     val agentModel: String? = null,
     val visionModel: String? = null,
+    /** Reglas propias del agente: palabras y aplicaciones que siempre piden permiso. */
+    val askWords: Set<String> = emptySet(),
+    val askApps: Set<String> = emptySet(),
     val speakReplies: Boolean = false,
     /** Permite enviar capturas al proveedor. Apagado hasta que el usuario lo active. */
     val allowImages: Boolean = false,
@@ -46,6 +49,7 @@ class SettingsStore(context: Context) {
             chatModel = prefs.getString("chatModel", null),
             agentModel = prefs.getString("agentModel", null),
             visionModel = prefs.getString("visionModel", null),
+            askWords = prefs.getStringSet("askWords", null)?.toSet() ?: emptySet(), askApps = prefs.getStringSet("askApps", null)?.toSet() ?: emptySet(),
             speakReplies = prefs.getBoolean("speakReplies", d.speakReplies),
             allowImages = prefs.getBoolean("allowImages", d.allowImages),
             cacheEnabled = prefs.getBoolean("cacheEnabled", d.cacheEnabled),
@@ -68,6 +72,7 @@ class SettingsStore(context: Context) {
             putString("chatModel", s.chatModel)
             putString("agentModel", s.agentModel)
             putString("visionModel", s.visionModel)
+            putStringSet("askWords", s.askWords); putStringSet("askApps", s.askApps)
             putBoolean("speakReplies", s.speakReplies)
             putBoolean("allowImages", s.allowImages)
             putBoolean("cacheEnabled", s.cacheEnabled)

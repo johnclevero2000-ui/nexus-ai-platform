@@ -35,7 +35,8 @@ class Radar2Test {
         assertEquals(2, g.h1); assertEquals(64, g.total); assertEquals(4, g.observed!!.stars); assertEquals(3 * hour, g.observed!!.ms)
         assertEquals(64, g.created!!.stars); assertEquals(31 * hour, g.created!!.ms); assertEquals("media desde su creación", g.speedFrom); assertEquals(49.5, g.speed!!, 0.1)
         assertNull("sin base de hace un día no hay porcentaje", g.percent)
-        val one = Growth.report(listOf(Snapshot(now, 64, 0)), born, now)
+        val rows = g.rows().toMap(); assertNull(rows["Últimos 7 días"]); assertNull(rows["Últimas 24 horas"]); assertEquals("+64 ★ en 31 horas", rows["Desde su creación"]); assertEquals("+4 ★ en 3 horas", rows["Desde que lo observo"]); assertEquals("+2 ★ en 1 hora", g.short())
+        val one = Growth.report(listOf(Snapshot(now, 64, 0)), born, now); assertEquals("+64 ★ desde que se creó", one.short()); assertEquals("Crecimiento: datos insuficientes", Growth.report(listOf(Snapshot(now, 0, 0)), born, now).short())
         assertFalse(one.measured); assertNull(one.observed); assertNull(one.acceleration)
     }
 

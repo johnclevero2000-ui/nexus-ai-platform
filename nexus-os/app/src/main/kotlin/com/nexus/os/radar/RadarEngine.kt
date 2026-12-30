@@ -2,6 +2,23 @@ package com.nexus.os.radar
 
 import com.nexus.os.core.radar.Alert
 import com.nexus.os.core.radar.Alerts
+import com.nexus.os.core.radar.ApkInfo
+import com.nexus.os.core.radar.ApkState
+import com.nexus.os.core.radar.AppFit
+import com.nexus.os.core.radar.Ask
+import com.nexus.os.core.radar.Candidate
+import com.nexus.os.core.radar.DeviceProfile
+import com.nexus.os.core.radar.Evidence
+import com.nexus.os.core.radar.Fit
+import com.nexus.os.core.radar.Level
+import com.nexus.os.core.radar.Light
+import com.nexus.os.core.radar.ModelCodec
+import com.nexus.os.core.radar.ModelFit
+import com.nexus.os.core.radar.ModelInfo
+import com.nexus.os.core.radar.ReviewCodec
+import com.nexus.os.core.radar.Special
+import com.nexus.os.core.radar.TopKind
+import com.nexus.os.core.radar.TopTen
 import com.nexus.os.core.radar.BadResponse
 import com.nexus.os.core.radar.Canonical
 import com.nexus.os.core.radar.Defaults
@@ -56,7 +73,7 @@ data class RadarState(val running: Boolean = false, val phase: String = "", val 
 
 /** Qué cambió con una marca del usuario. */
 enum class Mark(val label: String, val amount: Double) {
-    LIKE("Me interesa", 1.0), DISLIKE("No me interesa", -1.0), MORE("Mostrar más como este", 1.5), MUTE("Silenciar", -0.6), LATER("Guardar para después", 0.5), FAVORITE("Favorito", 0.8), NEXUS("Posible integración en NEXUS", 0.8),
+    LIKE("Me interesa", 1.0), DISLIKE("No me interesa", -1.0), MORE("Mostrar más como este", 1.5), MUTE("No volver a mostrar", -0.6), LATER("Analizar después", 0.5), FAVORITE("Favorito", 0.8), NEXUS("Candidato para NEXUS", 0.8),
 }
 
 /**
@@ -72,8 +89,11 @@ class RadarEngine(
     private val network: Network,
     private val notifier: RadarNotifier,
     private val log: EventLog,
-    /** Traduce en el teléfono, si se activó. Null = no se pudo. */
-    private val translate: suspend (String) -> String?,
+    /** Traduce en el teléfono las descripciones de esos proyectos, si se activó. */
+    private val translate: suspend (List<Long>) -> Unit,
+    private val device: () -> DeviceProfile,
+    /** Lee un trozo de un archivo publicado: dirección, tamaño total y rango. */
+    private val probe: ApkProbe,
     /** Agrupa muchas escrituras: guardar cien proyectos uno a uno sería cien veces más lento. */
     private val batch: suspend (suspend () -> Unit) -> Unit,
 ) {
@@ -90,6 +110,7 @@ class RadarEngine(
     var after: suspend (List<RadarRepository>) -> Unit = {}
 
     private fun now() = System.currentTimeMillis()
+    fun phone(): DeviceProfile = device()
     private fun phase(t: String) = _state.update { it.copy(phase = t) }
 
     fun start(trigger: Trigger = Trigger.MANUAL) { if (!_state.value.running) job = scope.launch { try { sync(trigger) } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Radar", e) } } }
@@ -102,12 +123,12 @@ class RadarEngine(
         FEEDS.forEach { (label, url) -> dao.addSource(RadarSource("RSS:$url", "RSS", label, url, enabled = false)) }
     }
 
-    private class Session(val filters: List<RadarFilter>, val taste: Map<String, Double>, val s: RadarSettings, val at: Long) {
+    private class Session(val filters: List<RadarFilter>, val taste: Map<String, Double>, val s: RadarSettings, val at: Long, val device: DeviceProfile, /** Cuándo terminó la búsqueda anterior. */ val previous: Long?) {
         val news = mutableListOf<News>(); val quiet = mutableListOf<News>(); val notes = linkedSetOf<String>()
         var added = 0; var details = 0
     }
 
-    private suspend fun session() = Session(dao.allFilters().mapNotNull { it.filter() }.filter { it.enabled }, if (settings.value.learning) dao.preferences().associate { it.trait to it.weight } else emptyMap(), settings.value, now())
+    private suspend fun session() = Session(dao.allFilters().mapNotNull { it.filter() }.filter { it.enabled }, if (settings.value.learning) dao.preferences().associate { it.trait to it.weight } else emptyMap(), settings.value, now(), device(), dao.state(LAST)?.at)
 
     /** Verdadero si se pudo consultar. */
     suspend fun sync(trigger: Trigger): Boolean {
@@ -151,6 +172,8 @@ class RadarEngine(
             step(src.key, "Consultando ${src.label}") { other(x, src) }
         }
         if (connected && enabled.any { it.key == SourceId.GITHUB.name }) step("GITHUB", "Buscando versiones y APK") { inspect(x, trigger) }
+        if (connected && trigger != Trigger.ACTIVE && enabled.any { it.key == SourceId.HUGGING_FACE.name }) step("HUGGING_FACE", "Comprobando el tamaño de los modelos") { sizes(x, dao.toSize(if (trigger == Trigger.MANUAL) 12 else 6)) }
+        if (connected && !network.metered()) step("GITHUB", "Leyendo las APK más interesantes") { probes(x, if (trigger == Trigger.MANUAL) 3 else 1) }
 
         phase("Guardando")
         tell(x, previous, trigger)
@@ -242,31 +265,79 @@ class RadarEngine(
         dao.update(sub.copy(lastCheck = x.at))
     }
 
-    /** Mira las publicaciones de lo mejor que se acaba de encontrar, para saber si tiene APK antes de avisar. */
+    /**
+     * Mira las publicaciones de lo que merece la pena, para saber si tiene APK antes de avisar. Primero lo que exige un radar tuyo; después lo que
+     * guardas, lo que habla de Android y lo que más puntúa. Nunca todos: cada uno cuesta una de las 60 consultas por hora sin cuenta.
+     */
     private suspend fun inspect(x: Session, trigger: Trigger) {
         val wanted = dao.repos((x.news + x.quiet).map { it.projectId }.distinct().take(400)).filter { r -> r.hasApk == null && r.source == SourceId.GITHUB.name && x.filters.any { it.apkOnly && it.matches(r.project(), x.at) } }
-        val best = dao.toInspect(x.s.rules.minScore - 5, x.at - 3 * RadarFilter.DAY, 12)
-        for (r in (wanted + best).distinctBy { it.id }.take(if (trigger == Trigger.MANUAL) 12 else 6)) look(r, x, if (trigger == Trigger.MANUAL) 5 else RESERVE)
+        val best = dao.toInspect(x.s.rules.minScore - 10, x.at - 7 * RadarFilter.DAY, x.at - RadarFilter.DAY, 60)
+        val rich = gate.quota(com.nexus.os.core.radar.Service.GITHUB_CORE).auth
+        for (r in (wanted + best).distinctBy { it.id }.take(when (trigger) { Trigger.MANUAL -> if (rich) 50 else 16; Trigger.PERIODIC -> if (rich) 25 else 8; Trigger.ACTIVE -> 2 })) look(r, x, if (trigger == Trigger.MANUAL) 5 else RESERVE)
         // Un radar que exige APK no avisa de lo que no la tiene.
         for (n in x.news.toList()) {
             val r = dao.repo(n.projectId) ?: continue
             val radars = x.filters.filter { ",${it.id}," in r.radars }
-            if (!n.followed && radars.isNotEmpty() && radars.all { it.apkOnly } && r.hasApk != true) { x.news -= n; x.quiet += n } else x.news[x.news.indexOf(n)] = n.copy(score = r.score)
+            if (!n.followed && radars.isNotEmpty() && radars.all { it.apkOnly } && r.hasApk != true) { x.news -= n; x.quiet += n } else x.news[x.news.indexOf(n)] = n.copy(score = r.score, level = if (n.level == Level.CRITICAL) n.level else x.s.rules.level(r.score, false, n.special))
         }
     }
 
     private suspend fun look(r: RadarRepository, x: Session, reserve: Int): RadarRepository {
         val (list, _) = sources.releases(r.fullName, reserve) ?: return r
-        list.forEach { release(x, r, it, alert = false, followed = false) }
+        val custom = x.filters.any { it.builtIn.isEmpty() && it.apkOnly && ",${it.id}," in r.radars }
+        list.forEach { release(x, r, it, alert = false, followed = false, note = true, custom = custom) }
         return latest(r.id, list, x) ?: r
     }
+
+    /** Lo que se ve en pantalla se revisa antes que lo demás, sin tocar el margen reservado. */
+    suspend fun see(ids: List<Long>) = withContext(Dispatchers.IO) {
+        if (!network.online() || busy.isLocked) return@withContext
+        try {
+            val x = session()
+            for (id in dao.unchecked(ids).take(4)) dao.repo(id)?.let { look(it, x, RESERVE) }
+            if (dao.allSources().any { it.key == SourceId.HUGGING_FACE.name && it.enabled }) sizes(x, dao.unsized(ids).take(6))
+        } catch (e: CancellationException) { throw e } catch (_: RadarWait) { } catch (_: NoConnection) { } catch (e: Exception) { log.error("Radar: a la vista", e) }
+    }
+
+    /** Vuelve a mirar las publicaciones de un proyecto porque lo pidió el usuario. */
+    suspend fun releases(id: Long): RadarRepository? = withContext(Dispatchers.IO) { dao.repo(id)?.let { if (it.source == SourceId.GITHUB.name) look(it, session(), 0) else it } }
 
     private suspend fun latest(id: Long, list: List<Release>, x: Session): RadarRepository? {
         val r = dao.repo(id) ?: return null
         val top = list.maxByOrNull { it.publishedAt ?: 0 }
-        val out = r.copy(hasApk = r.hasApk == true || list.any { it.apks.isNotEmpty() }, latestTag = top?.tag ?: r.latestTag, latestAt = top?.publishedAt ?: r.latestAt).let { it.copy(score = score(it, x).total, compat = compat(it)) }
-        dao.update(out)
-        return out
+        val apk = list.filter { it.apks.isNotEmpty() }
+        val out = r.copy(hasApk = r.hasApk == true || apk.isNotEmpty(), latestTag = top?.tag ?: r.latestTag, latestAt = top?.publishedAt ?: r.latestAt, releasesAt = x.at, apkAt = apk.mapNotNull { v -> v.apks.mapNotNull { it.createdAt }.maxOrNull() ?: v.publishedAt }.maxOrNull() ?: r.apkAt)
+        return graded(out.copy(apkState = ApkState.of(r.project(), stored(id)).name), x).also { dao.update(it) }
+    }
+
+    /** Lee por dentro las mejores APK que todavía no se comprobaron: unos 100 KB cada una, sin descargarlas. */
+    private suspend fun probes(x: Session, n: Int) {
+        val rows = dao.listOnce(com.nexus.os.data.RadarList(apk = true, minScore = x.s.rules.minScore, limit = 40).sql()).map { it.repo }.filter { it.source == SourceId.GITHUB.name && it.light != Light.RED.name }
+        var done = 0
+        for (r in rows) { if (done >= n) break; if (dao.apks(r.id).isEmpty() && dao.state("probe:${r.id}") == null) { done++; memory.save("probe:${r.id}", "1"); try { probe(r.id) } catch (e: BadResponse) { log.add(EventLog.RADAR, "No pude leer la APK de ${r.fullName}: ${e.message}") } } }
+    }
+
+    /** Requisitos, permisos y firma de la APK más reciente, leídos de la propia APK. */
+    suspend fun probe(id: Long): ApkInfo = withContext(Dispatchers.IO) {
+        val versions = dao.releases(id).sortedByDescending { it.publishedAt ?: 0 }; val files = dao.assets(id)
+        val a = versions.asSequence().flatMap { v -> files.filter { it.releaseId == v.id && it.apk && it.url.startsWith("https://") && it.name.endsWith(".apk", true) }.sortedByDescending { f -> com.nexus.os.core.radar.Asset(f.externalId, f.name, f.size).let { (if (it.fitsArm64) 2 else 0) + if (f.name.contains("arm64", true)) 1 else 0 } } }.firstOrNull() ?: throw BadResponse("No hay una APK que pueda leer")
+        val info = probe.read(a.url, a.size)
+        dao.save(info.row(a.id, id, now()))
+        dao.repo(id)?.let { dao.update(graded(it, session())) }
+        info
+    }
+
+    /** Consulta el tamaño real de los archivos de cada modelo y decide si cabe en este teléfono. */
+    private suspend fun sizes(x: Session, ids: List<Long>) { for (id in ids) size(id, x) }
+    suspend fun size(id: Long) = withContext(Dispatchers.IO) { size(id, session()) }
+    private suspend fun size(id: Long, x: Session) {
+        val r = dao.repo(id) ?: return; val old = dao.model(id) ?: return
+        val m = sources.model(r.fullName)
+        val files = m?.files ?: emptyList()
+        val info = old.info(r.fullName).let { o -> o.copy(files = files, params = m?.params ?: o.params, paramsMeasured = m?.paramsMeasured ?: o.paramsMeasured, architecture = m?.architecture?.ifEmpty { o.architecture } ?: o.architecture, context = m?.context ?: o.context) }
+        val (file, _) = ModelFit.best(x.device, info)
+        dao.save(info.row(id, null).copy(files = ModelCodec.encode(files), filesAt = x.at, bestFile = file?.name.orEmpty()))
+        dao.update(graded(r, x))
     }
 
     // --- Otras fuentes ---
@@ -290,24 +361,41 @@ class RadarEngine(
         val old = dao.repo(f.project.source.name, f.project.externalId)
         // Un cambio de F-Droid sin nombre solo interesa si la aplicación ya estaba guardada.
         if (old == null && f.project.source == SourceId.FDROID && f.project.name == f.project.externalId) return
-        val r = ingest(x, if (old != null && f.project.name == f.project.externalId) old.project() else f.project, 0, silent) ?: return
+        val r = ingest(x, if (old != null && f.project.name == f.project.externalId) old.project() else f.project, 0, silent, model = f.model) ?: return
         f.release?.let { release(x, r, it, alert = !silent && dao.following(r.id) != null, followed = true); latest(r.id, listOf(it), x) }
     }
 
     // --- Guardar ---
 
-    fun rating(r: RadarRepository, points: List<RadarSnapshot>, releases: List<Release>?, taste: Map<String, Double>, at: Long = now()): Score =
-        settings.value.let { s -> Relevance.score(r.project(), s.interests, points.map { it.point() }, releases, taste, s.weights, at) }
+    /** Puntuación explicada de un proyecto con todo lo que se sabe de él. */
+    suspend fun rating(r: RadarRepository, taste: Map<String, Double>? = null, at: Long = now()): Score = settings.value.let { s ->
+        Relevance.score(r.project(), s.interests, evidence(r, null), taste ?: if (s.learning) dao.preferences().associate { it.trait to it.weight } else emptyMap(), s.weights, at)
+    }
+    private suspend fun evidence(r: RadarRepository, model: ModelInfo?) = Evidence(if (r.id == 0L) emptyList() else dao.snapshots(r.id).map { it.point() }, if (r.hasApk == null) null else stored(r.id), if (r.about == 0) 0 else dao.twins(r.about, r.owner), r.lightOf, r.lightWhy, model ?: if (r.id == 0L) null else dao.model(r.id)?.info(r.fullName))
+    suspend fun stored(id: Long): List<Release> = if (id == 0L) emptyList() else dao.assets(id).let { a -> dao.releases(id).map { it.release(a) } }
 
-    private suspend fun score(r: RadarRepository, x: Session): Score = rating(r, if (r.id == 0L) emptyList() else dao.snapshots(r.id), if (r.hasApk == null) null else stored(r.id), x.taste, x.at)
-    suspend fun stored(id: Long): List<Release> = dao.assets(id).let { a -> dao.releases(id).map { it.release(a) } }
-    private suspend fun compat(r: RadarRepository) = com.nexus.os.core.radar.Compatibility.of(r.project(), if (r.hasApk == true) stored(r.id) else emptyList()).level.name
+    /** Compatibilidad con este teléfono, con lo que se haya podido comprobar hasta ahora. */
+    suspend fun fit(r: RadarRepository, d: DeviceProfile = device(), model: ModelInfo? = null): Fit {
+        val m = model ?: if (r.id == 0L) null else dao.model(r.id)?.info(r.fullName)
+        if (m != null) return ModelFit.best(d, m).second
+        val sheet = if (r.id == 0L) null else dao.analysis(r.id, RadarAnalyst.SHEET)?.let { ReviewCodec.decode(it.text) }
+        return AppFit.of(d, r.project(), if (r.hasApk == null) null else stored(r.id), if (r.hasApk == true) dao.apks(r.id).firstOrNull()?.info() else null, sheet?.readme.orEmpty(), sheet?.minSdk)
+    }
+
+    /** Recalcula compatibilidad y puntuación. No guarda. */
+    private suspend fun graded(r: RadarRepository, x: Session, model: ModelInfo? = null): RadarRepository {
+        val f = fit(r, x.device, model)
+        val with = r.copy(light = f.light.name, lightWhy = f.why, compat = com.nexus.os.core.radar.Compatibility.of(r.project(), if (r.hasApk == true) stored(r.id) else emptyList()).level.name)
+        return with.copy(score = Relevance.score(with.project(), x.s.interests, evidence(with, model), x.taste, x.s.weights, x.at).total)
+    }
+    /** Tras leer la ficha de un proyecto se sabe más: se vuelve a calificar. */
+    suspend fun regrade(id: Long) { dao.repo(id)?.let { dao.update(graded(it, session())) } }
 
     /**
      * Guarda o actualiza un proyecto y anota la novedad. [radar]: el que hizo la consulta; ahí GitHub ya comprobó las palabras clave.
      * Devuelve null si no interesa lo bastante como para guardarlo.
      */
-    private suspend fun ingest(x: Session, p: Project, radar: Long, silent: Boolean, onlyKnown: Boolean = false, keep: Boolean = false): RadarRepository? {
+    private suspend fun ingest(x: Session, p: Project, radar: Long, silent: Boolean, onlyKnown: Boolean = false, keep: Boolean = false, model: ModelInfo? = null): RadarRepository? {
         val at = now()
         var old = dao.repo(p.source.name, p.externalId)
         if (old == null) {
@@ -323,13 +411,17 @@ class RadarEngine(
         val radars = (base.radars.split(',') + matched.map { "${it.id}" }).filter { it.isNotEmpty() }.distinct().joinToString(",", ",", ",").replace(",,", ",")
         var row = base.copy(radars = radars)
         if (old == null) {
-            row = row.copy(score = score(row, x).total)
+            row = graded(row.copy(apkState = ApkState.of(p, null).name), x, model)
             val custom = matched.any { it.builtIn.isEmpty() }
-            if (!keep && !custom && (matched.isEmpty() && row.score < x.s.bands.mid || row.score < x.s.keepFrom)) return null
+            val official = model != null && !model.lineage.derived && model.lineage != com.nexus.os.core.radar.Lineage.UNKNOWN
+            if (!keep && !custom && !official && (matched.isEmpty() && row.score < x.s.bands.mid || row.score < x.s.keepFrom)) return null
             row = row.copy(id = dao.insert(row))
             x.added++
             if (row.stars != null) dao.insert(RadarSnapshot(repoId = row.id, at = at, stars = row.stars!!, forks = row.forks ?: 0))
-            val n = news(row, if (row.isNew) NewsType.NEW_REPO else NewsType.DISCOVERED, "repo:${row.source}:${row.externalId}", row.createdAt, matched)
+            model?.let { dao.save(it.row(row.id, null)) }
+            // Una cuantización o una conversión no es un modelo nuevo: se guarda, pero no se anuncia como tal.
+            val type = when { model != null && model.lineage.derived && model.lineage != com.nexus.os.core.radar.Lineage.FINETUNE && model.lineage != com.nexus.os.core.radar.Lineage.MERGE -> NewsType.NEW_QUANT; !row.isNew -> NewsType.DISCOVERED; model != null -> NewsType.NEW_MODEL; else -> NewsType.NEW_REPO }
+            val n = news(row, type, "repo:${row.source}:${row.externalId}", row.createdAt, matched, model = model).let { if (type == NewsType.NEW_QUANT) it.copy(alert = if (it.alert == Alert.OFF) Alert.OFF else Alert.LOW, level = Level.LOW) else it }
             if (silent) x.quiet += n else x.news += n
             return row
         }
@@ -337,7 +429,9 @@ class RadarEngine(
         if (row.stars != null && (points.isEmpty() || at - points.last().at > 9 * 60_000L)) dao.insert(RadarSnapshot(repoId = row.id, at = at, stars = row.stars!!, forks = row.forks ?: 0))
         val fresh = dao.snapshots(row.id).map { it.point() }
         val speed = Growth.momentum(fresh, row.createdAt, row.pushedAt, at)
-        row = row.copy(momentum = speed?.let { (it * 1000).toInt() }).let { it.copy(score = score(it, x).total, compat = compat(it)) }
+        val grown = Growth.report(fresh, row.createdAt, at)
+        model?.let { dao.save(it.row(row.id, dao.model(row.id))) }
+        row = graded(row.copy(momentum = speed?.let { (it * 1000).toInt() }, gained = grown.h24 ?: grown.h6 ?: grown.observed?.stars, speed = grown.speed, percent = grown.percent, accel = grown.acceleration, sustained = grown.sustained, grownAt = if (grown.measured || grown.observed != null) at else row.grownAt), x)
         dao.update(row)
         val sub = dao.following(row.id)
         if (old!!.fullName != row.fullName && old!!.source == SourceId.GITHUB.name) {
@@ -345,27 +439,39 @@ class RadarEngine(
             if (sub != null) x.news += n else x.quiet += n
         }
         if (sub?.commits == true && (row.pushedAt ?: 0) > maxOf(old!!.pushedAt ?: 0, sub.createdAt)) x.news += news(row, NewsType.COMMIT, "commit:${row.id}:${row.pushedAt!! / RadarFilter.DAY}", row.pushedAt, matched, followed = true)
-        val gained = Growth.stars(fresh, 24 * Growth.HOUR, row.createdAt, at)
-        if (gained != null && gained >= maxOf(30, (row.stars ?: 0) / 10) && x.filters.any { it.builtIn == Planner.TRENDING }) {
+        val fast = (grown.h24 ?: 0) >= maxOf(30, (row.stars ?: 0) / 10) || (grown.h6 ?: 0) >= maxOf(10, (row.stars ?: 0) / 10)
+        if (fast && x.filters.any { it.builtIn == Planner.TRENDING }) {
             val n = news(row, NewsType.TRENDING, "trend:${row.id}:${at / (7 * RadarFilter.DAY)}", at, matched)
             if (silent) x.quiet += n else x.news += n
         }
         return row
     }
 
-    private suspend fun news(r: RadarRepository, type: NewsType, key: String, at: Long?, matched: List<RadarFilter> = emptyList(), followed: Boolean = false): News {
+    private suspend fun news(r: RadarRepository, type: NewsType, key: String, at: Long?, matched: List<RadarFilter> = emptyList(), followed: Boolean = false, model: ModelInfo? = null): News {
         val mark = dao.mark(r.id)
         val alert = if (mark?.muted == true || mark?.interest == -1) Alert.OFF else if (followed) Alert.NORMAL else matched.map { it.alert }.minByOrNull { it.ordinal } ?: Alert.LOW
-        return News(key, type, r.id, r.fullName, r.score, alert, r.categoryList.firstOrNull() ?: com.nexus.os.core.radar.Category.OTHER, followed && alert != Alert.OFF, at)
+        val p = r.project(); val s = settings.value
+        val critical = matched.any { it.builtIn.isEmpty() && it.alert == Alert.HIGH } || s.critical.any { com.nexus.os.core.radar.Words.matches(p.text, it) }
+        val special = Special.of(p, type, r.score, model, followed)
+        return News(key, type, r.id, r.fullName, r.score, alert, r.categoryList.firstOrNull() ?: com.nexus.os.core.radar.Category.OTHER, followed && alert != Alert.OFF, at, s.rules.level(r.score, critical, special), special?.takeIf { it in s.rules.specials })
     }
 
     /** Guarda una versión y sus archivos. Una APK añadida después a una versión ya vista también cuenta como novedad. */
-    private suspend fun release(x: Session, r: RadarRepository, v: Release, alert: Boolean, followed: Boolean) {
+    private suspend fun release(x: Session, r: RadarRepository, v: Release, alert: Boolean, followed: Boolean, /** Anotar en el historial las APK encontradas al revisar. */ note: Boolean = false, custom: Boolean = false) {
         val id = dao.insert(RadarRelease(repoId = r.id, externalId = v.id, tag = v.tag, name = v.name, publishedAt = v.publishedAt, prerelease = v.prerelease, notes = v.notes, url = v.url, seenAt = now()))
         val fresh = id != -1L
         val release = if (fresh) id else dao.release(r.id, v.id)?.id ?: return
-        val apk = v.assets.map { a -> a to dao.insert(RadarAsset(releaseId = release, externalId = a.id, name = a.name, size = a.size, digest = a.digest, url = a.url, apk = a.isApk)) }.any { (a, n) -> n != -1L && a.isApk }
-        val type = when { apk -> NewsType.NEW_APK; !fresh -> return; v.prerelease -> NewsType.PRERELEASE; else -> NewsType.NEW_RELEASE }
+        val apk = v.assets.map { a -> a to dao.insert(RadarAsset(releaseId = release, externalId = a.id, name = a.name, size = a.size, digest = a.digest, url = a.url, apk = a.isApk, downloads = a.downloads, createdAt = a.createdAt, seenAt = now())) }.filter { (a, n) -> n != -1L && a.isApk }.map { it.first }
+        // «Nueva» es la que apareció después de la búsqueda anterior. Una APK de hace meses que se ve hoy por primera vez no lo es.
+        val born = apk.mapNotNull { it.createdAt }.maxOrNull() ?: v.publishedAt
+        if (note) {
+            if (apk.isEmpty()) return
+            val new = born != null && x.previous != null && born >= x.previous - 10 * 60_000L
+            val n = news(r, if (new) NewsType.NEW_APK else NewsType.FOUND_APK, "release:${r.id}:${v.id}", born, followed = false).copy(title = "${r.fullName} ${v.tag}")
+            if (new && custom) x.news += n.copy(level = Level.CRITICAL, alert = Alert.HIGH) else x.quiet += n
+            return
+        }
+        val type = when { apk.isNotEmpty() -> NewsType.NEW_APK; !fresh -> return; v.prerelease -> NewsType.PRERELEASE; else -> NewsType.NEW_RELEASE }
         val n = news(r, type, if (fresh) "release:${r.id}:${v.id}" else "apk:${r.id}:${v.id}", v.publishedAt, followed = followed).copy(title = "${r.fullName} ${v.tag}")
         if (alert) x.news += n
     }
@@ -382,9 +488,9 @@ class RadarEngine(
         // Tras muchas horas sin consultar, un solo resumen en lugar de una lista de avisos.
         val summary = away && d.single.size + d.grouped.size > 2
         if (summary) d = d.copy(single = d.single.filter { it.followed }, grouped = emptyList(), silent = d.silent + (d.single + d.grouped).filter { !it.followed })
-        suspend fun save(l: List<News>, state: String) = l.filter { it.key !in known }.forEach { n -> dao.insert(RadarNotification(key = n.key, type = n.type.name, repoId = n.projectId, title = n.title, score = n.score, at = now(), eventAt = n.at, state = state, followed = n.followed)) }
-        val told = dao.repos((d.single + d.grouped).map { it.projectId }.distinct()).associateBy { it.id }.toMutableMap()
-        if (x.s.translate) for (n in d.single) told[n.projectId]?.takeIf { it.spanish.isEmpty() && it.description.isNotEmpty() }?.let { r -> translate(r.description)?.let { t -> dao.setSpanish(r.id, t); told[r.id] = r.copy(spanish = t) } }
+        suspend fun save(l: List<News>, state: String) = l.filter { it.key !in known }.forEach { n -> dao.insert(RadarNotification(key = n.key, type = n.type.name, repoId = n.projectId, title = n.title, score = n.score, at = now(), eventAt = n.at, state = state, followed = n.followed, level = n.level.name, special = n.special?.name.orEmpty())) }
+        if (x.s.translate) translate(d.single.map { it.projectId } + d.grouped.take(6).map { it.projectId })
+        val told = dao.repos((d.single + d.grouped).map { it.projectId }.distinct()).associateBy { it.id }
         if (allowed) {
             for (n in d.single) told[n.projectId]?.let { notifier.one(n, it, x.s.bands.top) }
             if (d.grouped.isNotEmpty()) notifier.group(d.grouped, told)
@@ -422,6 +528,64 @@ class RadarEngine(
             sources.search(q, if (days != null) "updated" else "", patience = 20_000).projects.take(60).let { l -> buildList { batch { l.forEach { p -> ingest(x, p, 0, silent = true, keep = true)?.let(::add) } } } }.sortedByDescending { it.score }
         } finally { if (!busy.isLocked) _state.update { it.copy(running = false, phase = "") } }
     }
+
+    /** Resultado de buscar en internet: lo encontrado, con su fuente, y lo que no se pudo consultar. */
+    data class Online(val ids: List<Long>, val counts: Map<SourceId, Int>, val notes: List<String>)
+
+    /** «Buscar en internet»: pregunta a cada fuente activada y guarda lo encontrado, sin avisos. */
+    suspend fun search(ask: Ask): Online = withContext(Dispatchers.IO) {
+        seed()
+        if (!network.online()) throw NoConnection()
+        val x = session(); val on = dao.allSources().filter { it.enabled }.mapNotNull { r -> SourceId.entries.firstOrNull { it.name == r.kind } }.toSet()
+        val counts = linkedMapOf<SourceId, Int>(); val notes = mutableListOf<String>(); val ids = linkedSetOf<Long>()
+        val plain = ask.plain()
+        suspend fun from(s: SourceId, f: suspend () -> List<Found>) {
+            if (s !in on) return
+            _state.update { it.copy(running = true, phase = "Buscando en ${s.label}") }
+            try {
+                val found = f().take(60)
+                batch { found.forEach { e -> ingest(x, e.project, 0, silent = true, keep = true, model = e.model)?.let { r -> ids += r.id } } }
+                counts[s] = found.size
+            } catch (e: CancellationException) { throw e } catch (e: NoConnection) { throw e } catch (e: Exception) { notes += e.message ?: "${s.label} no respondió" }
+        }
+        try {
+            if (ask.models || ask.gguf || ask.ramGb != null) from(SourceId.HUGGING_FACE) { sources.models(com.nexus.os.core.radar.Models.search((ask.words.filter { it != "ai" } + listOfNotNull("gguf".takeIf { ask.gguf || ask.ramGb != null })).joinToString(" ").ifEmpty { "gguf" }, if (ask.maxAge != null) "createdAt" else "trendingScore")) }
+            from(SourceId.GITHUB) { sources.search(ask.github(now()), if (ask.maxAge != null) "updated" else "", patience = 20_000).projects.map { Found(it) } }
+            if (!ask.models && plain.isNotEmpty()) {
+                if (ask.android || ask.apk || ask.noRoot || ask.free) from(SourceId.FDROID) { sources.fdroidSearch(plain.replace("alternative", "").trim().ifEmpty { "android" }).map { Found(it) } }
+                from(SourceId.GITLAB) { sources.gitlab(listOf(plain)) }; from(SourceId.CODEBERG) { sources.codeberg(listOf(plain)) }; from(SourceId.HACKER_NEWS) { sources.hackerNewsSearch(plain) }
+            }
+            // Para cumplir «con APK» o «que quepa en 8 GB» hay que comprobarlo: solo en los primeros, que cada comprobación cuesta una consulta.
+            val top = dao.repos(ids.toList()).sortedByDescending { it.score }
+            try { if (ask.apk) for (r in top.filter { it.source == SourceId.GITHUB.name && it.hasApk == null }.take(10)) look(r, x, 5) } catch (e: RadarWait) { notes += e.message!! }
+            if (ask.ramGb != null) sizes(x, dao.unsized(top.map { it.id }).take(12))
+        } finally { if (!busy.isLocked) _state.update { it.copy(running = false, phase = "") } }
+        Online(ids.toList(), counts, notes)
+    }
+
+    /** «Buscar en mi radar»: solo la base de datos del teléfono. */
+    suspend fun local(ask: Ask, limit: Int = 200): List<com.nexus.os.data.RadarRow> = withContext(Dispatchers.Default) {
+        val t = now()
+        val rows = dao.listOnce(com.nexus.os.data.RadarList(source = if (ask.models && ask.gguf) SourceId.HUGGING_FACE.name else "", bornAfter = ask.maxAge?.let { t - it } ?: 0, limit = 5_000).sql())
+        val models = if (ask.models || ask.gguf || ask.ramGb != null) rows.map { it.repo.id }.chunked(800).flatMap { dao.models(it) }.associateBy { it.repoId } else emptyMap()
+        rows.filter { x -> ask.ok(x.repo.project(), x.repo.spanish, x.repo.hasApk, x.repo.lightOf, models[x.repo.id]?.info(x.repo.fullName), t) }.take(limit)
+    }
+
+    /** Las listas de «Lo mejor para ti». La de hoy se rehace con lo nuevo; las de días anteriores sirven para no repetir. */
+    suspend fun top(kind: TopKind): List<Pair<RadarRepository, String>> = withContext(Dispatchers.Default) {
+        val t = now(); val day = com.nexus.os.ai.AiEngine.startOfDay()
+        val since = when (kind) { TopKind.DAY -> day; TopKind.H24 -> t - RadarFilter.DAY; TopKind.WEEK -> t - 7 * RadarFilter.DAY; else -> t - 60 * RadarFilter.DAY }
+        val rows = dao.candidates(since, 1_500); val models = rows.filter { it.source == SourceId.HUGGING_FACE.name }.map { it.id }.toSet()
+        val taste = if (settings.value.learning) dao.preferences().associate { it.trait to it.weight } else emptyMap()
+        val picks = TopTen.choose(kind, rows.map { Candidate(it.id, it.project(), it.score, it.firstSeen, it.hasApk, it.lightOf, it.momentum, it.latestAt, it.id in models) }, dao.shown(kind.name, day, day - 7 * RadarFilter.DAY).associate { it.repoId to it.n }, t, day, taste)
+        dao.clearTop(kind.name, day); dao.insert(picks.mapIndexed { i, p -> com.nexus.os.data.RadarTop(kind.name, day, i, p.id, p.why) })
+        val by = rows.associateBy { it.id }
+        picks.mapNotNull { p -> by[p.id]?.let { it to p.why } }
+    }
+
+    /** Visitar una sección o comparar también dice algo de tus gustos, si autorizaste aprender. */
+    suspend fun visited(c: com.nexus.os.core.radar.Category) { if (settings.value.learning) { val k = "cat:${c.name}"; val w = dao.preferences().firstOrNull { it.trait == k }?.weight ?: 0.0; dao.save(RadarPreference(k, (w + 0.02).coerceAtMost(0.6), now())) } }
+    suspend fun compared(ids: List<Long>) { if (settings.value.learning) dao.repos(ids).forEach { learn(it, 0.2) } }
 
     suspend fun open(id: Long) {
         if (current.value == id) return
@@ -490,7 +654,7 @@ class RadarEngine(
     }
 
     /** Recalcula las puntuaciones guardadas al cambiar intereses, pesos o preferencias. */
-    fun rescore() { scope.launch { val x = session(); dao.repos(dao.best("", 0, false, 2_000).map { it.id }.take(900)).forEach { r -> score(r, x).total.let { if (it != r.score) dao.update(r.copy(score = it)) } } } }
+    fun rescore() { scope.launch { val x = session(); dao.best("", 0, false, 3_000).chunked(100).forEach { l -> batch { l.forEach { r -> graded(r, x).let { if (it != r) dao.update(it) } } } } } }
 
     /** Mediana del tiempo entre la creación de un proyecto y su detección, en la última semana. Lo creado antes de empezar a mirar no cuenta. */
     suspend fun latency(): Long? = dao.delays(maxOf(now() - 7 * RadarFilter.DAY, dao.state(FIRST)?.at ?: now())).filter { it in 0..3 * RadarFilter.DAY }.let { if (it.size < 5) null else it[it.size / 2] }
@@ -500,7 +664,7 @@ class RadarEngine(
         if (t - (dao.state(CLEANED)?.at ?: 0) < 20 * Growth.HOUR) return
         dao.prune(t - s.keepDays * RadarFilter.DAY); dao.trim(s.keepMax)
         dao.thinSnapshots(t - 8 * RadarFilter.DAY, t - 2 * RadarFilter.DAY, 6 * Growth.HOUR); dao.thinSnapshots(0, t - 8 * RadarFilter.DAY, RadarFilter.DAY); dao.pruneSnapshots(t - 90 * RadarFilter.DAY)
-        dao.pruneNews(t - 60 * RadarFilter.DAY); dao.pruneUsage(t - 35 * RadarFilter.DAY); dao.pruneEtags(t - 30 * RadarFilter.DAY)
+        dao.pruneTop(t - 30 * RadarFilter.DAY); dao.pruneNews(t - 60 * RadarFilter.DAY); dao.pruneUsage(t - 35 * RadarFilter.DAY); dao.pruneEtags(t - 30 * RadarFilter.DAY)
         memory.save(CLEANED, "1")
     }
 
@@ -509,6 +673,6 @@ class RadarEngine(
         /** De las 60 consultas por hora sin cuenta, las que el trabajo en segundo plano no toca. */
         const val RESERVE = 20
         const val AWAY = 6 * 3_600_000L
-        val FEEDS = listOf("Android Developers" to "https://android-developers.googleblog.com/atom.xml", "Novedades de GitHub" to "https://github.blog/changelog/feed/", "Blog de Hugging Face" to "https://huggingface.co/blog/feed.xml", "Noticias de F-Droid" to "https://f-droid.org/feed.xml")
+        val FEEDS = listOf("Product Hunt (canal público)" to "https://www.producthunt.com/feed", "Blog de Kotlin" to "https://blog.jetbrains.com/kotlin/feed/", "Blog de desarrolladores de Google" to "https://developers.googleblog.com/feeds/posts/default", "Android Developers" to "https://android-developers.googleblog.com/atom.xml", "Novedades de GitHub" to "https://github.blog/changelog/feed/", "Blog de Hugging Face" to "https://huggingface.co/blog/feed.xml", "Noticias de F-Droid" to "https://f-droid.org/feed.xml")
     }
 }

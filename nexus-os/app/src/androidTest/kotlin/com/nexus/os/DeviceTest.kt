@@ -556,6 +556,15 @@ class DeviceTest {
             db.query("SELECT text FROM memories").use { c -> assertTrue(c.moveToFirst()); assertEquals("de la versión anterior", c.getString(0)) }
             db.query("SELECT name FROM skills").use { c -> assertTrue(c.moveToFirst()); assertEquals("buscar producto", c.getString(0)) }
             db.query("SELECT COUNT(*) FROM radar_repositories").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+            db.execSQL("INSERT INTO radar_repositories (id, source, externalId, canonical, fullName, owner, name, description, spanish, url, homepage, language, license, topics, archived, fork, branch, categories, radars, alsoIn, search, score, compat, nexusPart, hasApk, latestTag, isNew, firstSeen, lastSeen) VALUES (7,'GITHUB','99','github.com/a/b','a/b','a','b','A tool','Una herramienta','https://github.com/a/b','','Kotlin','MIT','',0,0,'main',',AI,',',1,','','tool',80,'YES','',1,'v1',1,1,1)")
+            db.execSQL("INSERT INTO radar_favorites (repoId, favorite, later, interest, muted, nexus, at) VALUES (7,1,0,1,0,1,1)"); db.execSQL("INSERT INTO radar_snapshots (repoId, at, stars, forks) VALUES (7,1,40,2)"); db.execSQL("INSERT INTO radar_preferences VALUES ('cat:AI',0.5,1)")
+            db.execSQL("INSERT INTO radar_subscriptions (type, target, repoId, organization, commits, prereleases, createdAt, lastCheck, lastEvent, note) VALUES ('REPO','GITHUB:99',7,0,0,1,1,0,0,'')"); db.execSQL("INSERT INTO radar_releases (id, repoId, externalId, tag, name, prerelease, notes, url, seenAt) VALUES (3,7,'1','v1','',0,'','',1)"); db.execSQL("INSERT INTO radar_assets (releaseId, externalId, name, size, digest, url, apk) VALUES (3,'5','a.apk',9,'','',1)")
+        }
+        // De la 0.5.57 instalada en el Samsung, con su radar lleno, a la 0.6: no se pierde nada.
+        helper.runMigrationsAndValidate("migracion.db", 6, true).use { db ->
+            fun one(q: String) = db.query(q).use { c -> assertTrue(q, c.moveToFirst()); c.getString(0) }
+            assertEquals("de la versión anterior", one("SELECT text FROM memories")); assertEquals("Una herramienta", one("SELECT spanish FROM radar_repositories WHERE id = 7")); assertEquals("1", one("SELECT favorite FROM radar_favorites WHERE repoId = 7")); assertEquals("40", one("SELECT stars FROM radar_snapshots"))
+            assertEquals("7", one("SELECT repoId FROM radar_subscriptions")); assertEquals("0.5", one("SELECT weight FROM radar_preferences")); assertEquals("a.apk", one("SELECT name FROM radar_assets")); assertEquals("0", one("SELECT seenAt FROM radar_assets")); assertEquals("", one("SELECT light FROM radar_repositories")); assertEquals("0", one("SELECT COUNT(*) FROM radar_models"))
         }
     }
 

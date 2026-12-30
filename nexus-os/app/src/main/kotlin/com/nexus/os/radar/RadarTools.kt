@@ -13,6 +13,7 @@ import com.nexus.os.core.util.clip
 import com.nexus.os.core.util.fold
 import com.nexus.os.data.RadarDao
 import com.nexus.os.data.RadarRepository
+import kotlinx.coroutines.flow.first
 
 /** [ids]: proyectos que acompañan a la respuesta. [ok] falso = no se pudo. */
 data class RadarAnswer(val text: String, val ids: List<Long> = emptyList(), val ok: Boolean = true)
@@ -31,7 +32,7 @@ class RadarTools(private val dao: RadarDao, private val engine: RadarEngine, pri
     private suspend fun answer(c: RadarCommand): RadarAnswer = when (c) {
         is RadarCommand.Search -> search(c)
         is RadarCommand.Watch -> {
-            val f = RadarFilter(name = c.name, icon = "star", keywords = c.words, androidOnly = c.android, alert = com.nexus.os.core.radar.Alert.HIGH)
+            val f = RadarFilter(name = c.name, icon = "star", keywords = c.words, androidOnly = c.android, apkOnly = c.apk, alert = com.nexus.os.core.radar.Alert.HIGH)
             engine.saveFilter(f)?.let { RadarAnswer(it, ok = false) } ?: run {
                 val now = dao.best(c.words.first().fold(), 0, false, 3)
                 RadarAnswer("Listo. Creé el radar «${c.name}»: busca «${c.words.joinToString("», «")}»${if (c.android) " para Android" else ""} y te avisará de lo nuevo. ${rhythm()} Puedes cambiarlo en Radar, Mis radares." + if (now.isEmpty()) "" else "\n\nDe momento ya conozco:\n" + lines(now), now.map { it.id })
@@ -50,8 +51,18 @@ class RadarTools(private val dao: RadarDao, private val engine: RadarEngine, pri
         }
         is RadarCommand.Analyze -> one(c.ref)?.let { analyze(it) } ?: which("analizar")
         is RadarCommand.Compare -> {
-            val ids = if (c.refs.isNotEmpty()) c.refs.take(4).map { engine.fetch(it).id } else last.take(c.count)
+            val ids = if (c.refs.isNotEmpty()) c.refs.take(5).map { engine.fetch(it).id } else last.take(c.count)
             if (ids.size < 2) RadarAnswer("Dime cuáles comparar: pega sus enlaces de GitHub, o busca primero y después di «compara estos tres proyectos».", ok = false) else RadarAnswer(analyst.compare(ids), ids)
+        }
+        is RadarCommand.Best -> engine.top(c.kind).let { l ->
+            if (l.isEmpty()) RadarAnswer("Todavía no tengo proyectos para esa lista. Pídeme «actualiza el radar» y vuelve a intentarlo.", ok = false)
+            else RadarAnswer("Lo mejor para ti (${c.kind.label.lowercase()}):\n" + l.take(5).mapIndexed { i, (r, why) -> "${i + 1}. ${r.fullName}: ${r.spanish.ifEmpty { Blurb.of(r.project(), r.hasApk == true) }.clip(110)} ($why)" }.joinToString("\n") + if (l.size > 5) "\n\nEn Radar, Para ti, están los ${l.size}." else "", l.take(5).map { it.first.id })
+        }
+        is RadarCommand.NewModels -> models(c)
+        RadarCommand.NewApks -> {
+            val l = dao.apkRows("").first().distinctBy { it.repo.id }.take(5)
+            if (l.isEmpty()) RadarAnswer("Todavía no encontré ninguna APK.", ok = false)
+            else RadarAnswer("Las APK más recientes que encontré:\n" + l.joinToString("\n") { "• ${it.repo.fullName} ${it.tag}: ${it.file}, ${com.nexus.os.core.radar.gb(it.size)}" + (it.born?.let { b -> ", publicada hace ${Ago.text(System.currentTimeMillis() - b)}" } ?: "") } + "\n\nQue exista no significa que sea segura. No descargo ni instalo nada.", l.map { it.repo.id })
         }
         is RadarCommand.ClaudeBrief -> one(c.ref)?.let { RadarAnswer(analyst.brief(it.id), listOf(it.id)) } ?: which("convertir en una instrucción")
         RadarCommand.WhileAway -> since("Mientras no estabas", System.currentTimeMillis() - 10 * 3_600_000L)
@@ -78,6 +89,17 @@ class RadarTools(private val dao: RadarDao, private val engine: RadarEngine, pri
         if (found.isEmpty()) return RadarAnswer("${intro}No encontré proyectos con «${words.joinToString(" ")}»${if (c.days == 1) " creados hoy" else ""}. Prueba con otras palabras.", ok = false)
         val note = if (c.note == "ram") "\n\nQue funcione con tu RAM depende del tamaño del modelo: en 8 GB suelen caber modelos de 1 a 4 mil millones de parámetros en formato GGUF Q4 (estimación). Abre la ficha para ver lo que dice cada uno." else ""
         return RadarAnswer("${intro}Encontré ${found.size}${if (c.days == 1) " de las últimas 24 horas" else ""}. Los que más encajan:\n${lines(found)}$note", found.take(5).map { it.id })
+    }
+
+    private suspend fun models(c: RadarCommand.NewModels): RadarAnswer {
+        val ask = com.nexus.os.core.radar.Ask("", c.words, models = true, ramGb = if (c.fit) engine.phone().ramClass else null)
+        if (c.online || dao.modelRows("").first().isEmpty()) engine.search(ask.copy(gguf = c.fit, maxAge = if (c.online && c.words.isEmpty() && !c.fit) 7 * 86_400_000L else null))
+        val l = dao.modelRows("").first().map { it to it.model.info(it.repo.fullName) }
+            .filter { (r, m) -> c.words.all { w -> w in r.repo.search } && (!c.fit || r.repo.light == "GREEN" || r.repo.light == "YELLOW" && r.model.filesAt != null) && (c.fit || !m.lineage.derived || m.lineage == com.nexus.os.core.radar.Lineage.FINETUNE) }
+            .sortedWith(compareBy({ if (c.fit && it.first.repo.light == "GREEN") 0 else 1 }, { -it.first.repo.score })).take(5)
+        if (l.isEmpty()) return RadarAnswer(if (c.fit) "No encontré modelos de los que pueda comprobar que caben en tu teléfono. Prueba en Radar, Modelos IA." else "No encontré modelos nuevos con eso.", ok = false)
+        val d = engine.phone()
+        return RadarAnswer((if (c.fit) "Modelos que podrían funcionar en tu ${d.model} (${d.ramClass} GB). Es una estimación de memoria, no de velocidad:\n" else "Modelos recientes en Hugging Face:\n") + l.joinToString("\n") { (r, m) -> "• ${r.repo.fullName}: ${m.lineage.label.lowercase()}" + (m.paramsText?.let { ", $it de parámetros" } ?: "") + (if (c.fit) ". ${r.repo.lightWhy}" + (if (r.model.bestFile.isNotEmpty()) " (${r.model.bestFile.substringAfterLast('/')})" else "") else "") } + "\n\nNo descargo modelos: ábrelos para ver sus archivos.", l.map { it.first.repo.id })
     }
 
     private suspend fun analyze(r: RadarRepository): RadarAnswer {

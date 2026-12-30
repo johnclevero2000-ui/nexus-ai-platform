@@ -3,6 +3,8 @@ package com.nexus.os.radar
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.nexus.os.core.radar.ApkInfo
+import com.nexus.os.core.radar.ApkReader
 import com.nexus.os.core.radar.BadResponse
 import com.nexus.os.core.radar.Http
 import com.nexus.os.core.radar.RadarMemory
@@ -47,6 +49,43 @@ class UrlHttp : Http {
         }
         throw BadResponse("demasiadas redirecciones")
     }
+}
+
+/** Lee trozos de una APK publicada, sin guardarla. Solo de GitHub y F-Droid, y como mucho [MAX] en total. */
+class ApkProbe(private val open: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection }) {
+    suspend fun read(url: String, size: Long): ApkInfo {
+        val (final, total) = locate(url)
+        if (size > 0 && total != size) throw BadResponse("el archivo cambió de tamaño desde que se publicó")
+        var used = 0L
+        return ApkReader.read(total) { from, to -> used += to - from + 1; if (used > MAX) throw BadResponse("habría que descargar demasiado"); piece(final, from, to) }
+    }
+
+    /** Sigue las redirecciones hasta el archivo real y averigua cuánto ocupa. */
+    private suspend fun locate(url: String): Pair<String, Long> = runInterruptible(Dispatchers.IO) {
+        var at = url
+        repeat(5) {
+            allowed(at)
+            val c = connect(at, "bytes=0-0")
+            try {
+                when (c.responseCode) {
+                    206 -> return@runInterruptible at to (c.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: throw BadResponse("el servidor no dice cuánto ocupa el archivo"))
+                    301, 302, 303, 307, 308 -> at = URI(at).resolve(c.getHeaderField("Location") ?: throw BadResponse("redirección sin destino")).toString()
+                    200 -> throw BadResponse("el servidor no permite leer por partes")
+                    else -> throw BadResponse("el servidor respondió ${c.responseCode}")
+                }
+            } finally { c.disconnect() }
+        }
+        throw BadResponse("demasiadas redirecciones")
+    }
+
+    private suspend fun piece(url: String, from: Long, to: Long): ByteArray = runInterruptible(Dispatchers.IO) {
+        val c = connect(url, "bytes=$from-$to")
+        try { if (c.responseCode != 206) throw BadResponse("el servidor respondió ${c.responseCode}"); c.inputStream.use { it.readNBytes((to - from + 1).toInt()) } } finally { c.disconnect() }
+    }
+
+    private fun connect(url: String, range: String) = open(url).apply { connectTimeout = 12_000; readTimeout = 25_000; instanceFollowRedirects = false; setRequestProperty("Range", range); setRequestProperty("User-Agent", "NEXUS-OS (asistente personal para Android)"); setRequestProperty("Accept-Encoding", "identity") }
+    private fun allowed(url: String) { val h = URI(url).host.orEmpty(); if (!url.startsWith("https://") || h != "github.com" && !h.endsWith(".githubusercontent.com") && h != "f-droid.org") throw BadResponse("esa dirección no es de GitHub ni de F-Droid") }
+    private companion object { const val MAX = 8_000_000L }
 }
 
 class RadarStore(private val dao: RadarDao) : RadarMemory {

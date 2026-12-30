@@ -13,6 +13,64 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import com.nexus.os.core.radar.Category
+import com.nexus.os.core.radar.Comparison
+import com.nexus.os.core.radar.GrowthReport
+import com.nexus.os.core.radar.Light
+import com.nexus.os.core.radar.Quota
+import com.nexus.os.core.radar.Score
+import com.nexus.os.core.radar.SourceState
+import com.nexus.os.core.radar.TopKind
+import com.nexus.os.core.util.lower
+import com.nexus.os.data.RadarList
+import com.nexus.os.data.RadarSort
+import com.nexus.os.radar.Mark
+import com.nexus.os.radar.lightOf
+import com.nexus.os.radar.shown
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -46,9 +104,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,7 +125,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,29 +157,25 @@ import com.nexus.os.radar.project
 import com.nexus.os.radar.sourceId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
-private enum class Section(val label: String) {
-    HOME("Inicio"), NEW("Recién publicados"), TREND("Tendencias"), AI("Inteligencia artificial"), ANDROID("Android"), PEOPLE("Desarrolladores"), FOLLOWED("Seguimientos"), SAVED("Favoritos"), RADARS("Mis radares"), NEXUS("Mejoras para NEXUS"), HISTORY("Historial"), CONFIG("Configuración"),
-}
-
-enum class Sort(val label: String) { SCORE("Relevancia"), NEWEST("Más nuevos"), STARS("Estrellas"), GROWTH("Crecimiento"), UPDATED("Actualizados") }
-
-/** Filtros combinables de las listas. */
-private data class Pick(val apk: Boolean = false, val android: Boolean = false, val fresh: Boolean = false, val good: Boolean = false, val licensed: Boolean = false, val source: SourceId? = null, val language: String = "", val radar: Long = 0) {
-    val active get() = listOf(apk, android, fresh, good, licensed, source != null, language.isNotEmpty(), radar != 0L).count { it }
-    fun ok(r: RadarRow, bands: Bands) = (!apk || r.repo.hasApk == true) && (!android || r.repo.compat == "YES") && (!fresh || r.repo.isNew) && (!good || r.repo.score >= bands.high) && (!licensed || r.repo.license.isNotEmpty() && r.repo.license != "NOASSERTION") &&
-        (source == null || r.repo.source == source.name || source.name in r.repo.alsoIn) && (language.isEmpty() || r.repo.language == language) && (radar == 0L || ",$radar," in r.repo.radars)
+/** Las nueve primeras están siempre a la vista; el resto, en «Más». */
+internal enum class Section(val label: String, val icon: ImageVector, val detail: String = "") {
+    HOME("Inicio", Icons.Rounded.Radar), BEST("Para ti", Icons.Rounded.EmojiEvents), EMERGING("Emergentes", Icons.Rounded.RocketLaunch), TREND("Tendencias", Icons.Rounded.TrendingUp), MODELS("Modelos IA", Icons.Rounded.Psychology), APK("APK", Icons.Rounded.Android), LAB("NEXUS LAB", Icons.Rounded.Science), SAVED("Favoritos", Icons.Rounded.Star), SEARCH("Buscar", Icons.Rounded.Search), MORE("Más", Icons.Rounded.Apps),
+    NEW("Recién publicados", Icons.Rounded.NewReleases, "Lo último que se ha creado"), AI("Inteligencia artificial", Icons.Rounded.AutoAwesome, "Agentes, modelos y herramientas"), ANDROID("Android", Icons.Rounded.PhoneAndroid, "Aplicaciones y utilidades"), COMPARE("Comparar", Icons.Rounded.CompareArrows, "Hasta cinco proyectos, lado a lado"),
+    PEOPLE("Desarrolladores", Icons.Rounded.Groups, "A quién sigues y qué publica"), FOLLOWED("Seguimientos", Icons.Rounded.NotificationsActive, "Proyectos de los que quieres avisos"), RADARS("Mis radares", Icons.Rounded.TrackChanges, "Qué se busca y cómo"), HISTORY("Historial", Icons.Rounded.History, "Novedades, análisis y consultas"), PROFILE("Mi perfil de intereses", Icons.Rounded.Person, "Lo aprendido: verlo, cambiarlo, exportarlo o borrarlo"), CONFIG("Configuración", Icons.Rounded.Tune, "Frecuencia, avisos, fuentes, traducción y gasto"),
 }
 
 internal fun bandColor(score: Int, b: Bands) = when { score >= b.high -> Turquoise; score >= b.mid -> Electric; else -> Mist }
+internal val Amber = Color(0xFFFFC857)
+internal fun lightColor(l: Light?) = when (l) { Light.GREEN -> Color(0xFF3DDC84); Light.YELLOW -> Amber; Light.RED -> Alert; else -> Mist.copy(alpha = 0.6f) }
 
 @Composable
 fun RadarScreen(graph: AppGraph) {
     val scope = rememberCoroutineScope()
     val settings by graph.radarSettings.flow.collectAsStateWithLifecycle()
     val go by graph.radarGo.collectAsStateWithLifecycle()
+    val chosen by graph.radarCompare.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf(Section.HOME) }
     var open by rememberSaveable { mutableLongStateOf(0L) }
     var analyze by rememberSaveable { mutableStateOf(false) }
@@ -138,6 +189,7 @@ fun RadarScreen(graph: AppGraph) {
     LaunchedEffect(settings.activeMinutes) {
         if (settings.activeMinutes > 0) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { graph.radar.start(Trigger.ACTIVE); delay(settings.activeMinutes * 60_000L) } }
     }
+    LaunchedEffect(section) { when (section) { Section.AI -> graph.radar.visited(Category.AI); Section.ANDROID, Section.APK -> graph.radar.visited(Category.ANDROID); Section.MODELS -> graph.radar.visited(Category.MODEL); else -> Unit } }
 
     editing?.let { f -> BackHandler { editing = null }; FilterEditor(f, onSave = { scope.launch { graph.radar.saveFilter(it); editing = null } }, onDelete = { scope.launch { graph.radarDao.deleteFilter(f.id); editing = null } }) { editing = null }; return }
     if (open != 0L) { BackHandler { open = 0; analyze = false }; RadarDetail(graph, open, analyze, onAnalyzed = { analyze = false }) { open = 0; analyze = false }; return }
@@ -145,27 +197,75 @@ fun RadarScreen(graph: AppGraph) {
     shown?.let { ids ->
         BackHandler { shown = null }
         val rows by produceState(emptyList<RadarRow>(), ids) { value = graph.radarDao.repos(ids.toList()).map { RadarRow(it, null, null, null, null, null, false) } }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { item { TextButton(onClick = { shown = null }) { Text("Ver todo el radar") } }; items(rows, key = { it.repo.id }) { ProjectCard(it, settings, emptySet(), show) {} } }
+        val list = rememberLazyListState(); WatchVisible(graph, list)
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { item { TextButton(onClick = { shown = null }) { Text("Ver todo el radar") } }; items(rows, key = { it.repo.id }) { ProjectCard(graph, it, settings, show) } }
         return
     }
+    BackHandler(enabled = section != Section.HOME) { section = if (section.ordinal > Section.MORE.ordinal) Section.MORE else Section.HOME }
 
     Column(Modifier.fillMaxSize()) {
-        ScrollableTabRow(section.ordinal, containerColor = Night, contentColor = Turquoise, edgePadding = 12.dp) { Section.entries.forEach { s -> Tab(s == section, { section = s }, text = { Text(s.label, maxLines = 1) }, unselectedContentColor = Mist) } }
-        val dao = graph.radarDao
-        when (section) {
-            Section.HOME -> Home(graph, settings, show) { section = it }
-            Section.NEW -> Projects(graph, settings, "nuevos", show, Sort.NEWEST) { dao.rows(it, "%", true, false, false, true) }
-            Section.TREND -> Projects(graph, settings, "tendencias", show, Sort.GROWTH, note = "El crecimiento sale solo de mediciones hechas en tu teléfono. Donde faltan, lo digo.") { dao.trending(it) }
-            Section.AI -> Projects(graph, settings, "ia", show, Sort.SCORE) { dao.rows(it, "%,AI,%", false, false, false, false) }
-            Section.ANDROID -> Projects(graph, settings, "android", show, Sort.SCORE) { dao.rows(it, "%", false, false, true, false) }
-            Section.PEOPLE -> People(graph, show)
-            Section.FOLLOWED -> Followed(graph, settings, show)
-            Section.SAVED -> Projects(graph, settings, "guardados", show, Sort.NEWEST, keepOrder = true, note = "Lo que marcas aquí nunca se borra en la limpieza automática.") { dao.marked(it, false) }
-            Section.RADARS -> Radars(graph) { editing = it }
-            Section.NEXUS -> Projects(graph, settings, "nexus", show, Sort.SCORE, note = "Proyectos que podrían mejorar esta aplicación. Abre uno para ver la propuesta y la instrucción para Claude. Nada se instala ni se cambia solo.") { dao.rows(it, "%", false, true, false, false) }
-            Section.HISTORY -> Past(graph, show)
-            Section.CONFIG -> RadarConfig(graph, settings)
+        Tabs(section) { section = it }
+        Box(Modifier.weight(1f)) {
+            val state = rememberSaveableStateHolder()
+            // Cada sección recuerda por dónde ibas.
+            state.SaveableStateProvider(section.name) {
+                when (section) {
+                    Section.HOME -> Home(graph, settings, show) { section = it }
+                    Section.BEST -> Best(graph, settings, show)
+                    Section.EMERGING -> Emerging(graph, settings, show)
+                    Section.TREND -> Projects(graph, settings, "tendencias", show, RadarList(sort = RadarSort.SPEED, minStars = 1, source = "GITHUB"), listOf(RadarSort.SPEED, RadarSort.ABSOLUTE, RadarSort.PERCENT, RadarSort.ACCEL, RadarSort.EMERGING, RadarSort.NEWEST), "El crecimiento sale solo de mediciones hechas en tu teléfono. Donde faltan, lo digo.")
+                    Section.MODELS -> ModelList(graph, settings, show)
+                    Section.APK -> Apks(graph, settings, show) { section = Section.COMPARE }
+                    Section.LAB -> LabScreen(graph, settings, show)
+                    Section.SAVED -> Saved(graph, settings, show)
+                    Section.SEARCH -> SearchAll(graph, settings, show)
+                    Section.MORE -> More { section = it }
+                    Section.NEW -> Projects(graph, settings, "nuevos", show, RadarList(sort = RadarSort.NEWEST), RadarSort.entries.filter { !it.growth })
+                    Section.AI -> Projects(graph, settings, "ia", show, RadarList(category = "AI"), RadarSort.entries.filter { !it.growth })
+                    Section.ANDROID -> Projects(graph, settings, "android", show, RadarList(android = true), RadarSort.entries.filter { !it.growth })
+                    Section.COMPARE -> CompareScreen(graph, show)
+                    Section.PEOPLE -> People(graph, show)
+                    Section.FOLLOWED -> Followed(graph, settings, show)
+                    Section.RADARS -> Radars(graph) { editing = it }
+                    Section.HISTORY -> Past(graph, show)
+                    Section.PROFILE -> Profile(graph, settings)
+                    Section.CONFIG -> RadarConfig(graph, settings)
+                }
+            }
         }
+        if (chosen.isNotEmpty() && section != Section.COMPARE) Row(Modifier.fillMaxWidth().background(PanelHigh).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${chosen.size} de ${Comparison.MAX} para comparar", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { graph.radarCompare.value = emptyList() }) { Text("Quitar") }; Button(enabled = chosen.size > 1, onClick = { section = Section.COMPARE }) { Text("Comparar") }
+        }
+    }
+}
+
+/** Dos filas de cinco: caben en cualquier teléfono y no hay que desplazarlas para encontrar nada. */
+@Composable
+private fun Tabs(now: Section, pick: (Section) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+    val current = if (now.ordinal > Section.MORE.ordinal) Section.MORE else now
+    Section.entries.take(10).chunked(5).forEach { row -> Row { row.forEach { s ->
+        val on = s == current
+        Column(Modifier.weight(1f).padding(2.dp).background(if (on) PanelHigh else Color.Transparent, RoundedCornerShape(12.dp)).selectable(on, role = Role.Tab) { pick(s) }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(s.icon, null, Modifier.size(20.dp), tint = if (on) Turquoise else Mist)
+            // El tamaño no crece con la letra del sistema: si creciera, «Tendencias» no cabría.
+            val size = with(LocalDensity.current) { 10.5.dp.toSp() }
+            Text(s.label, fontSize = size, lineHeight = size * 1.3f, maxLines = 1, softWrap = false, color = if (on) Turquoise else Mist)
+        }
+    } } }
+}
+
+@Composable
+private fun More(goTo: (Section) -> Unit) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(Section.entries.drop(10)) { s -> Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { goTo(s) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { Icon(s.icon, null, tint = Turquoise); Column { Text(s.label, fontWeight = FontWeight.SemiBold); Hint(s.detail) } } }
+}
+
+/** Lo que se ve primero se traduce y se revisa primero. Al pasar deprisa no se pide nada. */
+@Composable
+internal fun WatchVisible(graph: AppGraph, list: LazyListState) = LaunchedEffect(list) {
+    snapshotFlow { list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long } }.distinctUntilChanged().collectLatest { ids ->
+        delay(250); if (ids.isEmpty()) return@collectLatest
+        graph.radarTranslations.see(ids); delay(1_600); graph.scope.launch { graph.radar.see(ids) }
     }
 }
 
@@ -195,131 +295,196 @@ private fun Home(graph: AppGraph, settings: RadarSettings, show: (Long) -> Unit,
     val state by graph.radar.state.collectAsStateWithLifecycle()
     val today = remember { AiEngine.startOfDay() }
     val found by remember { dao.foundSince(today) }.collectAsStateWithLifecycle(0)
-    val good by remember(settings.bands.high) { dao.goodSince(today, settings.bands.high) }.collectAsStateWithLifecycle(0)
-    val news by remember { dao.newsCount(today) }.collectAsStateWithLifecycle(emptyList())
+    val born by remember { dao.bornSince(today) }.collectAsStateWithLifecycle(0)
+    val emerging by remember(settings.bands.high) { dao.emergingCount(System.currentTimeMillis() - 7 * RadarFilter.DAY, settings.bands.high) }.collectAsStateWithLifecycle(0)
+    val good by remember(settings.rules.minScore) { dao.goodSince(today, settings.rules.minScore) }.collectAsStateWithLifecycle(0)
+    val apks by remember { dao.apkRepos() }.collectAsStateWithLifecycle(0)
+    val fresh by remember { dao.freshApks(today) }.collectAsStateWithLifecycle(0)
+    val old by remember { dao.oldApks(today) }.collectAsStateWithLifecycle(0)
+    val models by remember { dao.modelsSince(today) }.collectAsStateWithLifecycle(0)
+    val trends by remember { dao.trendCount(System.currentTimeMillis() - 2 * RadarFilter.DAY) }.collectAsStateWithLifecycle(0)
     val use by remember { dao.usage(today) }.collectAsStateWithLifecycle(emptyList())
     val quotas by remember { dao.statesFlow("quota:%") }.collectAsStateWithLifecycle(emptyList())
+    val sources by remember { dao.sources() }.collectAsStateWithLifecycle(emptyList())
     val last by remember { dao.statesFlow(RadarEngine.LAST) }.collectAsStateWithLifecycle(emptyList())
     val next by remember { graph.radarSchedule.next() }.collectAsStateWithLifecycle(null)
     val spent by remember { graph.dao.usageOf(RadarSettings.ROLE, AiEngine.startOfMonth()) }.collectAsStateWithLifecycle(UsageTotal(0.0, 0, 0, 0))
-    val best by remember { dao.rows("", "%", true, false, false, false) }.collectAsStateWithLifecycle(emptyList())
+    val translation by graph.radarTranslations.state.collectAsStateWithLifecycle()
     var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(20_000); clock = System.currentTimeMillis() } }
     val latency by produceState<Long?>(null, last) { value = graph.radar.latency() }
+    val best by produceState(emptyList<Pair<com.nexus.os.data.RadarRepository, String>>(), last, settings.interests) { value = graph.radar.top(TopKind.DAY).ifEmpty { graph.radar.top(TopKind.WEEK) }.take(5) }
     var allowed by remember { mutableStateOf(graph.radarNotifier.allowed()) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = graph.radarNotifier.allowed() }
-    val count = { t: List<NewsType> -> news.filter { n -> t.any { it.name == n.type } }.sumOf { it.n } }
+    val scope = rememberCoroutineScope()
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val list = rememberLazyListState(); WatchVisible(graph, list)
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             NexusCard(highlight = state.running) {
-                Column(Modifier.fillMaxWidth().animateContentSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Sweep(state.running, Modifier.size(170.dp))
-                    Text(if (state.running) "Buscando" else if (state.offline) "Sin conexión" else if (last.isEmpty()) "Listo para la primera búsqueda" else "En espera", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Hint(if (state.running) state.phase else last.firstOrNull()?.let { "Última búsqueda hace ${Ago.text(clock - it.at)}" } ?: "La primera vez guarda lo reciente sin avisarte de cada cosa")
-                    if (!state.running) Hint(if (settings.mode == RadarMode.MANUAL) "Modo manual: solo busca cuando pulsas" else "Próxima: " + (next?.let { if (it <= clock) "en cuanto Android lo permita" else "en unos ${Ago.text(it - clock)}" } ?: "pendiente de Android") + " · modo ${settings.mode.label.lowercase()}")
-                    if (state.running) OutlinedButton(onClick = graph.radar::cancel) { Text("Cancelar") } else Button(onClick = { graph.radar.start() }) { Text("Buscar ahora") }
-                    state.notes.forEach { Hint(it, Alert) }
+                Row(Modifier.fillMaxWidth().animateContentSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Sweep(state.running, Modifier.size(112.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (state.running) "Buscando" else if (state.offline) "Sin conexión" else if (last.isEmpty()) "Listo para la primera búsqueda" else "En espera", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Hint(if (state.running) state.phase else last.firstOrNull()?.let { "Última búsqueda hace ${Ago.text(clock - it.at)}" } ?: "La primera vez guarda lo reciente sin avisarte de cada cosa")
+                        if (!state.running) Hint(if (settings.mode == RadarMode.MANUAL) "Modo manual: solo busca cuando pulsas" else "Próxima: " + (next?.let { if (it <= clock) "en cuanto Android lo permita" else "en unos ${Ago.text(it - clock)}" } ?: "pendiente de Android"))
+                        if (state.running) OutlinedButton(onClick = graph.radar::cancel) { Text("Cancelar") } else Button(onClick = { graph.radar.start() }) { Text("Buscar ahora") }
+                    }
                 }
+                state.notes.forEach { Hint(it, Alert) }
             }
         }
         if (!allowed) item { NexusCard(highlight = true) { Text("Los avisos están desactivados"); Hint("El radar sigue buscando y lo guarda todo aquí, pero no puede avisarte."); Button(onClick = { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Permitir avisos") } } }
-        item {
-            val asked = use.sumOf { it.total }
-            fun quota(s: Service) = quotas.firstOrNull { it.key == s.key }?.let { QuotaCodec.decode(it.value) }?.let { q -> if (q.remaining == null) null else if ((q.resetAt ?: 0) < clock) "${q.limit} de ${q.limit}" else "${q.remaining} de ${q.limit}" } ?: "sin datos"
-            Stats(listOf(
-                "$found" to "encontrados hoy", "$good" to "muy interesantes", "${count(listOf(NewsType.NEW_RELEASE, NewsType.PRERELEASE, NewsType.NEW_APK))}" to "versiones nuevas", "${count(listOf(NewsType.NEW_APK))}" to "APK nuevas",
-                "$asked" to "consultas hoy", quota(Service.GITHUB_CORE) to "cuota de GitHub (hora)", quota(Service.GITHUB_SEARCH) to "búsquedas (minuto)", (latency?.let { Ago.text(it) } ?: "sin datos") to "retraso típico",
-                "${spent.promptTokens + spent.completionTokens}" to "tokens este mes", AiEngine.usd(spent.costUsd) to "de ${AiEngine.usd(settings.monthlyUsd)} al mes",
-            ))
-        }
-        item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(Section.NEW, Section.TREND, Section.NEXUS, Section.RADARS, Section.CONFIG).forEach { s -> OutlinedButton(onClick = { goTo(s) }) { Text(s.label) } } } }
-        item { SectionTitle("Lo mejor de los últimos días") }
+        if (settings.translate && "en" in translation.need) item { NexusCard { Text("Falta el traductor"); Hint(translation.note.ifEmpty { "Se descarga una vez, unos 30 MB, y después funciona sin internet." }); OutlinedButton(enabled = translation.downloading.isEmpty(), onClick = { scope.launch { if (graph.radarTranslations.fetch("en", now = true)) graph.radarTranslations.recent(200) } }) { Text(if (translation.downloading.isEmpty()) "Descargar ahora" else "Descargando…") } } }
+        item { Stats(listOf(
+            Stat("$found", "encontrados hoy") { goTo(Section.NEW) }, Stat("$born", "creados hoy de verdad") { goTo(Section.EMERGING) }, Stat("$emerging", "emergentes") { goTo(Section.EMERGING) }, Stat("$good", "prioritarios hoy") { goTo(Section.BEST) },
+            Stat("$apks", "proyectos con APK") { goTo(Section.APK) }, Stat("$fresh", if (old > 0) "APK nuevas hoy, y $old ya publicadas" else "APK nuevas hoy") { goTo(Section.APK) }, Stat("$models", "modelos de IA hoy") { goTo(Section.MODELS) }, Stat("$trends", "en tendencia") { goTo(Section.TREND) },
+        )) }
+        item { SectionTitle("Lo mejor para ti") }
         if (best.isEmpty()) item { Hint("Todavía no hay nada. Pulsa «Buscar ahora».") }
-        items(best.take(8), key = { it.repo.id }) { ProjectCard(it, settings, emptySet(), show) {} }
+        items(best, key = { it.first.id }) { (r, why) -> val row by remember(r.id) { dao.row(r.id) }.collectAsStateWithLifecycle(RadarRow(r, null, null, null, null, null, false)); row?.let { ProjectCard(graph, it, settings, show, why) } }
+        item { OutlinedButton(onClick = { goTo(Section.BEST) }) { Text("Ver todas las listas") } }
+        item { SectionTitle("Estado") }
+        item {
+            fun quota(s: Service) = quotas.firstOrNull { it.key == s.key }?.let { QuotaCodec.decode(it.value) }
+            NexusCard {
+                fun line(q: Quota?, per: String): String = when { q?.limit == null -> "Sin datos todavía"; (q.resetAt ?: 0) < clock -> "${q.limit} de ${q.limit} por $per"; else -> "${q.remaining} de ${q.limit} por $per, se renueva en ${Ago.text((q.resetAt ?: clock) - clock)}" }
+                Fact("GitHub, consultas generales", line(quota(Service.GITHUB_CORE), "hora")); Fact("GitHub, búsquedas", line(quota(Service.GITHUB_SEARCH), "minuto"))
+                Fact("Cuenta de GitHub", if (graph.secrets.hasGithubToken()) "Conectada, solo lectura" else "Sin cuenta: funciona con menos consultas")
+                Fact("Consultas a internet hoy", "${use.sumOf { it.total }}, ninguna de pago"); Fact("Retraso típico", latency?.let { "${Ago.text(it)} desde que se crea hasta que lo encuentro" } ?: "Sin datos todavía")
+                Fact("IA este mes", "${AiEngine.usd(spent.costUsd)} de ${AiEngine.usd(settings.monthlyUsd)}, ${spent.promptTokens + spent.completionTokens} tokens")
+                val by = quotas.associate { it.key to QuotaCodec.decode(it.value) }
+                sources.filter { it.enabled }.forEach { x -> val st = SourceState.of(true, x.lastRun, x.lastError, Service.entries.filter { it.source.name == x.kind }.mapNotNull { by[it.key] }, clock); Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(stateColor(st), CircleShape)); Text("  ${x.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Hint(st.label) } }
+            }
+        }
     }
 }
 
+internal fun stateColor(s: SourceState) = when (s) { SourceState.ACTIVE -> Color(0xFF3DDC84); SourceState.LIMITED, SourceState.OFFLINE, SourceState.SETUP -> Amber; SourceState.FAILING -> Alert; else -> Mist.copy(alpha = 0.5f) }
+@Composable internal fun Fact(label: String, value: String?, none: String = "Datos insuficientes") = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(value ?: none, Modifier.weight(1.1f), style = MaterialTheme.typography.bodyMedium, color = if (value == null) Mist.copy(alpha = 0.6f) else Mist) }
+
+private class Stat(val value: String, val label: String, val go: () -> Unit)
 @Composable
-private fun Stats(items: List<Pair<String, String>>) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    items.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { (v, l) ->
-        Column(Modifier.weight(1f).background(Panel, RoundedCornerShape(16.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)).padding(12.dp)) { Text(v, style = MaterialTheme.typography.titleLarge, color = Turquoise, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(l, style = MaterialTheme.typography.bodySmall, color = Mist) }
+private fun Stats(items: List<Stat>) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    items.chunked(2).forEach { row -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { s ->
+        Column(Modifier.weight(1f).fillMaxHeight().background(Panel, RoundedCornerShape(16.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)).clickable(onClick = s.go).padding(12.dp)) { Text(s.value, style = MaterialTheme.typography.titleLarge, color = Turquoise, maxLines = 1); Text(s.label, style = MaterialTheme.typography.bodySmall, color = Mist) }
     } } }
 }
 
-/** Lista con búsqueda instantánea en lo guardado, filtros, orden y comparación. */
 @Composable
-private fun Projects(graph: AppGraph, settings: RadarSettings, name: String, show: (Long) -> Unit, first: Sort, note: String = "", keepOrder: Boolean = false, source: (String) -> Flow<List<RadarRow>>) {
-    val scope = rememberCoroutineScope()
-    var q by rememberSaveable(name) { mutableStateOf("") }
-    var pick by remember(name) { mutableStateOf(Pick()) }
-    var sort by rememberSaveable(name) { mutableStateOf(if (keepOrder) null else first) }
-    var filters by rememberSaveable(name) { mutableStateOf(false) }
-    var chosen by remember(name) { mutableStateOf(emptySet<Long>()) }
-    var message by remember(name) { mutableStateOf<String?>(null) }
-    var busy by remember(name) { mutableStateOf(false) }
-    val all by remember(name, q) { source(q.trim().fold()) }.collectAsStateWithLifecycle(null)
-    val growth by remember(name) { graph.radarDao.recentSnapshots(System.currentTimeMillis() - 8 * RadarFilter.DAY) }.let { f -> if (first == Sort.GROWTH) f.collectAsStateWithLifecycle(emptyList()) else remember { mutableStateOf(emptyList()) } }
-    val points = remember(growth) { growth.groupBy { it.repoId } }
-    val radars by remember { graph.radarDao.filters() }.collectAsStateWithLifecycle(emptyList())
-    val rows = remember(all, pick, sort, settings.bands) {
-        val l = all.orEmpty().filter { pick.ok(it, settings.bands) }
-        when (sort) { null -> l; Sort.SCORE -> l.sortedByDescending { it.repo.score }; Sort.NEWEST -> l.sortedByDescending { it.repo.createdAt ?: it.repo.firstSeen }; Sort.STARS -> l.sortedByDescending { it.repo.stars ?: -1 }; Sort.GROWTH -> l.sortedByDescending { it.repo.momentum ?: -1 }; Sort.UPDATED -> l.sortedByDescending { it.repo.pushedAt ?: 0 } }
-    }
-    fun online() = scope.launch { busy = true; message = try { "GitHub: ${graph.radar.search(q.trim().split(Regex("\\s+")).take(5)).size} proyectos añadidos a tu lista" } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message }; busy = false }
+internal fun Chips(content: @Composable () -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(if (settings.compact) 6.dp else 10.dp)) {
-        item {
+/** Lista con búsqueda instantánea en lo guardado, filtros y orden. La base de datos hace el trabajo: con diez mil proyectos va igual de rápido. */
+@Composable
+private fun Projects(graph: AppGraph, settings: RadarSettings, name: String, show: (Long) -> Unit, base: RadarList, sorts: List<RadarSort>, note: String = "") {
+    var q by rememberSaveable { mutableStateOf("") }
+    var pick by remember { mutableStateOf(base) }
+    var filters by rememberSaveable { mutableStateOf(false) }
+    val spec = remember(pick, q) { pick.copy(q = q.trim().fold().split(' ').filter { it.isNotEmpty() }, measuredAfter = if (pick.sort.growth) System.currentTimeMillis() - 2 * RadarFilter.DAY else 0) }
+    val all by remember(spec) { graph.radarDao.list(spec.sql()) }.collectAsStateWithLifecycle(null)
+    val radars by remember { graph.radarDao.filters() }.collectAsStateWithLifecycle(emptyList())
+    val active = listOf(pick.apk != base.apk, pick.android != base.android, pick.light.isNotEmpty(), pick.minScore > 0, pick.licensed, pick.source != base.source, pick.language.isNotEmpty(), pick.radar != 0L).count { it }
+    val list = rememberLazyListState(); WatchVisible(graph, list)
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(if (settings.compact) 4.dp else 10.dp)) {
+        item(name) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(q, { q = it; message = null }, Modifier.fillMaxWidth(), placeholder = { Text("Buscar en lo guardado") }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = { Row { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Borrar búsqueda") }; IconButton(onClick = { filters = !filters }) { Icon(Icons.Rounded.Tune, "Filtros", tint = if (pick.active > 0) Turquoise else Mist) } } })
-                if (q.trim().length > 2) OutlinedButton(enabled = !busy, onClick = { online() }) { Text(if (busy) "Buscando en GitHub…" else "Buscar «${q.trim()}» en GitHub") }
-                message?.let { Hint(it, Turquoise) }
+                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Buscar en esta lista") }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = { Row { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Rounded.Close, "Borrar búsqueda") }; IconButton(onClick = { filters = !filters }) { Icon(Icons.Rounded.Tune, "Filtros", tint = if (active > 0) Turquoise else Mist) } } })
+                Chips { sorts.forEach { s -> FilterChip(pick.sort == s, { pick = pick.copy(sort = s) }, { Text(s.label) }) } }
                 if (filters) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(pick.fresh, { pick = pick.copy(fresh = !pick.fresh) }, { Text("Recién creados") }); FilterChip(pick.apk, { pick = pick.copy(apk = !pick.apk) }, { Text("Con APK") }); FilterChip(pick.android, { pick = pick.copy(android = !pick.android) }, { Text("Para Android") })
-                        FilterChip(pick.good, { pick = pick.copy(good = !pick.good) }, { Text("${settings.bands.high} o más") }); FilterChip(pick.licensed, { pick = pick.copy(licensed = !pick.licensed) }, { Text("Con licencia") })
-                    }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { SourceId.entries.filter { s -> all.orEmpty().any { it.repo.source == s.name } }.forEach { s -> FilterChip(pick.source == s, { pick = pick.copy(source = if (pick.source == s) null else s) }, { Text(s.label) }) }
-                        all.orEmpty().groupingBy { it.repo.language }.eachCount().filterKeys { it.isNotEmpty() }.entries.sortedByDescending { it.value }.take(8).forEach { (l, _) -> FilterChip(pick.language == l, { pick = pick.copy(language = if (pick.language == l) "" else l) }, { Text(l) }) } }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { radars.mapNotNull { it.filter() }.forEach { r -> FilterChip(pick.radar == r.id, { pick = pick.copy(radar = if (pick.radar == r.id) 0 else r.id) }, { Text(r.name) }) } }
-                    Hint("Ordenar por")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { Sort.entries.forEach { s -> FilterChip(sort == s, { sort = s }, { Text(s.label) }) }; FilterChip(settings.compact, { graph.radarSettings.update { it.copy(compact = !it.compact) } }, { Text("Vista compacta") }) }
+                    Chips { FilterChip(pick.apk, { pick = pick.copy(apk = !pick.apk) }, { Text("Con APK") }); FilterChip(pick.android, { pick = pick.copy(android = !pick.android) }, { Text("Para Android") }); FilterChip(pick.minScore > 0, { pick = pick.copy(minScore = if (pick.minScore > 0) 0 else settings.rules.minScore) }, { Text("${settings.rules.minScore} o más") }); FilterChip(pick.licensed, { pick = pick.copy(licensed = !pick.licensed) }, { Text("Con licencia") }); FilterChip(settings.compact, { graph.radarSettings.update { it.copy(compact = !it.compact) } }, { Text("Vista compacta") }) }
+                    Chips { Light.entries.forEach { l -> FilterChip(pick.light == l.name, { pick = pick.copy(light = if (pick.light == l.name) "" else l.name) }, { Text(l.label) }, leadingIcon = { Box(Modifier.size(9.dp).background(lightColor(l), CircleShape)) }) } }
+                    Chips { SourceId.entries.filter { it != SourceId.RSS }.forEach { s -> FilterChip(pick.source == s.name, { pick = pick.copy(source = if (pick.source == s.name) "" else s.name) }, { Text(s.label) }) } }
+                    Chips { (all.orEmpty().groupingBy { it.repo.language }.eachCount().filterKeys { it.isNotEmpty() }.entries.sortedByDescending { it.value }.take(8).map { it.key } + listOfNotNull(pick.language.ifEmpty { null })).distinct().forEach { l -> FilterChip(pick.language == l, { pick = pick.copy(language = if (pick.language == l) "" else l) }, { Text(l) }) } }
+                    Chips { radars.mapNotNull { it.filter() }.forEach { r -> FilterChip(pick.radar == r.id, { pick = pick.copy(radar = if (pick.radar == r.id) 0 else r.id) }, { Text(r.name) }) } }
                 }
                 if (note.isNotEmpty()) Hint(note)
-                if (chosen.isNotEmpty()) Row { Button(enabled = chosen.size > 1 && !busy, onClick = { scope.launch { busy = true; message = "Comparando…"; message = try { graph.radarAnalyst.compare(chosen.take(4)) } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message }; busy = false; chosen = emptySet() } }) { Text("Comparar ${chosen.size}") }; TextButton(onClick = { chosen = emptySet() }) { Text("Quitar selección") } }
             }
         }
-        if (all != null && rows.isEmpty()) item { Hint(if (q.isNotEmpty() || pick.active > 0) "Nada coincide con esa búsqueda." else "Todavía no hay nada aquí.") }
-        items(rows, key = { it.repo.id }) { r -> ProjectCard(r, settings, chosen, { id -> if (chosen.isEmpty()) show(id) else chosen = if (id in chosen) chosen - id else chosen + id }, if (first == Sort.GROWTH) growthText(r, points[r.repo.id].orEmpty().map { it.point() }) else null) { id -> chosen = if (id in chosen) chosen - id else chosen + id } }
-        if (rows.isNotEmpty()) item { Hint("${rows.size} proyectos. Mantén pulsado para elegir y comparar.") }
+        if (all != null && all!!.isEmpty()) item { Hint(if (pick.sort.growth) "Todavía no hay mediciones suficientes para ordenar así. Hacen falta varias búsquedas a lo largo del día." else if (q.isNotEmpty() || active > 0) "Nada coincide con esa búsqueda." else "Todavía no hay nada aquí.") }
+        items(all.orEmpty(), key = { it.repo.id }, contentType = { settings.compact }) { r -> ProjectCard(graph, r, settings, show) }
+        all?.size?.takeIf { it > 0 }?.let { n -> item { Hint(if (n >= spec.limit) "Los $n primeros. Usa la búsqueda o los filtros para afinar." else "$n proyectos. Mantén pulsado para elegir y comparar.") } }
     }
-}
-
-private fun growthText(r: RadarRow, points: List<com.nexus.os.core.radar.Snapshot>): String {
-    val now = System.currentTimeMillis()
-    val known = Growth.WINDOWS.map { (n, w) -> n to Growth.stars(points, w, r.repo.createdAt, now) }
-    return if (known.all { it.second == null }) "Datos insuficientes: ${points.size} ${if (points.size == 1) "medición" else "mediciones"}" else known.joinToString(" · ") { (n, v) -> "$n: ${v?.let { if (it >= 0) "+$it" else "$it" } ?: "sin datos"}" }
 }
 
 @Composable
-internal fun ProjectCard(row: RadarRow, settings: RadarSettings, chosen: Set<Long>, show: (Long) -> Unit, extra: String? = null, hold: (Long) -> Unit) {
-    val r = row.repo
-    NexusCard(Modifier.combinedClickable(onLongClick = { hold(r.id) }, onClick = { show(r.id) }), highlight = r.id in chosen || r.score >= settings.bands.top) {
+private fun Saved(graph: AppGraph, settings: RadarSettings, show: (Long) -> Unit) {
+    var which by rememberSaveable { mutableIntStateOf(0) }
+    val rows by remember { graph.radarDao.marked("", true) }.collectAsStateWithLifecycle(null)
+    val kinds = listOf<Pair<String, (RadarRow) -> Boolean>>("Todo" to { it.muted != true && it.interest != -1 }, "Favoritos" to { it.favorite == true }, "Analizar después" to { it.later == true }, "Me interesa" to { it.interest == 1 }, "Para NEXUS" to { it.nexus == true }, "Descartados" to { it.muted == true || it.interest == -1 })
+    val list = rememberLazyListState(); WatchVisible(graph, list)
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(if (settings.compact) 4.dp else 10.dp)) {
+        item { Chips { kinds.forEachIndexed { i, (l, _) -> FilterChip(which == i, { which = i }, { Text(l) }) } } }
+        item { Hint(if (which == 5) "No vuelven a salir en las listas ni en los avisos." else "Lo que marcas aquí nunca se borra en la limpieza automática.") }
+        val l = rows.orEmpty().filter(kinds[which].second)
+        if (rows != null && l.isEmpty()) item { Hint("Todavía no hay nada aquí.") }
+        items(l, key = { it.repo.id }) { ProjectCard(graph, it, settings, show) }
+    }
+}
+
+/** Avatar del autor o, si no hay, la inicial. */
+@Composable
+internal fun Picture(graph: AppGraph, r: com.nexus.os.data.RadarRepository, size: Dp) {
+    val image by produceState(graph.radarPictures.quick(r), r.id) { if (value == null) value = graph.radarPictures.load(r) }
+    val shape = RoundedCornerShape(size / 4)
+    image?.let { Image(it.asImageBitmap(), null, Modifier.size(size).clip(shape)) } ?: Box(Modifier.size(size).background(listOf(Color(0xFF12305F), Color(0xFF0B3A44), Color(0xFF2A1F52), Color(0xFF3A2A12))[(r.owner.hashCode() and 0x7fffffff) % 4], shape), contentAlignment = Alignment.Center) { Text(r.name.take(1).uppercase(), fontWeight = FontWeight.Bold, color = Color.White) }
+}
+
+@Composable
+internal fun ProjectCard(graph: AppGraph, row: RadarRow, settings: RadarSettings, show: (Long) -> Unit, extra: String? = null, footer: (@Composable () -> Unit)? = null) {
+    val r = row.repo; val scope = rememberCoroutineScope()
+    val chosen by graph.radarCompare.collectAsStateWithLifecycle()
+    val on = r.id in chosen
+    val hold = { graph.radarCompare.value = if (on) chosen - r.id else (chosen + r.id).takeLast(Comparison.MAX) }
+    var why by remember(r.id) { mutableStateOf(false) }
+    if (why) ScoreDialog(graph, r) { why = false }
+    val age = r.createdAt?.let { (if (r.isNew) "hace " else "de hace ") + Ago.text(System.currentTimeMillis() - it) }
+    if (settings.compact) {
+        Row(Modifier.fillMaxWidth().background(if (on) PanelHigh else Panel, RoundedCornerShape(12.dp)).combinedClickable(onLongClick = hold, onClick = { show(r.id) }).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("${r.score}", Modifier.width(28.dp).clickable { why = true }, fontWeight = FontWeight.Bold, color = bandColor(r.score, settings.bands))
+            Column(Modifier.weight(1f)) { Text(r.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(r.spanish.ifEmpty { Blurb.of(r.project(), r.hasApk == true) }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Mist) }
+            Column(horizontalAlignment = Alignment.End) { Row(verticalAlignment = Alignment.CenterVertically) { if (row.favorite == true) Text("★ ", color = Turquoise); Box(Modifier.size(9.dp).background(lightColor(r.lightOf), CircleShape)) }; Text(listOfNotNull(r.stars?.let { "$it ★" }, r.createdAt?.let { Ago.brief(System.currentTimeMillis() - it) }).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = Mist) }
+        }
+        return
+    }
+    NexusCard(Modifier.combinedClickable(onLongClick = hold, onClick = { show(r.id) }), highlight = on || r.score >= settings.bands.top) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(if (settings.compact) 36.dp else 46.dp).border(2.dp, bandColor(r.score, settings.bands), CircleShape), contentAlignment = Alignment.Center) { Text("${r.score}", fontWeight = FontWeight.Bold, color = bandColor(r.score, settings.bands)) }
+            Picture(graph, r, 44.dp)
             Column(Modifier.weight(1f)) {
                 Text(r.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Hint(listOfNotNull(r.owner, r.stars?.let { "$it ★" }, r.createdAt?.let { (if (r.isNew) "creado hace " else "de hace ") + Ago.text(System.currentTimeMillis() - it) }).joinToString(" · "))
+                Text(Blurb.of(r.project(), r.hasApk == true), style = MaterialTheme.typography.bodySmall, color = Turquoise, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(r.owner, r.stars?.let { "$it ★" }, age).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Mist, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (row.favorite == true) Text("★", color = Turquoise)
+            Box(Modifier.size(44.dp).border(2.dp, bandColor(r.score, settings.bands), CircleShape).clip(CircleShape).clickable(onClickLabel = "Por qué esta puntuación") { why = true }, contentAlignment = Alignment.Center) { Text("${r.score}", fontWeight = FontWeight.Bold, color = bandColor(r.score, settings.bands)) }
         }
-        if (!settings.compact) {
-            Text(r.spanish.ifEmpty { r.description.ifEmpty { Blurb.of(r.project(), r.hasApk == true) } }, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-            Hint(listOfNotNull(r.categoryList.firstOrNull()?.label, r.language.takeIf { it.isNotEmpty() }, "APK".takeIf { r.hasApk == true }, r.sourceId.label, "Recién descubierto".takeIf { !r.isNew && r.createdAt != null }, "Siguiendo".takeIf { row.followed }).joinToString(" · "), Electric)
-        }
+        val text = r.shown()
+        if (text.isNotEmpty()) Text(text, maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        if (r.stars != null && r.source != SourceId.HUGGING_FACE.name) { val g by produceState<GrowthReport?>(null, r.id, r.lastSeen) { value = Growth.report(graph.radarDao.snapshots(r.id).map { it.point() }, r.createdAt, System.currentTimeMillis()) }; g?.let { Hint(it.short(), if (it.measured || it.created != null && it.created!!.stars > 0) Turquoise else Mist) } }
         extra?.let { Hint(it, Turquoise) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(10.dp).background(lightColor(r.lightOf), CircleShape)); Text((r.lightOf ?: Light.GRAY).label + (if (r.lightWhy.isEmpty()) "" else ": " + r.lightWhy.lower()), style = MaterialTheme.typography.bodySmall, color = Mist, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        Chips { (listOfNotNull(r.language.takeIf { it.isNotEmpty() }, "APK comprobada".takeIf { r.hasApk == true }, "Recién descubierto".takeIf { !r.isNew && r.createdAt != null }, "Siguiendo".takeIf { row.followed }) + r.categoryList.take(3).map { it.label } + r.sourceId.label).forEach { Tag(it) } }
+        footer?.invoke()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            fun mark(m: Mark, v: Boolean) = scope.launch { graph.radar.mark(r.id, m, v) }.let { }
+            Quick(if (row.favorite == true) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Favorito", row.favorite == true) { mark(Mark.FAVORITE, row.favorite != true) }; Quick(Icons.Rounded.ThumbUp, "Me interesa", row.interest == 1) { mark(Mark.LIKE, row.interest != 1) }; Quick(Icons.Rounded.ThumbDown, "No me interesa", row.interest == -1) { mark(Mark.DISLIKE, row.interest != -1) }
+            Quick(Icons.Rounded.Schedule, "Analizar después", row.later == true) { mark(Mark.LATER, row.later != true) }; Quick(Icons.Rounded.CompareArrows, "Comparar", on) { hold() }; Quick(Icons.Rounded.VisibilityOff, "No volver a mostrar", false) { mark(Mark.MUTE, true) }
+        }
     }
+}
+@Composable private fun Quick(i: ImageVector, label: String, on: Boolean, act: () -> Unit) = IconButton(act, Modifier.size(40.dp)) { Icon(i, label, Modifier.size(20.dp), tint = if (on) Turquoise else Mist) }
+@Composable internal fun Tag(t: String, color: Color = Electric) = Text(t, Modifier.background(color.copy(alpha = 0.16f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = Color(0xFFD6E4FF), maxLines = 1)
+
+/** «+30 Coincide con…»: solo lo comprobado, y suma exactamente la puntuación. */
+@Composable
+internal fun ScoreDialog(graph: AppGraph, r: com.nexus.os.data.RadarRepository, close: () -> Unit) {
+    val s by produceState<Score?>(null, r.id, r.score) { value = graph.radar.rating(r) }
+    AlertDialog(onDismissRequest = close, title = { Text("${s?.total ?: r.score} de 100") }, confirmButton = { TextButton(onClick = close) { Text("Cerrar") } }, text = { Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { s?.let { ScoreLines(it) } } })
+}
+@Composable
+internal fun ScoreLines(s: Score) {
+    s.lines.forEach { (n, t) -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Text(if (n > 0) "+$n" else "−${-n}", Modifier.width(36.dp), fontWeight = FontWeight.Bold, color = if (n > 0) Turquoise else Alert); Text(t, style = MaterialTheme.typography.bodyMedium) } }
+    if (s.missing.isNotEmpty()) Hint("Sin datos, y por eso no cuenta: ${s.missing.joinToString(", ").lowercase()}.")
+    Hint("Mide lo que encaja contigo. No dice nada sobre si es seguro.")
 }
 
 @Composable

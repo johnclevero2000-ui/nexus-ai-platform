@@ -175,6 +175,8 @@ object Taste {
 }
 
 object Ago {
+    /** Para la vista compacta: «5 min», «3 h», «2 d». */
+    fun brief(ms: Long): String = (ms / 60_000).coerceAtLeast(0).let { m -> when { m < 60 -> "$m min"; m < 48 * 60 -> "${m / 60} h"; m < 60 * 1440 -> "${m / 1440} d"; m < 730 * 1440 -> "${m / 43_200} meses"; else -> "${m / 525_600} años" } }
     fun text(ms: Long): String {
         val m = (ms / 60_000).coerceAtLeast(0)
         fun n(v: Long, one: String, many: String) = "$v ${if (v == 1L) one else many}"

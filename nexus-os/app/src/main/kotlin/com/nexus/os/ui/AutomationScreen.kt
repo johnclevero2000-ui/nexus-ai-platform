@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.TravelExplore
@@ -66,6 +67,7 @@ fun AutomationScreen(graph: AppGraph, onPage: (Page) -> Unit) {
         }
         item { NexusCard(Modifier.clickable { onPage(Page.RESEARCH) }, highlight = true) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.TravelExplore, null, tint = Turquoise); Column { Text("Investigar"); Hint("Busca en internet y prepara un informe con fuentes") } } } }
         item { NexusCard(Modifier.clickable { onPage(Page.SKILLS) }, highlight = true) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.School, null, tint = Turquoise); Column { Text("Mis habilidades"); Hint("Enséñame una tarea una vez y la repito sin gastar") } } } }
+        item { NexusCard(Modifier.clickable { onPage(Page.VISUAL) }) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.PhotoCamera, null, tint = Turquoise); Column { Text("Asistente visual"); Hint("Lee, traduce o pregunta sobre una foto") } } } }
         item { SectionTitle("Rutinas") }
         items(routines, key = { "r${it.id}" }) { r ->
             NexusCard(Modifier.clickable { editing = r }) {

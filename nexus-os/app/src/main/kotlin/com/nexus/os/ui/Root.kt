@@ -49,7 +49,7 @@ enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     SETTINGS("Ajustes", "Configuración", Icons.Rounded.Tune),
 }
 
-enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad"), RESEARCH("Investigar"), SKILLS("Mis habilidades") }
+enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad"), RESEARCH("Investigar"), SKILLS("Mis habilidades"), VISUAL("Asistente visual") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,6 +94,7 @@ fun NexusRoot(graph: AppGraph) {
                     Page.BACKUP -> BackupScreen(graph)
                     Page.RESEARCH -> ResearchScreen(graph, report) { report = it }
                     Page.SKILLS -> SkillsScreen(graph)
+                    Page.VISUAL -> VisualScreen(graph)
                     null -> when (t) {
                         Tab.ASSISTANT -> AssistantScreen(graph, onReport = { report = it; page = Page.RESEARCH }) { tab = Tab.SETTINGS }
                         Tab.RADAR -> RadarScreen(graph)

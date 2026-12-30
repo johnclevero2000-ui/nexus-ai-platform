@@ -19,6 +19,7 @@ class EventLog(private val dao: NexusDao, private val scope: CoroutineScope) {
 
     companion object {
         const val AGENT = "agente"
+        const val RADAR = "radar"
         const val ERROR = "error"
         const val ROUTINE = "rutina"
         const val TERMINAL = "terminal"

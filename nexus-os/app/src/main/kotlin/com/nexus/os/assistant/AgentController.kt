@@ -11,11 +11,13 @@ import com.nexus.os.core.agent.LocalPlanner
 import com.nexus.os.core.agent.Planner
 import com.nexus.os.core.agent.ScreenSerializer
 import com.nexus.os.core.agent.ScreenSnapshot
+import com.nexus.os.core.agent.Simulation
 import com.nexus.os.core.agent.Supervisor
 import com.nexus.os.core.ai.AiException
 import com.nexus.os.core.ai.ChatMessage
 import com.nexus.os.core.ai.Role
 import com.nexus.os.core.safety.ActionPolicy
+import com.nexus.os.core.safety.UserRules
 import com.nexus.os.data.EventLog
 import com.nexus.os.data.NexusDao
 import com.nexus.os.data.SettingsStore
@@ -160,10 +162,17 @@ class AgentController(
         val detector = screen.detector()
         val s = settings.value
         return AgentRunner(
-            PhoneEnvironment(service), planner, ActionPolicy(detector, ownPackage), detector, OverlaySupervisor(service),
+            PhoneEnvironment(service), planner, policy(), detector, OverlaySupervisor(service),
             maxSteps = s.agentMaxSteps, historySize = s.profile.agentHistory,
         ).run(task)
     }
+
+    /** Las protecciones de fábrica más las reglas que añadió el usuario, que solo pueden endurecerlas. */
+    fun policy() = ActionPolicy(screen.detector(), ownPackage, settings.value.let { UserRules(it.askWords, it.askApps) })
+
+    /** Qué haría con una tarea, sin tocar nada ni gastar. */
+    fun simulate(task: String): String = Simulation.of(task, policy())?.let(Simulation::text)
+        ?: ("Esa tarea no la entiendo sin la IA, así que no puedo saber los pasos por adelantado sin gastar. Si me la pides de verdad, verás cada paso en el panel, te pediré permiso en lo sensible y podrás detenerme.")
 
     fun environment(service: NexusAccessibilityService): AgentEnvironment = PhoneEnvironment(service)
     fun supervisor(service: NexusAccessibilityService): Supervisor = OverlaySupervisor(service)
@@ -206,6 +215,12 @@ class AgentController(
             _state.update { it.copy(steps = it.steps + description) }
             log.add(EventLog.AGENT, "Paso $number: $description")
             refresh()
+        }
+
+        /** El historial guarda cómo acabó cada paso, no solo que se intentó. */
+        override fun onOutcome(note: String) {
+            val mark = when { "→ comprobado" in note -> "✓"; "→ FALLÓ" in note -> "✗"; "→ NO se" in note -> "⛔"; "SIN EFECTO" in note -> "∅"; else -> "·" }
+            _state.update { s -> s.copy(steps = s.steps.toMutableList().also { l -> val i = l.indexOfLast { note.startsWith(it) }; if (i >= 0) l[i] = "$mark $note" else l += "$mark $note" }) }
         }
 
         override fun onPlan(plan: List<String>, stage: Int) {

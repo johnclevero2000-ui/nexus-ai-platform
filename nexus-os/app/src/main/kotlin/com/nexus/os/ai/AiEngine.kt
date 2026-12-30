@@ -97,9 +97,9 @@ class AiEngine(
     }
 
     /** Coste máximo de una consulta antes de hacerla. No gasta. */
-    suspend fun estimate(messages: List<ChatMessage>, maxTokens: Int, purse: Purse? = null): Estimate {
+    suspend fun estimate(messages: List<ChatMessage>, maxTokens: Int, purse: Purse? = null, role: Role = Role.CHAT): Estimate {
         val prompt = Tokens.estimate(messages)
-        val model = choose(Role.CHAT, prompt + maxTokens, purse)
+        val model = choose(role, prompt + maxTokens, purse)
         return Estimate(model.id, prompt, maxTokens, Budget.cost(model, prompt, maxTokens))
     }
 

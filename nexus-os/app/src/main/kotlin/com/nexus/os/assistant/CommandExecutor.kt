@@ -3,6 +3,7 @@ package com.nexus.os.assistant
 import android.content.Context
 import com.nexus.os.automation.Reminders
 import com.nexus.os.core.agent.AgentAction
+import com.nexus.os.core.command.Followup
 import com.nexus.os.core.command.LocalCommand
 import com.nexus.os.core.ai.AiException
 import com.nexus.os.core.memory.MemoryExtractor
@@ -46,6 +47,8 @@ class CommandExecutor(
     private val summarizer: Summarizer,
     private val diagnose: suspend () -> String,
     private val stop: () -> Boolean,
+    /** Ensayo de una tarea, sin ejecutarla. */
+    private val simulate: (String) -> String,
     /** Actividad visible, o null si NEXUS está en segundo plano. */
     private val foreground: () -> Context?,
 ) {
@@ -53,7 +56,12 @@ class CommandExecutor(
     private val clock = DateTimeFormatter.ofPattern("h:mm a", spanish)
     private val day = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", spanish)
 
-    suspend fun run(c: LocalCommand, background: Boolean = false): Outcome = withContext(Dispatchers.Main) {
+    /** Última orden hecha, para «otra vez» y «un poco más». */
+    private var last: LocalCommand? = null
+
+    suspend fun run(asked: LocalCommand, background: Boolean = false): Outcome = withContext(Dispatchers.Main) {
+        val c = Followup.of(asked, last) ?: return@withContext fail(if (asked == LocalCommand.Again) "No hay nada reciente que pueda repetir sin riesgo." else "Eso sirve después de cambiar el volumen o desplazar la pantalla.")
+        if (asked !is LocalCommand.More) last = c
         when (c) {
             LocalCommand.Stop -> { speaker.stop(); if (stop()) ok("Detenido.") else ok("No había ninguna tarea en marcha.") }
             is LocalCommand.SetVolume -> device.setVolume(c.percent).let { ok("Volumen al $it %.") }
@@ -89,6 +97,8 @@ class CommandExecutor(
             LocalCommand.Back -> service()?.let { global(it, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK) } ?: needsAccess()
             LocalCommand.Home -> service()?.let { global(it, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) } ?: needsAccess()
             LocalCommand.Help -> ok(HELP)
+            is LocalCommand.Simulate -> ok(simulate(c.task))
+            LocalCommand.Again, is LocalCommand.More -> fail("No hay nada que repetir.")
             LocalCommand.Diagnose -> ok(diagnose())
             // Lo atiende AssistantEngine; una rutina no puede lanzarlo.
             is LocalCommand.Research -> fail("Pídelo desde la conversación o en Rutinas → Investigar.")
@@ -185,6 +195,7 @@ class CommandExecutor(
         const val HELP = "Sin gastar tokens puedo: abrir aplicaciones, buscar en internet, cambiar el volumen, usar la linterna, crear recordatorios " +
             "(«recuérdame llamar a mamá mañana a las 8»), guardar recuerdos («recuerda que…»), leer notificaciones, decir la hora o la batería, crear y leer notas («crea una nota que diga…»), bajar, " +
             "subir, volver atrás, ir al inicio y hacer tareas claras de varios pasos («abre YouTube y busca huaynos»).\n\n" +
+            "También entiendo «otra vez», «un poco más» y «simula…» para ver los pasos de una tarea sin hacerla.\n\n" +
             "Puedes enseñarme tareas con el botón ENSEÑAR y repetirlas sin gastar («ejecuta la habilidad…»).\n\n" +
             "También busco en internet y preparo informes con sus fuentes («haz un informe sobre el volcán Huaynaputina»).\n\n" +
             "El radar busca proyectos nuevos en GitHub y otras fuentes («busca proyectos de IA publicados hoy», «avísame cuando aparezca un teclado con IA»).\n\n" +

@@ -1,5 +1,6 @@
 package com.nexus.os.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -8,12 +9,14 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Update
 import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
 /** Un proyecto encontrado. [externalId] es el identificador de la fuente: sobrevive a los cambios de nombre. */
-@Entity(tableName = "radar_repositories", indices = [Index("source", "externalId", unique = true), Index("canonical"), Index("score"), Index("firstSeen"), Index("lastSeen")])
+@Entity(tableName = "radar_repositories", indices = [Index("source", "externalId", unique = true), Index("canonical"), Index("score"), Index("firstSeen"), Index("lastSeen"), Index("about"), Index("createdAt")])
 data class RadarRepository(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val source: String,
@@ -62,6 +65,24 @@ data class RadarRepository(
     val isNew: Boolean,
     val firstSeen: Long,
     val lastSeen: Long,
+    // --- Desde la 0.6 ---
+    /** Idioma original de la descripción, en dos letras. Vacío = sin mirar. */
+    @ColumnInfo(defaultValue = "") val lang: String = "",
+    /** Huella de la descripción, para reconocer las copiadas. Cero = sin descripción. */
+    @ColumnInfo(defaultValue = "0") val about: Int = 0,
+    /** Crecimiento medido, para ordenar. Null = datos insuficientes. Vale mientras [grownAt] sea reciente. */
+    val gained: Int? = null, val speed: Double? = null, val percent: Double? = null, val accel: Double? = null,
+    @ColumnInfo(defaultValue = "0") val sustained: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val grownAt: Long = 0,
+    /** GREEN, YELLOW, RED o GRAY, y por qué. Vacío = sin calcular. */
+    @ColumnInfo(defaultValue = "") val light: String = "",
+    @ColumnInfo(defaultValue = "") val lightWhy: String = "",
+    /** Cuándo se miraron sus publicaciones por última vez. */
+    val releasesAt: Long? = null,
+    /** Publicación más reciente con una APK. */
+    val apkAt: Long? = null,
+    /** Etiqueta de [ApkState]. */
+    @ColumnInfo(defaultValue = "") val apkState: String = "",
 )
 
 /** Fuentes activables y fuentes RSS. */
@@ -91,7 +112,8 @@ data class RadarSubscription(
 data class RadarRelease(@PrimaryKey(autoGenerate = true) val id: Long = 0, val repoId: Long, val externalId: String, val tag: String, val name: String, val publishedAt: Long?, val prerelease: Boolean, val notes: String, val url: String, val seenAt: Long)
 
 @Entity(tableName = "radar_assets", foreignKeys = [ForeignKey(RadarRelease::class, ["id"], ["releaseId"], onDelete = ForeignKey.CASCADE)], indices = [Index("releaseId", "externalId", unique = true)])
-data class RadarAsset(@PrimaryKey(autoGenerate = true) val id: Long = 0, val releaseId: Long, val externalId: String, val name: String, val size: Long, val digest: String, val url: String, val apk: Boolean)
+data class RadarAsset(@PrimaryKey(autoGenerate = true) val id: Long = 0, val releaseId: Long, val externalId: String, val name: String, val size: Long, val digest: String, val url: String, val apk: Boolean,
+    val downloads: Int? = null, /** Cuándo se subió el archivo. */ val createdAt: Long? = null, /** Cuándo lo vio NEXUS. Cero = antes de la 0.6. */ @ColumnInfo(defaultValue = "0") val seenAt: Long = 0)
 
 /** Medición real. El crecimiento sale solo de aquí. */
 @Entity(tableName = "radar_snapshots", foreignKeys = [ForeignKey(RadarRepository::class, ["id"], ["repoId"], onDelete = ForeignKey.CASCADE)], indices = [Index("repoId", "at")])
@@ -105,6 +127,7 @@ data class RadarNotification(
     val eventAt: Long?,
     /** «sola», «grupo», «callada» o «sin permiso». */
     val state: String, val followed: Boolean = false,
+    /** CRITICAL, HIGH, MEDIUM o LOW. */ @ColumnInfo(defaultValue = "MEDIUM") val level: String = "MEDIUM", /** Aviso especial, o vacío. */ @ColumnInfo(defaultValue = "") val special: String = "",
 )
 
 /** Marcas del usuario. Una fila protege al proyecto de la limpieza. */
@@ -127,6 +150,31 @@ data class RadarSyncState(@PrimaryKey val key: String, val value: String, val at
 @Entity(tableName = "radar_usage", indices = [Index("at")])
 data class RadarUsage(@PrimaryKey(autoGenerate = true) val id: Long = 0, val at: Long, val service: String, val status: Int, val ms: Long)
 
+/** Lo propio de un modelo de Hugging Face. [files]: una línea por archivo. */
+@Entity(tableName = "radar_models", foreignKeys = [ForeignKey(RadarRepository::class, ["id"], ["repoId"], onDelete = ForeignKey.CASCADE)], indices = [Index("family")])
+data class RadarModel(
+    @PrimaryKey val repoId: Long, val family: String, val lineage: String, val base: String, val params: Long?, val measured: Boolean, val architecture: String, val context: Int?, val modality: String, /** Entre comas. */ val formats: String, val downloads: Int?, val gated: Boolean,
+    val files: String, /** Cuándo se consultaron los tamaños. Null = todavía no. */ val filesAt: Long? = null, /** Archivo que mejor encaja en este teléfono. */ val bestFile: String = "",
+)
+
+/** Lo leído de una APK sin descargarla entera. */
+@Entity(tableName = "radar_apks", foreignKeys = [ForeignKey(RadarAsset::class, ["id"], ["assetId"], onDelete = ForeignKey.CASCADE)], indices = [Index("repoId")])
+data class RadarApk(
+    @PrimaryKey val assetId: Long, val repoId: Long, val packageName: String, val versionName: String, val versionCode: Long?, val minSdk: Int?, val targetSdk: Int?, /** Entre comas. */ val abis: String, val permissions: String, val signer: String, val signerName: String, val scheme: String, val size: Long, val files: Int, val read: Long, val at: Long,
+)
+
+/** Las listas de «Lo mejor para ti» de cada día. Sirven para no repetir siempre lo mismo. */
+@Entity(tableName = "radar_top", primaryKeys = ["kind", "day", "position"], indices = [Index("repoId")])
+data class RadarTop(val kind: String, /** Comienzo del día. */ val day: Long, val position: Int, val repoId: Long, val why: String)
+
+/** Una APK encontrada, con su proyecto y su publicación. */
+data class ApkRow(
+    @androidx.room.Embedded val repo: RadarRepository, val assetId: Long, val file: String, val size: Long, val digest: String, val assetUrl: String, val downloads: Int?, val assetAt: Long?, val seenAt: Long, val tag: String, val publishedAt: Long?, val prerelease: Boolean, val releaseUrl: String,
+    val favorite: Boolean?, val followed: Boolean, val minSdk: Int?, val abis: String?, val signer: String?, val signerName: String?, val scheme: String?,
+) { /** Cuándo apareció de verdad la APK. */ val born get() = assetAt ?: publishedAt }
+data class ModelRow(@androidx.room.Embedded val repo: RadarRepository, @androidx.room.Embedded(prefix = "m_") val model: RadarModel, val favorite: Boolean?, val followed: Boolean)
+data class Shown(val repoId: Long, val n: Int)
+
 /** Proyecto con sus marcas y lo que ganó. */
 data class RadarRow(
     @androidx.room.Embedded val repo: RadarRepository,
@@ -147,7 +195,50 @@ interface RadarDao {
     @Query("SELECT * FROM radar_repositories WHERE canonical = :canonical LIMIT 1") suspend fun byCanonical(canonical: String): RadarRepository?
     @Query("SELECT * FROM radar_repositories WHERE id IN (:ids)") suspend fun repos(ids: List<Long>): List<RadarRepository>
     @Query("SELECT COUNT(*) FROM radar_repositories") suspend fun repoCount(): Int
-    @Query("UPDATE radar_repositories SET spanish = :text WHERE id = :id") suspend fun setSpanish(id: Long, text: String)
+    /** [folded]: la traducción sin tildes, para poder buscar también en español. */
+    @Query("UPDATE radar_repositories SET spanish = :text, lang = :lang, search = search || ' ' || :folded WHERE id = :id") suspend fun setSpanish(id: Long, text: String, lang: String, folded: String)
+    @Query("UPDATE radar_repositories SET light = :light, lightWhy = :why, score = :score WHERE id = :id") suspend fun setLight(id: Long, light: String, why: String, score: Int)
+    @Query("SELECT id FROM radar_repositories WHERE spanish = '' AND description != '' AND source != 'HUGGING_FACE' AND id IN (:ids)") suspend fun untranslated(ids: List<Long>): List<Long>
+    @Query("SELECT id FROM radar_repositories WHERE spanish = '' AND description != '' AND source != 'HUGGING_FACE' AND firstSeen >= :since ORDER BY score DESC LIMIT :n") suspend fun toTranslate(since: Long, n: Int): List<Long>
+    @Query("SELECT COUNT(DISTINCT owner) FROM radar_repositories WHERE about = :about AND owner != :owner") suspend fun twins(about: Int, owner: String): Int
+    @RawQuery(observedEntities = [RadarRepository::class, RadarFavorite::class, RadarSubscription::class]) fun list(q: SupportSQLiteQuery): Flow<List<RadarRow>>
+    @RawQuery suspend fun listOnce(q: SupportSQLiteQuery): List<RadarRow>
+    /** Lo que más opciones tiene de entrar en «Lo mejor para ti». */
+    @Query("SELECT r.* FROM radar_repositories r LEFT JOIN radar_favorites f ON f.repoId = r.id WHERE COALESCE(f.muted, 0) = 0 AND COALESCE(f.interest, 0) >= 0 AND (r.firstSeen >= :since OR r.createdAt >= :since OR r.latestAt >= :since) ORDER BY r.score DESC LIMIT :n") suspend fun candidates(since: Long, n: Int): List<RadarRepository>
+    @Query("SELECT COUNT(*) FROM radar_repositories WHERE createdAt >= :since") fun bornSince(since: Long): Flow<Int>
+    @Query("SELECT COUNT(*) FROM radar_repositories WHERE createdAt >= :since AND (score >= :score OR momentum >= 350 OR sustained = 1)") fun emergingCount(since: Long, score: Int): Flow<Int>
+    @Query("SELECT COUNT(*) FROM radar_repositories WHERE hasApk = 1") fun apkRepos(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM radar_repositories r JOIN radar_models m ON m.repoId = r.id WHERE r.firstSeen >= :since") fun modelsSince(since: Long): Flow<Int>
+    @Query("SELECT COUNT(*) FROM radar_repositories WHERE grownAt >= :since AND (sustained = 1 OR gained >= 20)") fun trendCount(since: Long): Flow<Int>
+
+    // Modelos
+    @Upsert suspend fun save(m: RadarModel)
+    @Query("SELECT * FROM radar_models WHERE repoId = :id") suspend fun model(id: Long): RadarModel?
+    @Query("SELECT * FROM radar_models WHERE repoId = :id") fun modelFlow(id: Long): Flow<RadarModel?>
+    @Query("SELECT * FROM radar_models WHERE repoId IN (:ids)") suspend fun models(ids: List<Long>): List<RadarModel>
+    @Query(MODELS + "WHERE COALESCE(f.muted, 0) = 0 AND (:q = '' OR r.search LIKE '%' || :q || '%') ORDER BY COALESCE(r.createdAt, r.firstSeen) DESC LIMIT 1500") fun modelRows(q: String): Flow<List<ModelRow>>
+    @Query("SELECT m.repoId FROM radar_models m JOIN radar_repositories r ON r.id = m.repoId WHERE m.filesAt IS NULL AND m.formats != '' AND m.repoId IN (:ids)") suspend fun unsized(ids: List<Long>): List<Long>
+    @Query("SELECT m.repoId FROM radar_models m JOIN radar_repositories r ON r.id = m.repoId WHERE m.filesAt IS NULL AND (m.formats LIKE '%GGUF%' OR m.formats LIKE '%LiteRT%') AND (m.params IS NULL OR m.params < 9000000000) ORDER BY r.score DESC LIMIT :n") suspend fun toSize(n: Int): List<Long>
+
+    // APK
+    @Query(APKS + "WHERE a.apk = 1 AND COALESCE(f.muted, 0) = 0 AND (:q = '' OR r.search LIKE '%' || :q || '%') ORDER BY COALESCE(a.createdAt, v.publishedAt, a.seenAt) DESC LIMIT 400") fun apkRows(q: String): Flow<List<ApkRow>>
+    /** APK publicadas de verdad después de [since] y vistas después de [since]. */
+    @Query("SELECT COUNT(*) FROM radar_assets a JOIN radar_releases v ON v.id = a.releaseId WHERE a.apk = 1 AND a.seenAt >= :since AND COALESCE(a.createdAt, v.publishedAt, 0) >= :since") fun freshApks(since: Long): Flow<Int>
+    @Query("SELECT COUNT(*) FROM radar_assets a JOIN radar_releases v ON v.id = a.releaseId WHERE a.apk = 1 AND a.seenAt >= :since AND COALESCE(a.createdAt, v.publishedAt, 0) < :since") fun oldApks(since: Long): Flow<Int>
+    @Upsert suspend fun save(a: RadarApk)
+    @Query("SELECT * FROM radar_apks WHERE repoId = :id ORDER BY at DESC") suspend fun apks(id: Long): List<RadarApk>
+    @Query("SELECT * FROM radar_apks WHERE repoId = :id ORDER BY at DESC") fun apksFlow(id: Long): Flow<List<RadarApk>>
+    /** Sin revisar todavía, o revisadas hace mucho y con interés. Primero lo que guardas y lo que habla de Android. */
+    @Query("SELECT r.* FROM radar_repositories r LEFT JOIN radar_favorites f ON f.repoId = r.id WHERE r.source = 'GITHUB' AND COALESCE(f.muted, 0) = 0 AND (r.releasesAt IS NULL AND r.firstSeen >= :since AND (r.score >= :score OR r.categories LIKE '%,ANDROID,%' OR r.categories LIKE '%,KEYBOARD,%') OR r.releasesAt < :stale AND (f.favorite = 1 OR f.later = 1 OR r.categories LIKE '%,ANDROID,%' AND r.score >= :score)) ORDER BY (f.repoId IS NOT NULL) DESC, (r.releasesAt IS NULL) DESC, (r.search LIKE '%apk%') DESC, r.score DESC LIMIT :n")
+    suspend fun toInspect(score: Int, since: Long, stale: Long, n: Int): List<RadarRepository>
+    @Query("SELECT id FROM radar_repositories WHERE id IN (:ids) AND source = 'GITHUB' AND releasesAt IS NULL AND (categories LIKE '%,ANDROID,%' OR categories LIKE '%,KEYBOARD,%' OR search LIKE '%apk%') ORDER BY score DESC") suspend fun unchecked(ids: List<Long>): List<Long>
+
+    // Lo mejor para ti
+    @Query("DELETE FROM radar_top WHERE kind = :kind AND day = :day") suspend fun clearTop(kind: String, day: Long)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(t: List<RadarTop>)
+    @Query("SELECT * FROM radar_top WHERE kind = :kind AND day = :day ORDER BY position") suspend fun top(kind: String, day: Long): List<RadarTop>
+    @Query("SELECT repoId, COUNT(DISTINCT day) AS n FROM radar_top WHERE kind = :kind AND day < :day AND day >= :since GROUP BY repoId") suspend fun shown(kind: String, day: Long, since: Long): List<Shown>
+    @Query("DELETE FROM radar_top WHERE day < :before") suspend fun pruneTop(before: Long)
 
     @Query(ROWS + "WHERE r.id = :id") fun row(id: Long): Flow<RadarRow?>
     /** [q] vacío = todo. [cats]: comodín de categoría, por ejemplo «%,AI,%». */
@@ -161,7 +252,6 @@ interface RadarDao {
     /** Lo que merece medirse de nuevo: lo que guardas o sigues y lo que podría estar creciendo. */
     @Query("SELECT r.* FROM radar_repositories r LEFT JOIN radar_favorites f ON f.repoId = r.id WHERE r.source = 'GITHUB' AND r.lastSeen < :before AND (f.favorite = 1 OR f.later = 1 OR f.nexus = 1 OR EXISTS (SELECT 1 FROM radar_subscriptions s WHERE s.repoId = r.id) OR r.createdAt > :young OR r.momentum > 250) ORDER BY (f.repoId IS NOT NULL OR EXISTS (SELECT 1 FROM radar_subscriptions s WHERE s.repoId = r.id)) DESC, COALESCE(r.momentum, 0) + r.score DESC LIMIT :n")
     suspend fun toRefresh(before: Long, young: Long, n: Int): List<RadarRepository>
-    @Query("SELECT * FROM radar_repositories WHERE source = 'GITHUB' AND hasApk IS NULL AND score >= :score AND firstSeen >= :since ORDER BY score DESC LIMIT :n") suspend fun toInspect(score: Int, since: Long, n: Int): List<RadarRepository>
     @Query("SELECT firstSeen - createdAt FROM radar_repositories WHERE isNew = 1 AND source = 'GITHUB' AND createdAt > :since ORDER BY firstSeen - createdAt") suspend fun delays(since: Long): List<Long>
 
     // Limpieza: nunca toca lo guardado ni lo seguido
@@ -219,10 +309,12 @@ interface RadarDao {
     @Upsert suspend fun save(p: RadarPreference)
     @Query("SELECT * FROM radar_preferences ORDER BY ABS(weight) DESC") suspend fun preferences(): List<RadarPreference>
     @Query("SELECT * FROM radar_preferences ORDER BY ABS(weight) DESC") fun preferencesFlow(): Flow<List<RadarPreference>>
+    @Query("DELETE FROM radar_preferences WHERE trait = :trait") suspend fun deletePreference(trait: String)
     @Query("DELETE FROM radar_preferences") suspend fun forget()
 
     // Novedades
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(n: RadarNotification): Long
+    @Query("SELECT * FROM radar_notifications WHERE `key` = :key") suspend fun noticed(key: String): RadarNotification?
     @Query("SELECT `key` FROM radar_notifications WHERE `key` IN (:keys)") suspend fun known(keys: List<String>): List<String>
     @Query("SELECT COUNT(*) FROM radar_notifications WHERE state = 'sola' AND at >= :since") suspend fun soundedSince(since: Long): Int
     @Query("SELECT * FROM radar_notifications WHERE at >= :since ORDER BY id DESC LIMIT 1000") suspend fun newsSince(since: Long): List<RadarNotification>
@@ -245,6 +337,30 @@ interface RadarDao {
 
     companion object {
         const val ROWS = "SELECT r.*, f.favorite, f.later, f.interest, f.muted, f.nexus, EXISTS (SELECT 1 FROM radar_subscriptions s WHERE s.repoId = r.id) AS followed FROM radar_repositories r LEFT JOIN radar_favorites f ON f.repoId = r.id "
+        const val MODELS = "SELECT r.*, m.repoId AS m_repoId, m.family AS m_family, m.lineage AS m_lineage, m.base AS m_base, m.params AS m_params, m.measured AS m_measured, m.architecture AS m_architecture, m.context AS m_context, m.modality AS m_modality, m.formats AS m_formats, m.downloads AS m_downloads, m.gated AS m_gated, m.files AS m_files, m.filesAt AS m_filesAt, m.bestFile AS m_bestFile, f.favorite, EXISTS (SELECT 1 FROM radar_subscriptions s WHERE s.repoId = r.id) AS followed FROM radar_models m JOIN radar_repositories r ON r.id = m.repoId LEFT JOIN radar_favorites f ON f.repoId = r.id "
+        const val APKS = "SELECT r.*, a.id AS assetId, a.name AS file, a.size AS size, a.digest AS digest, a.url AS assetUrl, a.downloads AS downloads, a.createdAt AS assetAt, a.seenAt AS seenAt, v.tag AS tag, v.publishedAt AS publishedAt, v.prerelease AS prerelease, v.url AS releaseUrl, f.favorite, EXISTS (SELECT 1 FROM radar_subscriptions s WHERE s.repoId = r.id) AS followed, x.minSdk AS minSdk, x.abis AS abis, x.signer AS signer, x.signerName AS signerName, x.scheme AS scheme FROM radar_assets a JOIN radar_releases v ON v.id = a.releaseId JOIN radar_repositories r ON r.id = v.repoId LEFT JOIN radar_favorites f ON f.repoId = r.id LEFT JOIN radar_apks x ON x.assetId = a.id "
         const val LOOSE = "id NOT IN (SELECT repoId FROM radar_favorites) AND id NOT IN (SELECT repoId FROM radar_subscriptions WHERE repoId IS NOT NULL) AND id NOT IN (SELECT repoId FROM radar_analyses WHERE kind != 'FICHA')"
+    }
+}
+
+/** Orden de las listas. Los de crecimiento solo cuentan mediciones de los últimos dos días. */
+enum class RadarSort(val label: String, internal val sql: String, val growth: Boolean = false) {
+    SCORE("Relevancia", "r.score DESC, r.id DESC"), NEWEST("Recién publicados", "COALESCE(r.createdAt, r.firstSeen) DESC"), EMERGING("Emergentes", "(r.sustained = 1) DESC, COALESCE(r.momentum, 0) + r.score * 6 DESC"), ABSOLUTE("Más estrellas ganadas", "r.gained IS NULL, r.gained DESC, r.score DESC", true), PERCENT("Mayor porcentaje", "r.percent IS NULL, r.percent DESC, r.score DESC", true),
+    SPEED("Mayor velocidad", "r.speed IS NULL, r.speed DESC, r.score DESC", true), ACCEL("Mayor aceleración", "r.accel IS NULL, r.accel DESC, r.score DESC", true), STARS("Más estrellas", "r.stars IS NULL, r.stars DESC"), UPDATED("Actualizados", "r.pushedAt IS NULL, r.pushedAt DESC"),
+}
+
+/** Consulta de una lista. Los textos viajan siempre como parámetros, nunca dentro de la orden. */
+data class RadarList(
+    val q: List<String> = emptyList(), val category: String = "", val source: String = "", val light: String = "", val language: String = "", val radar: Long = 0, val apk: Boolean = false, val licensed: Boolean = false, val minScore: Int = 0, val nexus: Boolean = false, val android: Boolean = false, val minStars: Int = 0,
+    /** Creado después de esta fecha. */ val bornAfter: Long = 0, val seenAfter: Long = 0, val measuredAfter: Long = 0, val sort: RadarSort = RadarSort.SCORE, val limit: Int = 300,
+) {
+    fun sql(): SupportSQLiteQuery {
+        val where = mutableListOf("COALESCE(f.muted, 0) = 0"); val args = mutableListOf<Any>()
+        fun add(c: String, vararg a: Any) { where += c; args += a }
+        q.filter { it.isNotBlank() }.take(6).forEach { add("r.search LIKE ? ESCAPE '\\'", "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%") }
+        if (category.isNotEmpty()) add("r.categories LIKE ?", "%,$category,%"); if (source.isNotEmpty()) add("(r.source = ? OR r.alsoIn LIKE ?)", source, "%$source%"); if (light.isNotEmpty()) add("r.light = ?", light); if (language.isNotEmpty()) add("r.language = ?", language)
+        if (radar != 0L) add("r.radars LIKE ?", "%,$radar,%"); if (apk) add("r.hasApk = 1"); if (licensed) add("r.license NOT IN ('', 'NOASSERTION')"); if (minScore > 0) add("r.score >= ?", minScore); if (nexus) add("(r.nexusPart != '' OR f.nexus = 1)"); if (android) add("(r.categories LIKE '%,ANDROID,%' OR r.categories LIKE '%,KEYBOARD,%' OR r.hasApk = 1 OR r.source = 'FDROID')")
+        if (minStars > 0) add("r.stars >= ?", minStars); if (bornAfter > 0) add("r.createdAt >= ?", bornAfter); if (seenAfter > 0) add("r.firstSeen >= ?", seenAfter); if (measuredAfter > 0) add("r.grownAt >= ?", measuredAfter)
+        return androidx.sqlite.db.SimpleSQLiteQuery(RadarDao.ROWS + "WHERE " + where.joinToString(" AND ") + " ORDER BY ${sort.sql} LIMIT ${limit.coerceIn(1, 5_000)}", args.toTypedArray())
     }
 }
