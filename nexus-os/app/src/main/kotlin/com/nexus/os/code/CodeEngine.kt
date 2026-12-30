@@ -199,14 +199,18 @@ class CodeEngine(
     }
     private suspend fun record(r: CodeRun) = r.copy(id = dao.insert(r)).also { log.add(EventLog.CODE, "${r.title.clip(120)}: ${if (r.ok == true) "bien" else "falló"}") }
 
+    /** Termux puede estar instalado sin Node: entonces las pruebas de JavaScript corren en el teléfono. */
+    private suspend fun node(): String? = runCatching { termux.tools()["node"] }.getOrNull()
+
     /** Con qué se probaría este proyecto y dónde, para enseñarlo antes. */
     suspend fun testPlan(p: CodeProject): String = withContext(Dispatchers.IO) { val o = projects.of(p.id); val files = o.index.files().map { it.path }; val c = CodeCommands.tests(files, o.workspace.textOrNull("package.json")); val js = files.filter { Regex("\\.test\\.m?js$").containsMatchIn(it) }
-        when { js.isNotEmpty() && (c == null || termux.ready() != null) -> "En el teléfono, sin internet: ${js.size} archivos de pruebas"; c == null -> "Este proyecto no trae pruebas que se puedan lanzar desde el teléfono"; termux.ready() != null -> "Con «$c» en Termux. ${termux.ready()}"; else -> "Con «$c» en Termux" } }
+        when { js.isNotEmpty() && (c == null || termux.ready() != null || node() == null) -> "En el teléfono, sin internet: ${js.size} archivos de pruebas"; c == null -> "Este proyecto no trae pruebas que se puedan lanzar desde el teléfono"; termux.ready() != null -> "Con «$c» en Termux. ${termux.ready()}"; else -> "Con «$c» en Termux" } }
 
     suspend fun tests(p: CodeProject): CodeRun {
         val o = projects.of(p.id); val files = withContext(Dispatchers.IO) { o.index.files().map { it.path } }; val c = CodeCommands.tests(files, withContext(Dispatchers.IO) { o.workspace.textOrNull("package.json") }); val js = files.filter { Regex("\\.test\\.m?js$").containsMatchIn(it) }
-        if (js.isNotEmpty() && (c == null || termux.ready() != null)) { val t = System.currentTimeMillis(); val all = js.take(30).map { it to sandbox.run(it, o.workspace, test = true) }
+        suspend fun here(): CodeRun { val t = System.currentTimeMillis(); val all = js.take(30).map { it to sandbox.run(it, o.workspace, test = true) }
             return record(CodeRun(projectId = p.id, at = t, kind = TESTS, title = "Pruebas de JavaScript en el teléfono", ok = all.all { it.second.ok }, detail = all.joinToString("\n") { (f, r) -> "$f\n${r.output}" }.clip(10_000), seconds = ((System.currentTimeMillis() - t) / 1000).toInt(), passed = all.sumOf { it.second.passed ?: 0 }, failed = all.sumOf { it.second.failed ?: 0 })) }
+        if (js.isNotEmpty() && (c == null || termux.ready() != null || node() == null)) return here()
         val r = CodeCommands.review(c ?: throw CodeException("Este proyecto no trae pruebas que se puedan lanzar desde el teléfono. Pide al agente que las escriba o compila en GitHub")) as? Review.Accepted ?: throw CodeException("«$c» no está permitido"); return command(p, r, TESTS)
     }
 

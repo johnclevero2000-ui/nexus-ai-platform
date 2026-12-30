@@ -110,8 +110,8 @@ fun CodeScreen(ui: CodeUi) {
     val p = all?.firstOrNull { it.id == s.active }
     LaunchedEffect(s.active) { if (ui.owner != s.active) { ui.reset(); ui.owner = s.active } }
     val go by graph.codeGo.collectAsStateWithLifecycle()
-    LaunchedEffect(go, all != null) { val g = go ?: return@LaunchedEffect; if (all == null) return@LaunchedEffect; graph.codeGo.value = null; kotlinx.coroutines.delay(60)
-        if (g.goal.isNotEmpty()) ui.goal = g.goal; g.mode?.let { ui.mode = it }; if (g.selected.isNotEmpty()) { ui.selected.clear(); ui.selected += g.selected }; if (g.repo.isNotEmpty()) ui.repo = g.repo; if (g.query.isNotEmpty()) ui.query = g.query; if (g.file.isNotEmpty()) ui.open(g.file, g.line) else ui.section = g.section }
+    LaunchedEffect(go, all != null) { val g = go ?: return@LaunchedEffect; if (all == null) return@LaunchedEffect; graph.codeGo.value = null; ui.scope.launch { kotlinx.coroutines.delay(60) // Fuera de este efecto: al vaciar la orden se reinicia y se perdería.
+        if (g.goal.isNotEmpty()) ui.goal = g.goal; g.mode?.let { ui.mode = it }; if (g.selected.isNotEmpty()) { ui.selected.clear(); ui.selected += g.selected }; if (g.repo.isNotEmpty()) ui.repo = g.repo; if (g.query.isNotEmpty()) ui.query = g.query; if (g.file.isNotEmpty()) ui.open(g.file, g.line) else ui.section = g.section } }
     BackHandler(enabled = ui.section != CodeSection.HOME) { ui.section = CodeSection.HOME }
     val holder = rememberSaveableStateHolder(); val pending by graph.code.pending.collectAsStateWithLifecycle()
 
