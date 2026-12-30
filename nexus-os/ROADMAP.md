@@ -1,9 +1,13 @@
 # Hoja de ruta
 
-Estado al 30 de diciembre de 2026, versión 0.6.
+Estado al 30 de diciembre de 2026, versión 0.7.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
+
+## NEXUS CODE
+
+- Estado, límites y pendientes en [docs/ROADMAP_CODE.md](docs/ROADMAP_CODE.md); pruebas en [docs/PRUEBAS_CODE.md](docs/PRUEBAS_CODE.md)
 
 ## Entrega
 

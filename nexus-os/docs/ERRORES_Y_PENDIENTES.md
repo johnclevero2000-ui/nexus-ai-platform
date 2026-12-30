@@ -4,6 +4,11 @@
 
 | Error | Cómo se detectó | Solución |
 |---|---|---|
+| CODE no abría la sección pedida por voz o desde el Radar | Android emulado | La orden se atiende fuera del efecto que la vaciaba |
+| Instalar un paquete en Termux podía esperar para siempre una respuesta invisible | Termux auténtico | Se instala sin preguntas y conservando la configuración |
+| Con Termux pero sin Node, las pruebas de JavaScript fallaban | Android emulado | Corren en el teléfono |
+| Una página de la vista previa podía salir a internet por WebSocket | Revisión de seguridad | Política de contenido en cada respuesta; WebRTC retirado de la página |
+| Una propuesta para NEXUS podía cambiar los flujos que firman y publican | Revisión de seguridad | Se bloquea al publicar |
 | Cancelar una consulta tardaba 20 s en cortar la red | Prueba de código | La cancelación vuelve al instante y la conexión se cierra aparte |
 | La compilación fallaba a veces por el esquema de la base de datos | GitHub Actions | Complemento oficial de Room y esquema guardado en el repositorio |
 | Quitar el acceso a una carpeta daba error | Android emulado | Se libera el permiso del árbol, no el del documento |
