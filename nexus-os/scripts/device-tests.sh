@@ -8,8 +8,10 @@ adb shell settings put global hide_error_dialogs 1
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
+# Con [radar] en el commit solo se prueban las clases del radar: sirve para iterar, nunca para publicar.
+SOLO=${SOLO:-}
 # Termux auténtico, instalado después de NEXUS como lo haría cualquiera. Si no se puede descargar, su prueba se omite.
-if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
+if [ -z "$SOLO" ] && gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
   adb install -r -g "$(ls /tmp/termux/*.apk | head -1)"
   # «ls» da por bueno un enlace roto: se comprueba que detrás haya un programa de verdad.
   termux_listo() { [ "$(adb shell run-as com.termux stat -L -c %F files/usr/bin/echo 2>/dev/null | tr -d '\r')" = "regular file" ]; }
@@ -40,7 +42,7 @@ for i in $(seq 1 10); do
   echo "Aviso de «no responde» de $p: se cierra"; adb shell am force-stop "$p"; sleep 4
 done
 adb logcat -c
-adb shell am instrument --no-hidden-api-checks -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
+adb shell am instrument --no-hidden-api-checks -w -r ${SOLO:+-e class "$SOLO"} com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 # Con el emulador cargado, alguna prueba falla por un instante. Hasta tres se repiten una sola vez, a la vista: lo que falle dos veces cuenta como fallo.
 fallidas=$(python3 - "$out/resultado.txt" <<'P'
 import re, sys
@@ -60,6 +62,13 @@ adb logcat -d > "$out/logcat.txt"
 grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
 # Con los avisos ocultos, un bloqueo de NEXUS pasaría sin verse: aquí cuenta como fallo.
 if grep -E 'ANR in com\.nexus\.os( |$)' "$out/logcat.txt"; then echo "BLOQUEO de NEXUS durante las pruebas"; bloqueo=1; fi
+
+if [ -n "$SOLO" ]; then
+  adb pull /sdcard/nexus-shots "$out/" || true
+  python3 -m pip install -q pillow 2>/dev/null || python3 -m pip install -q --break-system-packages pillow || true
+  python3 scripts/print-shots.py "$out/nexus-shots" || true
+  [ -z "${bloqueo:-}" ] && grep -q '^OK (' "$out/resultado.txt"; exit $?
+fi
 
 # La misma APK optimizada que se entrega: R8 puede romper cosas que la variante de pruebas no muestra.
 adb uninstall com.nexus.os.test; adb uninstall com.nexus.os

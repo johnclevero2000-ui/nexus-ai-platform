@@ -54,7 +54,10 @@ object Glossary {
             if (r != null && r.containsMatchIn(t)) t = r.replaceFirst(t, term) else lost += term
         }
         for (term in KEEP) if (has(original, term) && !has(t, term)) { val r = Regex("(?<![\\p{L}\\p{N}])${Regex.escape(term)}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE); if (r.containsMatchIn(t)) t = r.replace(t, term) else lost += term }
-        if (name.length > 2 && has(original, name) && !has(t, name)) lost.add(0, name)
+        t = Regex("(?<![\\p{L}\\p{N}-])AIs?(?![\\p{L}\\p{N}-])").replace(t, "IA")
+        // Solo si es un nombre propio: un proyecto que se llama «notes» no necesita conservar esa palabra en la frase.
+        val proper = name.any { it.isUpperCase() || it.isDigit() || it == '-' || it == '_' } || original.trimStart().startsWith(name)
+        if (name.length > 2 && proper && has(original, name) && !has(t, name)) lost.add(0, name)
         // Si un nombre desapareció del todo, se añade: es mejor repetir que perder de qué se habla.
         return if (lost.isEmpty()) t else "$t (${lost.distinct().take(4).joinToString(", ")})"
     }

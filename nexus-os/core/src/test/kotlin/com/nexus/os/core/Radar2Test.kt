@@ -188,7 +188,7 @@ class Radar2Test {
         for ((t, l) in listOf("A lightweight keyboard for Android" to "en", "Un teclado ligero para Android, sin publicidad" to "es", "一个安卓键盘应用" to "zh", "Android用の軽量キーボード" to "ja", "안드로이드 키보드" to "ko", "Клавиатура для Android" to "ru", "Um teclado leve para Android com suporte a voz e não coleta dados" to "pt", "Un clavier pour Android avec des thèmes et une application" to "fr", "Eine Tastatur für Android mit KI und ohne Werbung" to "de", "Fast LLM inference" to "en", "Start nano. Stay nano. https://discord.com/invite/a" to "en", "" to "")) assertEquals(t, l, Tongue.of(t))
         assertEquals("Un agente escrito en Rust", Glossary.repair("An agent written in Rust", "Un agente escrito en óxido", "x"))
         assertEquals("Aplicación hecha con Flutter para Android", Glossary.repair("App made with Flutter for Android", "Aplicación hecha con aleteo para android", "x"))
-        assertTrue("demiurge" in Glossary.repair("demiurge is a tool", "es una herramienta", "demiurge")); assertEquals("Una cosa", Glossary.repair("A thing", "Una cosa", "thing-x"))
+        assertEquals("Una aplicación para tomar notas con IA.", Glossary.repair("An app to take notes with AI", "Una aplicación para tomar notas con AI.", "notes")); assertTrue("demiurge" in Glossary.repair("demiurge is a tool", "es una herramienta", "demiurge")); assertEquals("Una cosa", Glossary.repair("A thing", "Una cosa", "thing-x"))
         assertFalse(Glossary.usable("A tool", "")); assertFalse(Glossary.usable("A tool for things", "la la la la la la la la la la la la")); assertTrue(Glossary.usable("A tool", "Una herramienta"))
     }
 

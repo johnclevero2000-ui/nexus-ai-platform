@@ -201,6 +201,9 @@ class AgentController(
     }
 
     private inner class OverlaySupervisor(private val service: NexusAccessibilityService) : Supervisor {
+        /** Comienzo del paso en curso: así se ve qué parte de una tarea fue lenta. */
+        private var since = System.currentTimeMillis()
+
         /** Sin respuesta en un minuto cuenta como «no». */
         override suspend fun confirm(description: String, reason: String): Boolean = withContext(Dispatchers.Main) {
             val answer = CompletableDeferred<Boolean>()
@@ -220,7 +223,9 @@ class AgentController(
         /** El historial guarda cómo acabó cada paso, no solo que se intentó. */
         override fun onOutcome(note: String) {
             val mark = when { "→ comprobado" in note -> "✓"; "→ FALLÓ" in note -> "✗"; "→ NO se" in note -> "⛔"; "SIN EFECTO" in note -> "∅"; else -> "·" }
-            _state.update { s -> s.copy(steps = s.steps.toMutableList().also { l -> val i = l.indexOfLast { note.startsWith(it) }; if (i >= 0) l[i] = "$mark $note" else l += "$mark $note" }) }
+            val took = " (${"%.1f".format((System.currentTimeMillis() - since) / 1000.0)} s)"
+            _state.update { s -> s.copy(steps = s.steps.toMutableList().also { l -> val i = l.indexOfLast { note.startsWith(it) }; if (i >= 0) l[i] = "$mark $note$took" else l += "$mark $note$took" }) }
+            since = System.currentTimeMillis()
         }
 
         override fun onPlan(plan: List<String>, stage: Int) {

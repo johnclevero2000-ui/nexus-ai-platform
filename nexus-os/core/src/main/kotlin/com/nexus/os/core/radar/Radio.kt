@@ -28,7 +28,7 @@ interface RadarMemory {
 
 /** El servicio pidió esperar, o la cuota se reservó. No es un fallo. */
 class RadarWait(val service: Service, val ms: Long, reason: String) : Exception("${service.label}: ${reason.ifEmpty { "cuota agotada" }}. Podré volver a consultar en ${Ago.text(ms).replace("menos de un minuto", "un minuto")}")
-class NoConnection : IOException("No hay conexión a internet")
+class NoConnection(val service: Service? = null, cause: Throwable? = null) : IOException("No hay conexión a internet", cause)
 
 sealed interface Fetched {
     /** [confirm] recuerda la versión recibida: se llama después de guardar los datos, para no perderlos si algo falla antes. */
@@ -68,7 +68,7 @@ class Gate(private val http: Http, private val memory: RadarMemory, private val 
         suspend fun ask() = http.get(url, headers, s.maxBytes).let { first -> if (first.status in setOf(500, 502, 503, 504) && first.header("retry-after") == null) { delay(1_500); http.get(url, headers, s.maxBytes) } else first }
         val r = try { ask() } catch (e: CancellationException) { throw e } catch (e: BadResponse) { throw e } catch (e: IOException) {
             memory.save(s.key, QuotaCodec.encode(QuotaPolicy.offline(q, now()))); memory.used(s, 0, now() - start)
-            throw NoConnection()
+            throw NoConnection(s, e)
         }
         last[s] = now()
         q = QuotaPolicy.after(q, r, now())

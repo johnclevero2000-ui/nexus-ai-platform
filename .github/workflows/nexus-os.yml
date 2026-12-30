@@ -148,6 +148,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           GH_TOKEN: ${{ github.token }}
+          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -171,7 +172,7 @@ jobs:
     name: Publicar Release
     # Solo si se pide con [release] y todas las pruebas, incluidas las del dispositivo, terminaron bien.
     needs: [apk, dispositivo]
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]')
     runs-on: ubuntu-latest
     permissions:
       contents: write

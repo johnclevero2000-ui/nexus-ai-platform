@@ -150,14 +150,18 @@ class RadarEngine(
         gate.online()
         val previous = dao.state(LAST)?.at
         val enabled = dao.allSources().filter { it.enabled }
-        var connected = true
+        var connected = true; var silent = 0
         /** Un servicio que falla o pide esperar no detiene a los demás. Sin conexión, se para todo. */
         suspend fun step(source: String, what: String, f: suspend () -> Unit) {
             if (!connected) return
             phase(what)
             val before = x.added
-            val error = try { f(); "" } catch (e: CancellationException) { throw e } catch (e: NoConnection) { connected = false; e.message!! } catch (e: RadarWait) { e.message!! } catch (e: BadResponse) { e.message!! } catch (e: Exception) { log.error("Radar: $what", e); "No pude leer la respuesta" }
-            if (error.isNotEmpty()) x.notes += error
+            val error = try { f(); "" } catch (e: CancellationException) { throw e } catch (e: NoConnection) {
+                log.add(EventLog.RADAR, "${e.service?.label ?: what}: ${e.cause?.javaClass?.simpleName} ${e.cause?.message.orEmpty().take(160)}")
+                // Que un servicio no conteste no significa que no haya internet: se prueba con los demás antes de rendirse.
+                if (network.online() && ++silent < 3) "${e.service?.source?.label ?: what} no respondió" else { connected = false; e.message!! }
+            } catch (e: RadarWait) { e.message!! } catch (e: BadResponse) { e.message!! } catch (e: Exception) { log.error("Radar: $what", e); "No pude leer la respuesta" }
+            if (error.isEmpty()) silent = 0 else x.notes += error
             dao.sourceRan(source, now(), error, x.added - before)
         }
 
@@ -414,7 +418,7 @@ class RadarEngine(
             row = graded(row.copy(apkState = ApkState.of(p, null).name), x, model)
             val custom = matched.any { it.builtIn.isEmpty() }
             val official = model != null && !model.lineage.derived && model.lineage != com.nexus.os.core.radar.Lineage.UNKNOWN
-            if (!keep && !custom && !official && (matched.isEmpty() && row.score < x.s.bands.mid || row.score < x.s.keepFrom)) return null
+            if (!keep && !custom && !official && !critical(p, matched) && (model == null || row.score < 25) && (matched.isEmpty() && row.score < x.s.bands.mid || row.score < x.s.keepFrom)) return null
             row = row.copy(id = dao.insert(row))
             x.added++
             if (row.stars != null) dao.insert(RadarSnapshot(repoId = row.id, at = at, stars = row.stars!!, forks = row.forks ?: 0))
@@ -447,11 +451,14 @@ class RadarEngine(
         return row
     }
 
+    /** Coincide con algo que elegiste expresamente: un tema crítico o un radar tuyo de prioridad máxima. */
+    private fun critical(p: Project, matched: List<RadarFilter>) = matched.any { it.builtIn.isEmpty() && it.alert == Alert.HIGH } || settings.value.critical.any { com.nexus.os.core.radar.Words.matches(p.text, it) }
+
     private suspend fun news(r: RadarRepository, type: NewsType, key: String, at: Long?, matched: List<RadarFilter> = emptyList(), followed: Boolean = false, model: ModelInfo? = null): News {
         val mark = dao.mark(r.id)
         val alert = if (mark?.muted == true || mark?.interest == -1) Alert.OFF else if (followed) Alert.NORMAL else matched.map { it.alert }.minByOrNull { it.ordinal } ?: Alert.LOW
         val p = r.project(); val s = settings.value
-        val critical = matched.any { it.builtIn.isEmpty() && it.alert == Alert.HIGH } || s.critical.any { com.nexus.os.core.radar.Words.matches(p.text, it) }
+        val critical = critical(p, matched)
         val special = Special.of(p, type, r.score, model, followed)
         return News(key, type, r.id, r.fullName, r.score, alert, r.categoryList.firstOrNull() ?: com.nexus.os.core.radar.Category.OTHER, followed && alert != Alert.OFF, at, s.rules.level(r.score, critical, special), special?.takeIf { it in s.rules.specials })
     }
@@ -546,7 +553,7 @@ class RadarEngine(
                 val found = f().take(60)
                 batch { found.forEach { e -> ingest(x, e.project, 0, silent = true, keep = true, model = e.model)?.let { r -> ids += r.id } } }
                 counts[s] = found.size
-            } catch (e: CancellationException) { throw e } catch (e: NoConnection) { throw e } catch (e: Exception) { notes += e.message ?: "${s.label} no respondió" }
+            } catch (e: CancellationException) { throw e } catch (e: NoConnection) { if (!network.online()) throw e; notes += "${s.label} no respondió" } catch (e: Exception) { notes += e.message ?: "${s.label} no respondió" }
         }
         try {
             if (ask.models || ask.gguf || ask.ramGb != null) from(SourceId.HUGGING_FACE) { sources.models(com.nexus.os.core.radar.Models.search((ask.words.filter { it != "ai" } + listOfNotNull("gguf".takeIf { ask.gguf || ask.ramGb != null })).joinToString(" ").ifEmpty { "gguf" }, if (ask.maxAge != null) "createdAt" else "trendingScore")) }
