@@ -1,0 +1,26 @@
+# Compilación de prueba creada por NEXUS CODE. Sin secretos y con permiso de solo lectura: no firma ni publica.
+name: Node.js
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: if [ -f package-lock.json ]; then npm ci --ignore-scripts; elif grep -q '"dependencies"\|"devDependencies"' package.json; then npm install --ignore-scripts; fi
+      - run: npm test
