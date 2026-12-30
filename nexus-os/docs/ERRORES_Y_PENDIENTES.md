@@ -19,6 +19,10 @@
 | Algunas capturas se quedaban sin imagen | Android emulado | Se vacían los fotogramas atrasados antes de pedir uno nuevo |
 | Un toque no comunicado se tomaba como parte del paso anterior | Android emulado | Se avisa durante la demostración y al revisarla |
 | El agente pedía permiso hasta para navegar por los ajustes | Android emulado | Solo pregunta en botones e interruptores |
+| Un proyecto de 31 horas mostraba «7 días: +64» sin tener mediciones | Lo vio el usuario en su Samsung | Cada periodo exige una medición propia; lo ganado desde la creación va aparte |
+| «0 APK nuevas» con más de mil proyectos | Lo vio el usuario | Solo contaban las de proyectos seguidos. Ahora se revisan más publicaciones y se separan las nuevas de las ya publicadas |
+| Si GitHub no respondía, el radar se daba por desconectado y no preguntaba a las demás fuentes | Android emulado | Un servicio caído ya no detiene al resto |
+| Uno de cada cuatro repositorios nuevos salía como «vacío» | 1.466 proyectos reales | GitHub calcula el tamaño con días de retraso: ahora se exige además que nadie haya subido nada |
 
 ## Lo que Android no deja observar al aprender
 
@@ -42,11 +46,14 @@
   consultas por hora. Afecta a seguimientos, versiones y fichas. Un permiso de solo lectura lo evita.
 - GitHub devuelve 100 resultados por página y el radar lee dos como mucho. Con temas muy amplios puede perder alguno.
 - Hugging Face, GitLab y Codeberg se consultan por turnos, con temas fijos. Las palabras de tus radares se aplican a lo que devuelven, no a la consulta.
+- Sin cuenta de GitHub se revisan unas 8 publicaciones por búsqueda automática y 16 a mano. Una APK puede tardar varias búsquedas en aparecer.
+- La memoria que pide un modelo es una estimación hecha con el caso más caro de su tamaño. Un modelo en amarillo puede funcionar; uno en verde puede ir lento.
+- El certificado de una APK se lee, pero no se comprueba que el archivo entero coincida con él: habría que descargarlo.
+- Product Hunt se lee por su canal público (RSS). Su API exige una cuenta y una clave propias: está preparada como «pendiente de configuración», sin usar.
 - «Documentación publicada» solo detecta cambios en la wiki: GitHub no informa de otros.
 - La primera vez, F-Droid solo anota la fecha. Desde la segunda consulta trae lo que cambia.
 - La traducción es de Google y se hace en el teléfono; a veces es literal.
-- La compatibilidad y los riesgos salen de lo que está escrito. No se descarga ni se examina ninguna APK.
-- Product Hunt exige cuenta y permiso propios: no está incluido.
+- Los riesgos salen de lo que está escrito y del manifiesto. No se examina el código de ninguna APK.
 - Los avisos push necesitan un servidor y tu autorización: [RADAR_PUSH.md](RADAR_PUSH.md).
 
 ## Límites conocidos

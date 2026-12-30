@@ -219,7 +219,7 @@ class Radar2Test {
     @Test fun ordenesNuevas() {
         fun c(s: String) = RadarCommands.parse(s)
         assertEquals(RadarCommand.Best(TopKind.DAY), c("Nexus, muéstrame los mejores proyectos de hoy")); assertEquals(RadarCommand.Best(TopKind.WEEK), c("los mejores proyectos de la semana"))
-        assertTrue((c("Nexus, encuentra modelos de IA que funcionen en mi celular") as RadarCommand.NewModels).fit); assertTrue((c("Nexus, investiga los nuevos modelos publicados en Hugging Face") as RadarCommand.NewModels).online)
+        for (s in listOf("Nexus, encuentra modelos de IA que funcionen en mi celular", "Encuentra modelos de IA para celulares con 8 GB de RAM")) assertEquals(s, RadarCommand.NewModels(true, emptyList(), false), c(s)); assertTrue((c("Nexus, investiga los nuevos modelos publicados en Hugging Face") as RadarCommand.NewModels).online)
         assertTrue((c("Nexus, avísame cuando aparezca una APK") as RadarCommand.Watch).apk); assertEquals(RadarCommand.Improvements(""), c("Nexus, encuentra herramientas para mejorar tu propio funcionamiento"))
         assertEquals(RadarCommand.ClaudeBrief(null), c("Nexus, genera una instrucción para Claude")); assertEquals(RadarCommand.Compare(emptyList(), 2), c("Nexus, compara estos dos proyectos")); assertEquals(RadarCommand.NewApks, c("muéstrame las APK nuevas"))
         assertTrue(c("Nexus, busca aplicaciones nuevas para Android") is RadarCommand.Search); assertEquals(RadarCommand.Analyze(null), c("Nexus, analiza este repositorio"))

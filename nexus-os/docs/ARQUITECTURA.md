@@ -97,7 +97,24 @@ datos, los avisos y el trabajo periódico.
 6. **Analizar.** `Collector` lee README, licencia, manifiesto y Gradle por `raw.githubusercontent.com`, que no gasta cuota. La ficha se hace sin IA. La IA recibe la
    ficha y un README recortado y limpio, y su respuesta se guarda por proyecto y commit.
 
-Son 13 tablas `radar_*` añadidas con una migración automática de la versión 4 a la 5, que no toca las demás. La limpieza diaria nunca borra lo marcado, seguido o
+### Lo que añade el radar 2.0
+
+- **Crecimiento** (`Growth`). Cada ventana exige una medición propia de hace ese tiempo. Lo ganado desde la creación va aparte y nunca rellena una ventana.
+- **Puntuación** (`Relevance`). Ocho puntuaciones de 0 a 100. Los 100 puntos se reparten entre las que tienen datos, y las penalizaciones llevan su motivo. Las
+  líneas que se enseñan suman exactamente el total.
+- **Modelos** (`Models`). Veintitrés consultas a Hugging Face que se turnan de cinco en cinco. La relación con otro modelo sale de las etiquetas `base_model:` del autor;
+  una cuantización nunca se anuncia como modelo nuevo. Los tamaños se piden aparte y solo de lo que se ve o puntúa.
+- **Compatibilidad** (`AppFit`, `ModelFit`). El verde exige haber leído la APK o el código. La memoria de un modelo suma pesos, motor y caché de la conversación.
+- **APK** (`ApkReader`, `ApkProbe`). Una APK es un ZIP con el índice al final: se piden unos 100 KB con rangos HTTP y se leen el manifiesto, las bibliotecas y el
+  certificado. No se guarda ni se ejecuta nada, y solo se permite GitHub y F-Droid.
+- **Traducción** (`RadarTranslator`, `RadarTranslations`). ML Kit en el teléfono, empezando por las tarjetas visibles. `Glossary` corrige los nombres propios.
+- **Para ti** (`TopTen`). Cada día que un proyecto ya salió en una lista pesa menos. Como mucho dos por autor.
+- **Buscar** (`Ask`). Convierte una frase en filtros con reglas. La misma consulta sirve para la base de datos y para cada fuente.
+- **Comparar** (`Comparison`) y **NEXUS LAB** (`Lab`, `Brief`): reglas y plantillas, sin IA.
+
+Las listas se filtran y ordenan en SQL (`RadarList`), con los textos siempre como parámetros.
+
+Son 16 tablas `radar_*`. Las tres últimas, y las columnas nuevas, llegaron con una migración automática de la versión 5 a la 6 que conserva todo lo anterior. La limpieza diaria nunca borra lo marcado, seguido o
 analizado.
 
 ## Gasto
@@ -116,6 +133,8 @@ El radar tiene su propia bolsa (`Purse`), que se comprueba además del límite g
 | Conversaciones, recuerdos, registro | Room, sin copia de seguridad en la nube | Mensajes recientes y recuerdos relacionados, al conversar |
 | Texto de la pantalla | Memoria, no se guarda | Al hacer una tarea o pedir un resumen |
 | Capturas | Memoria, no se guardan | Solo con el permiso activado |
+| Fotos del asistente visual | Se borran al leerlas | Solo si lo confirmas: una copia reducida y sin ubicación, o solo el texto |
+| Perfil de intereses | Room | Solo si lo exportas |
 | Notificaciones | No se guardan | No |
 | Habilidades, versiones y estadísticas | Room | No. Al exportar, sin tus valores. Si pides «Preguntar a la IA», el texto visible de esa pantalla va a OpenUncensored |
 | Tema de una investigación | Room | Hacia el buscador y las páginas visitadas; con clave, también hacia OpenUncensored |
@@ -127,7 +146,8 @@ La base de datos no está cifrada aparte: depende del cifrado y del aislamiento 
 
 ## Permisos que no se piden
 
-Ni acceso a todos los archivos (se usan carpetas elegidas por ti), ni mostrar sobre otras aplicaciones, ni contactos, SMS, ubicación o cámara.
+Ni acceso a todos los archivos (se usan carpetas elegidas por ti), ni mostrar sobre otras aplicaciones, ni contactos, SMS, ubicación o cámara. El asistente visual
+abre la aplicación de cámara del teléfono, que es la que tiene el permiso.
 
 ## Termux
 

@@ -126,7 +126,9 @@ class RadarDeviceTest {
     private fun press(text: String) { for (i in 1..4) try { return find(text).click() } catch (e: androidx.test.uiautomator.StaleObjectException) { Thread.sleep(250) }; error("«$text» no se dejó pulsar") }
     /** Baja por la pantalla hasta ver el texto. */
     private fun seek(text: String): androidx.test.uiautomator.UiObject2 {
-        for (i in 1..34) { device.findObject(By.text(text))?.let { if (it.visibleBounds.height() > 5) return it }; device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 14); Thread.sleep(350) }
+        // La pantalla puede estar cambiando: se espera antes de mover nada, o se pasaría de largo. Si no está hacia abajo, se vuelve a subir.
+        device.wait(Until.findObject(By.text(text)), 2_000)
+        for (i in 1..60) { device.findObject(By.text(text))?.let { if (it.visibleBounds.height() > 5) return it }; val (a, b) = if (i <= 28) 7 to 4 else 4 to 7; device.swipe(device.displayWidth / 2, device.displayHeight * a / 10, device.displayWidth / 2, device.displayHeight * b / 10, 14); Thread.sleep(350) }
         error("No encontré «$text» al bajar")
     }
     private fun sync(t: Trigger = Trigger.MANUAL) = runBlocking { withTimeout(400_000) { graph.radar.sync(t) } }
@@ -544,7 +546,7 @@ class RadarDeviceTest {
         val r = runCatching { graph.radar.fetch("HeliBorg/HeliBoard") }; assumeTrue("${r.exceptionOrNull()?.message}", r.isSuccess); val id = r.getOrThrow().id
         graph.radar.releases(id); val x = graph.radar.probe(id); val row = dao.repo(id)!!
         log("RADAR REAL HeliBoard ${x.versionName}: Android ${x.minSdk}+, ${x.abis}, permisos ${x.permissions.size}, firmante ${x.signerName}; ${row.apkState}, ${row.light}: ${row.lightWhy}; leídos ${x.read / 1024} KB de ${x.size / 1024} KB"); assertTrue(row.hasApk == true && row.apkAt != null)
-        openRadar(); press("APK"); Thread.sleep(1_500); shot("r06-apk"); assertNotNull(device.findObject(By.text("Leída por dentro")))
+        openRadar(); press("APK"); Thread.sleep(1_500); shot("r06-apk"); seek("Leída por dentro"); shot("r06-apk-leida")
     }
 
     @Test fun r07_realBuscarEnInternet() = runBlocking {
@@ -558,7 +560,7 @@ class RadarDeviceTest {
         world.add(1, "a/bebe", "AI keyboard for Android", stars = 0, minutesAgo = 3); world.add(2, "b/rapido", "Android gui agent offline", stars = 90, minutesAgo = 60 * 20); world.add(3, "c/viejo", "AI keyboard for Android", stars = 3, minutesAgo = 60 * 24 * 12); warm()
         openRadar(); press("Emergentes"); assertNotNull("sin estrellas también entra", device.wait(Until.findObject(By.text("bebe")), 8_000)); shot("s20-emergentes")
         press("5 min"); Thread.sleep(800); assertNotNull(device.wait(Until.findObject(By.text("bebe")), 5_000)); assertNull(device.findObject(By.text("rapido"))); assertNull("más de siete días no es emergente", device.findObject(By.text("viejo")))
-        device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 14); assertNotNull("dice cuánto tardó", device.wait(Until.findObject(By.textContains("NEXUS tardó")), 5_000)); shot("s20-cinco-minutos")
+        seek("NEXUS tardó 3 minutos en descubrirlo"); shot("s20-cinco-minutos")
     }
 
     @Test fun s21_modelosYCompatibilidad() = runBlocking {

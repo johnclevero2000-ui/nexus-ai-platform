@@ -50,7 +50,7 @@ object RadarCommands {
     )
     private val STOP = setOf("de", "del", "la", "el", "los", "las", "un", "una", "que", "con", "para", "por", "en", "y", "o", "a", "se", "su", "sus", "mi", "mis", "me", "hoy", "ayer", "publicados", "publicadas", "publicado", "publicada", "recientes", "reciente", "nuevos", "nuevas", "nuevo", "nueva",
         "funcionen", "funcionan", "funcione", "funciona", "permitan", "permiten", "permita", "puedan", "pueda", "sirvan", "sirva", "celulares", "celular", "telefono", "telefonos", "movil", "moviles", "ram", "gb", "root", "sin", "esta", "este", "semana", "mes", "interesantes", "interesante", "aparecieron", "hay", "sean", "sea",
-        "gastar", "menos", "ahorrar", "mejores", "mejor", "aplicacion", "aplicaciones", "app", "apps", "proyecto", "proyectos", "herramientas", "herramienta", "usar", "tengan", "tenga", "algo", "relacionados", "relacionadas", "sobre", "como", "similar", "similares", "ultimos", "ultimas", "dias", "github", "alternativa", "alternativas", "modelo", "modelos")
+        "gastar", "menos", "ahorrar", "mejores", "mejor", "aplicacion", "aplicaciones", "app", "apps", "proyecto", "proyectos", "herramientas", "herramienta", "usar", "tengan", "tenga", "algo", "relacionados", "relacionadas", "sobre", "como", "similar", "similares", "ultimos", "ultimas", "dias", "github", "alternativa", "alternativas", "modelo", "modelos", "encuentra", "encuentrame", "busca", "buscar", "buscame", "muestra", "muestrame", "investiga", "dime", "nexus", "mi", "son", "face", "hugging", "hayan", "han", "salido")
 
     fun words(folded: String): List<String> {
         var rest = " $folded "

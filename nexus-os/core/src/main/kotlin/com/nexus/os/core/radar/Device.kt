@@ -122,12 +122,14 @@ object ModelFit {
             Check("Permiso para descargar", if (m.gated) "Hay que aceptar sus condiciones con una cuenta de Hugging Face" else "Abierto", if (m.gated) Light.YELLOW else Light.GREEN, Origin.CONFIRMED),
             Check("Velocidad", "No la sé: solo se conoce midiéndola en tu teléfono", Light.GRAY, Origin.MISSING),
         )
+        // Muchos repositorios traen piezas sueltas (un tokenizador, una cabecera): que una pieza quepa no dice nada del modelo.
+        val piece = f.format in setOf("LiteRT", "ONNX", "ExecuTorch") && m.params == null
         val worst = checks.filter { it.light != Light.GRAY }.maxBy { it.light.let { l -> if (l == Light.RED) 2 else if (l == Light.YELLOW) 1 else 0 } }
-        val light = if (f.format == "Safetensors" || f.format == "PyTorch") (if (worst.light == Light.RED) Light.RED else Light.YELLOW) else worst.light
+        val light = if (piece && worst.light != Light.RED) Light.YELLOW else if (f.format == "Safetensors" || f.format == "PyTorch") (if (worst.light == Light.RED) Light.RED else Light.YELLOW) else worst.light
         val why = when (light) {
             Light.GREEN -> "Cabe con margen: pide unos ${gb(n.total)} de memoria"
             Light.RED -> if (memory == Light.RED) "Pide unos ${gb(n.total)} de memoria: no cabe en ${d.ramClass} GB" else "No tienes espacio para guardarlo"
-            else -> if (memory == Light.YELLOW) "Muy justo: pide unos ${gb(n.total)} de memoria. Android podría cerrarlo" else if (!ready) engine else "${worst.label}: ${worst.value.lower()}"
+            else -> if (piece) "El archivo cabe, pero no sé si es el modelo entero o solo una pieza" else if (memory == Light.YELLOW) "Muy justo: pide unos ${gb(n.total)} de memoria. Android podría cerrarlo" else if (!ready) engine else "${worst.label}: ${worst.value.lower()}"
         }
         return Fit(light, why, checks)
     }

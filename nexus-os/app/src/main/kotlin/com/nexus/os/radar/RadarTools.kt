@@ -93,10 +93,13 @@ class RadarTools(private val dao: RadarDao, private val engine: RadarEngine, pri
 
     private suspend fun models(c: RadarCommand.NewModels): RadarAnswer {
         val ask = com.nexus.os.core.radar.Ask("", c.words, models = true, ramGb = if (c.fit) engine.phone().ramClass else null)
-        if (c.online || dao.modelRows("").first().isEmpty()) engine.search(ask.copy(gguf = c.fit, maxAge = if (c.online && c.words.isEmpty() && !c.fit) 7 * 86_400_000L else null))
-        val l = dao.modelRows("").first().map { it to it.model.info(it.repo.fullName) }
+        suspend fun online() = engine.search(ask.copy(gguf = c.fit, maxAge = if (c.online && c.words.isEmpty() && !c.fit) 7 * 86_400_000L else null))
+        suspend fun saved() = dao.modelRows("").first().map { it to it.model.info(it.repo.fullName) }
             .filter { (r, m) -> c.words.all { w -> w in r.repo.search } && (!c.fit || r.repo.light == "GREEN" || r.repo.light == "YELLOW" && r.model.filesAt != null) && (c.fit || !m.lineage.derived || m.lineage == com.nexus.os.core.radar.Lineage.FINETUNE) }
             .sortedWith(compareBy({ if (c.fit && it.first.repo.light == "GREEN") 0 else 1 }, { -it.first.repo.score })).take(5)
+        if (c.online) online()
+        // Si entre lo guardado no hay ninguno, se pregunta una vez a Hugging Face.
+        val l = saved().ifEmpty { if (!c.online) { online(); saved() } else emptyList() }
         if (l.isEmpty()) return RadarAnswer(if (c.fit) "No encontré modelos de los que pueda comprobar que caben en tu teléfono. Prueba en Radar, Modelos IA." else "No encontré modelos nuevos con eso.", ok = false)
         val d = engine.phone()
         return RadarAnswer((if (c.fit) "Modelos que podrían funcionar en tu ${d.model} (${d.ramClass} GB). Es una estimación de memoria, no de velocidad:\n" else "Modelos recientes en Hugging Face:\n") + l.joinToString("\n") { (r, m) -> "• ${r.repo.fullName}: ${m.lineage.label.lowercase()}" + (m.paramsText?.let { ", $it de parámetros" } ?: "") + (if (c.fit) ". ${r.repo.lightWhy}" + (if (r.model.bestFile.isNotEmpty()) " (${r.model.bestFile.substringAfterLast('/')})" else "") else "") } + "\n\nNo descargo modelos: ábrelos para ver sus archivos.", l.map { it.first.repo.id })
