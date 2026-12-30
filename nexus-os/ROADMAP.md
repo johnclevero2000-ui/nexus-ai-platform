@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 29 de diciembre de 2026, versión 0.4.
+Estado al 30 de diciembre de 2026, versión 0.5.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
@@ -22,6 +22,28 @@ clave real · ⬜ pendiente
 - ✅ Memoria persistente que aprende datos claros, sustituye los que quedan viejos y avisa
 - 🧪 Caché, también para la misma pregunta escrita de otra forma
 - 🟡 Respuestas, visión y planificación de modelos reales: hasta ahora se probó contra un proveedor simulado con el mismo formato
+
+## Radar de proyectos
+
+- ✅ Encuentra proyectos recién creados en GitHub, sin cuenta ni IA. Probado contra el servicio real
+- ✅ Hugging Face, F-Droid, GitLab, Hacker News y RSS, también con sus servicios reales
+- 🟡 Codeberg: implementado; limitó el servidor de pruebas y no llegó a responder con datos
+- ✅ Cinco radares de fábrica y los que crees, por pantalla o hablando
+- ✅ Sigue a desarrolladores y proyectos: repositorios, versiones, preliminares y APK. Probado con un GitHub simulado
+- ✅ Crecimiento medido en el teléfono; si faltan datos, lo dice
+- ✅ Avisos con botones, tope por hora, horario silencioso y grupo; sin repetir y sin avalancha la primera vez
+- ✅ Puntuación explicada, separada de la revisión de riesgos
+- ✅ Ficha sin IA y análisis con coste previo, presupuesto propio de US$0.20 y reutilización por commit. IA simulada
+- ✅ Mejoras para NEXUS, con propuesta e instrucción para Claude
+- ✅ Aprende de tus marcas solo si lo autorizas, y se puede borrar
+- ✅ Órdenes en lenguaje natural como herramientas del asistente
+- ✅ Trabajo periódico con la pantalla apagada; sigue programado tras reiniciar
+- ✅ Traducción gratuita dentro del teléfono, opcional
+- 🧪 Resúmenes por plantilla y su programación; la redacción con IA está sin probar
+- 🟡 Consumo de batería en tu Samsung: un emulador no lo mide
+- 🟡 Permiso opcional de GitHub: implementado, sin probar con uno real
+- ⬜ Avisos push: diseñados en docs/RADAR_PUSH.md, sin servidor ni Firebase
+- ⬜ Product Hunt: exige cuenta y permiso propios
 
 ## Aprender por demostración
 

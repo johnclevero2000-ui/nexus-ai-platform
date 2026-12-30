@@ -55,6 +55,7 @@ import com.nexus.os.core.radar.Blurb
 import com.nexus.os.core.radar.Brief
 import com.nexus.os.core.radar.Growth
 import com.nexus.os.core.radar.Origin
+import com.nexus.os.core.radar.ReviewCodec
 import com.nexus.os.core.radar.RiskLevel
 import com.nexus.os.core.radar.Score
 import com.nexus.os.core.util.clip
@@ -99,6 +100,9 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
 
     if (r == null) { Column(Modifier.padding(16.dp)) { TextButton(onClick = onBack) { Text("Volver al radar") }; Hint("Ese proyecto ya no está guardado.") }; return }
     val p = row!!
+    // La última ficha guardada se ve al entrar, sin conexión.
+    val stored = analyses.firstOrNull { it.kind == RadarAnalyst.SHEET }
+    val sheet = review?.data ?: remember(stored) { stored?.let { ReviewCodec.decode(it.text) } }
     val now = System.currentTimeMillis()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -154,18 +158,19 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
             } }
         }
         item { SectionTitle("Ficha técnica") }
-        val sheet = review
         if (sheet == null) item { NexusCard { Hint("Lee su README, licencia, permisos y versiones. No gasta tokens."); Button(enabled = busy.isEmpty(), onClick = { work("Leyendo el proyecto…") { review = graph.radarAnalyst.review(id) } }) { Text("Hacer la ficha") } } }
         else {
             item { NexusCard {
-                sheet.data.facts.forEach { f -> Column(Modifier.fillMaxWidth().then(if (f.source.isNotEmpty()) Modifier.clickable { web(f.source) } else Modifier)) { Text("${f.origin.mark} ${f.label}", fontWeight = FontWeight.SemiBold); Hint(f.value, if (f.origin == Origin.MISSING) Mist.copy(alpha = 0.6f) else Mist) } }
+                sheet.facts.forEach { f -> Column(Modifier.fillMaxWidth().then(if (f.source.isNotEmpty()) Modifier.clickable { web(f.source) } else Modifier)) { Text("${f.origin.mark} ${f.label}", fontWeight = FontWeight.SemiBold); Hint(f.value, if (f.origin == Origin.MISSING) Mist.copy(alpha = 0.6f) else Mist) } }
+                stored?.let { Hint("Leída hace ${Ago.text(now - it.at)}") }
+                TextButton(enabled = busy.isEmpty(), onClick = { work("Leyendo el proyecto…") { review = graph.radarAnalyst.review(id, fresh = true) } }) { Text("Volver a leer") }
                 Hint(Origin.entries.joinToString("   ") { "${it.mark} ${it.label}" }, Electric)
             } }
             item { SectionTitle("Revisión de riesgos") }
             item { NexusCard(highlight = false) {
-                Text(sheet.data.risk.level.label, fontWeight = FontWeight.SemiBold, color = when (sheet.data.risk.level) { RiskLevel.HIGH -> Alert; RiskLevel.REVIEW -> Electric; RiskLevel.NONE -> Turquoise; RiskLevel.INSUFFICIENT -> Mist })
-                sheet.data.risk.signals.forEach { Hint("• $it") }
-                Hint("Revisado: ${sheet.data.risk.reviewed.joinToString(", ").lowercase()}"); Hint("Sin revisar: ${sheet.data.risk.pending.joinToString(", ").lowercase()}"); Hint(sheet.data.risk.note)
+                Text(sheet.risk.level.label, fontWeight = FontWeight.SemiBold, color = when (sheet.risk.level) { RiskLevel.HIGH -> Alert; RiskLevel.REVIEW -> Electric; RiskLevel.NONE -> Turquoise; RiskLevel.INSUFFICIENT -> Mist })
+                sheet.risk.signals.forEach { Hint("• $it") }
+                Hint("Revisado: ${sheet.risk.reviewed.joinToString(", ").lowercase()}"); Hint("Sin revisar: ${sheet.risk.pending.joinToString(", ").lowercase()}"); Hint(sheet.risk.note)
             } }
         }
         item { SectionTitle("Análisis con IA") }
@@ -181,7 +186,7 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
             item { SectionTitle("Propuesta para NEXUS") }
             item { NexusCard(highlight = true) {
                 Text("Podría mejorar: ${r.nexusPart.ifEmpty { "lo que tú decidas" }}")
-                sheet?.data?.brief?.let { b -> SelectionContainer { Hint(Brief.text(b)) } } ?: Hint("Haz la ficha para ver requisitos, licencia, dificultad y riesgos.")
+                sheet?.brief?.let { b -> SelectionContainer { Hint(Brief.text(b)) } } ?: Hint("Haz la ficha para ver requisitos, licencia, dificultad y riesgos.")
                 Button(enabled = busy.isEmpty(), onClick = { work("Preparando la instrucción…") { brief = graph.radarAnalyst.brief(id); review = graph.radarAnalyst.review(id) } }) { Text("GENERAR INSTRUCCIÓN PARA CLAUDE") }
                 Hint("Es un texto para copiar. NEXUS no cambia su propio código ni instala nada.")
             } }

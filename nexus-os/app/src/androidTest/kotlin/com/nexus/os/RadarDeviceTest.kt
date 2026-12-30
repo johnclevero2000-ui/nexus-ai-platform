@@ -461,7 +461,7 @@ class RadarDeviceTest {
     }
 
     @Test fun s17_todasLasPestanas() {
-        repeat(12) { world.add(200 + it, "ana$it/proyecto$it", "Open source AI agent keyboard for Android number $it", stars = it * 7) }; warm(); openRadar()
+        repeat(12) { world.add(200 + it, "ana$it/proyecto$it", "Open source AI keyboard and agent for Android number $it", stars = it * 7) }; warm(); assertEquals(12, runBlocking { dao.repoCount() }); openRadar()
         for (t in listOf("Recién publicados", "Tendencias", "Inteligencia artificial", "Android", "Desarrolladores", "Seguimientos", "Favoritos", "Mis radares", "Mejoras para NEXUS", "Historial", "Configuración")) {
             // La fila de pestañas se desplaza: se acerca la siguiente antes de tocarla.
             (device.wait(Until.findObject(By.text(t)), 4_000) ?: error("falta la pestaña $t")).click(); Thread.sleep(700); shot("s17-${t.substringBefore(' ').lowercase().replace("é", "e").replace("ó", "o")}")

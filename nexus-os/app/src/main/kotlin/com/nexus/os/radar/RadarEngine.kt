@@ -52,7 +52,7 @@ import java.time.LocalTime
 enum class Trigger { MANUAL, PERIODIC, ACTIVE }
 
 /** [running] solo es verdadero mientras se consulta de verdad: la animación sale de aquí. */
-data class RadarState(val running: Boolean = false, val phase: String = "", val notes: List<String> = emptyList(), val offline: Boolean = false, val found: Int = 0, val nexts: Long = 0)
+data class RadarState(val running: Boolean = false, val phase: String = "", val notes: List<String> = emptyList(), val offline: Boolean = false, val found: Int = 0)
 
 /** Qué cambió con una marca del usuario. */
 enum class Mark(val label: String, val amount: Double) {
@@ -177,7 +177,11 @@ class RadarEngine(
             val name = x.filters.firstOrNull { it.id == q.radar }?.name.orEmpty()
             phase("$name: consulta ${i + 1} de ${chosen.size}")
             val first = q.key !in marks
-            val page = sources.search(q.text, q.sort, patience = patience)
+            // Otra persona con la misma dirección de internet puede haber gastado la cuota: a mano se espera una vez, sin insistir.
+            val page = try { sources.search(q.text, q.sort, patience = patience) } catch (e: RadarWait) {
+                if (trigger != Trigger.MANUAL || e.ms > 75_000L) throw e
+                phase("GitHub pide esperar ${(e.ms + 999) / 1000} segundos"); kotlinx.coroutines.delay(e.ms); sources.search(q.text, q.sort)
+            }
             batch { page.projects.forEach { ingest(x, it, q.radar, silent = first) } }
             if (page.total > 100 && page.projects.size == 100 && q.sort == "updated" && extra > 0) { extra--; sources.search(q.text, q.sort, page = 2, patience = patience).projects.let { l -> batch { l.forEach { ingest(x, it, q.radar, silent = first) } } } }
             if (page.incomplete) x.notes += "GitHub avisó de que una búsqueda quedó incompleta"

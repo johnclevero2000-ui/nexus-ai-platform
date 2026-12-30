@@ -115,8 +115,14 @@ object Facts {
         val p = m.project
         val readme = m.readme.orEmpty()
         val base = if (p.source == SourceId.GITHUB) "${p.url}/blob/HEAD" else p.url
-        fun quote(r: Regex): String? = r.find(readme)?.let { f -> // Solo su propia línea: lo que hay encima o debajo es otra cosa.
-            readme.substring(maxOf(f.range.first - 50, readme.lastIndexOf('\n', f.range.first) + 1), minOf(f.range.last + 60, readme.indexOf('\n', f.range.last).let { if (it < 0) readme.length else it })).replace(Regex("[\\s#*|>`-]+"), " ").trim().let { InjectionGuard.clean(it).text.clip(140) } }
+        // No empieza ni acaba a mitad de palabra.
+        fun whole(t: String, cutStart: Boolean, cutEnd: Boolean) = t.let { if (cutStart) "…" + it.substringAfter(' ') else it }.let { if (cutEnd) it.substringBeforeLast(' ') + "…" else it }
+        fun quote(r: Regex): String? = r.find(readme)?.let { f ->
+            // Solo su propia línea: lo que hay encima o debajo es otra cosa.
+            val top = readme.lastIndexOf('\n', f.range.first) + 1; val bottom = readme.indexOf('\n', f.range.last).let { if (it < 0) readme.length else it }
+            val a = maxOf(f.range.first - 60, top); val b = minOf(f.range.last + 70, bottom)
+            InjectionGuard.clean(whole(readme.substring(a, b), a > top, b < bottom).replace(Regex("[\\s#*|>`]+"), " ").trim().trimStart('-', ' ')).text.clip(160)
+        }
         fun said(label: String, r: Regex, missing: String = "No lo menciona") = quote(r)?.let { Fact(label, "«$it»", Origin.DECLARED, "$base/README.md") } ?: Fact(label, if (m.readme == null) "No pude leer su README" else missing, Origin.MISSING)
         return buildList {
             add(if (p.description.isNotEmpty()) Fact("Qué es", p.description, Origin.DECLARED, p.url) else Fact("Qué es", "No tiene descripción", Origin.MISSING))

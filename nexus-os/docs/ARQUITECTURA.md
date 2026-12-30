@@ -80,11 +80,33 @@ Los resúmenes se piden a un modelo sin herramientas: aunque lo engañen, solo p
 - **Comprobar** (`CitationChecker`): sin IA, revisa que cada cita exista y que cada cifra esté en la fuente citada.
 - **Sin clave o sin saldo** el informe es una recopilación de fragmentos breves, y lo dice.
 
+## Radar
+
+`:core/radar` no conoce Android: planifica consultas, entiende las respuestas, filtra, puntúa, decide avisos y redacta. `:app/radar` pone la red, la base de
+datos, los avisos y el trabajo periódico.
+
+1. **Qué preguntar.** Cada radar se parte en grupos de seis temas, el máximo que admite una búsqueda de GitHub. Cada grupo recuerda hasta dónde llegó y la
+   siguiente consulta pide desde 45 minutos antes. Van ocho por sincronización, empezando por los que más esperan.
+2. **Cómo preguntar.** Todo pasa por `Gate`: solo servidores conocidos, de una en una, con la cuota de cada servicio. Ante un 403 o 429 obedece `Retry-After` o la
+   hora de reinicio; si no hay ninguna, la espera se duplica con una parte al azar. Nunca reintenta en bucle. Lo que se sigue usa ETag, que se guarda solo
+   después de guardar los datos.
+3. **Qué guardar.** Se reconoce cada proyecto por el identificador de su fuente, así que un cambio de nombre no lo duplica. El mismo proyecto en dos fuentes
+   queda en una fila.
+4. **Crecimiento.** Una búsqueda con 40 `repo:` mide 40 proyectos. Las cifras salen solo de esas mediciones; si faltan, dice «Datos insuficientes».
+5. **Avisar.** Cada novedad tiene una clave única. En la primera consulta de cada grupo no se avisa. Después: puntuación mínima, tope por hora, horario y grupo.
+6. **Analizar.** `Collector` lee README, licencia, manifiesto y Gradle por `raw.githubusercontent.com`, que no gasta cuota. La ficha se hace sin IA. La IA recibe la
+   ficha y un README recortado y limpio, y su respuesta se guarda por proyecto y commit.
+
+Son 13 tablas `radar_*` añadidas con una migración automática de la versión 4 a la 5, que no toca las demás. La limpieza diaria nunca borra lo marcado, seguido o
+analizado.
+
 ## Gasto
 
 `AiEngine` es el único camino hacia el proveedor. Antes de llamar reserva el **peor caso** (entrada estimada + salida máxima, al precio más
 caro entre las rutas del modelo). Si la suma podría superar el límite, no se envía. Después anota el coste que informa el proveedor. Si la
 conexión se corta a medias, anota una estimación.
+
+El radar tiene su propia bolsa (`Purse`), que se comprueba además del límite general: gasta de los dos.
 
 ## Privacidad
 

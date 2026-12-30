@@ -68,14 +68,30 @@ data class RadarFilter(
 }
 
 object Words {
-    /** La frase entera, con límites de palabra. */
-    fun contains(folded: String, phrase: String): Boolean {
-        val p = phrase.fold().replace('-', ' ').replace(".", " ").replace(Regex(" +"), " ").trim()
-        return p.isNotEmpty() && Regex("(?<![a-z0-9])" + Regex.escape(p) + "s?(?![a-z0-9])").containsMatchIn(folded.replace(".", " "))
+    private class Phrase(val text: String, val parts: List<String>)
+    /** Las mismas frases se comparan con miles de proyectos: se preparan una vez. */
+    private val ready = java.util.concurrent.ConcurrentHashMap<String, Phrase>()
+    private fun prepare(phrase: String): Phrase = ready[phrase] ?: Phrase(normal(phrase), phrase.fold().split(' ', '-').filter { it.length > 1 && it !in STOP }.map(::normal)).also { if (ready.size > 2_000) ready.clear(); ready[phrase] = it }
+    private fun normal(t: String) = t.fold().replace('-', ' ').replace('.', ' ').replace(Regex(" +"), " ").trim()
+
+    /** La frase entera, con límites de palabra y plural en «s». Sin expresiones regulares: se llama cientos de veces por proyecto. */
+    private fun find(text: String, p: String): Boolean {
+        if (p.isEmpty()) return false
+        var i = text.indexOf(p)
+        while (i >= 0) {
+            val end = i + p.length
+            if ((i == 0 || !word(text[i - 1])) && (end == text.length || !word(text[end]) || text[end] == 's' && (end + 1 == text.length || !word(text[end + 1])))) return true
+            i = text.indexOf(p, i + 1)
+        }
+        return false
     }
+    private fun word(c: Char) = c in 'a'..'z' || c in '0'..'9'
+
+    /** [folded]: texto de [Project.text]. */
+    fun contains(folded: String, phrase: String): Boolean = find(folded, prepare(phrase).text)
 
     /** La frase entera o, si tiene varias palabras, todas ellas aunque estén separadas: «teclado con IA» y «teclado inteligente con IA». */
-    fun matches(folded: String, phrase: String): Boolean = contains(folded, phrase) || phrase.fold().split(' ', '-').filter { it.length > 1 && it !in STOP }.let { w -> w.size > 1 && w.all { contains(folded, it) } }
+    fun matches(folded: String, phrase: String): Boolean = prepare(phrase).let { p -> find(folded, p.text) || p.parts.size > 1 && p.parts.all { find(folded, it) } }
 
     private val STOP = setOf("de", "con", "para", "the", "for", "and", "en", "la", "el", "los", "las", "un", "una", "of", "with")
 }
@@ -151,13 +167,13 @@ object Defaults {
         RadarFilter(name = "AI Radar", icon = "ai", builtIn = Planner.AI, keywords = listOf(
             "local llm", "offline llm", "uncensored", "abliterated", "heretic", "gguf", "deepseek", "qwen", "gemma", "llama.cpp", "mistral", "on-device ai", "autonomous agent", "computer use", "browser use", "browser agent",
             "android agent", "phone agent", "multimodal agent", "mcp server android", "agent memory", "ai memory", "token optimization", "context compression", "prompt compression", "local inference", "speech recognition", "voice assistant",
-            "small language model", "rag chatbot", "openuncensored", "ollama")),
+            "small language model", "rag chatbot", "openuncensored", "ollama", "image generation", "text to video")),
         RadarFilter(name = "Android Radar", icon = "android", builtIn = Planner.ANDROID, androidOnly = true, keywords = listOf(
             "android app", "android keyboard", "ai keyboard", "gboard", "android launcher", "android automation", "android assistant", "android browser", "shizuku", "accessibility service", "f-droid", "foss android", "open source apk", "apk",
             "android ai", "offline android", "no root", "material you", "jetpack compose", "android client", "tasker")),
         RadarFilter(name = "Trending Radar", icon = "trending", builtIn = Planner.TRENDING, alert = Alert.NORMAL, keywords = listOf("ai", "llm", "agent", "android", "mcp", "local", "termux", "keyboard", "ollama", "rag", "voice", "claude")),
         RadarFilter(name = "Developer Radar", icon = "code", builtIn = Planner.DEVELOPER, alert = Alert.LOW, keywords = listOf(
-            "termux", "kali linux", "supabase", "ai coding", "coding agent", "agent framework", "free api", "android studio", "godot", "blender addon", "three.js", "kotlin multiplatform", "python automation", "mmorpg", "game development", "vector database")),
+            "termux", "kali linux", "supabase", "ai coding", "coding agent", "agent framework", "free api", "android studio", "godot", "blender addon", "three.js", "kotlin multiplatform", "python automation", "mmorpg", "game development", "vector database", "linux tool", "javascript library")),
         RadarFilter(name = "Mejoras para NEXUS", icon = "nexus", builtIn = Planner.NEXUS, keywords = listOf(
             "gui agent", "screen understanding", "ui grounding", "android gui", "phone automation", "ocr android", "vision language model", "semantic memory", "context compression", "token saving", "whisper android", "text to speech android",
             "programming by demonstration", "deep research", "termux api", "llama.cpp android", "litert", "mlkit", "ime android")),

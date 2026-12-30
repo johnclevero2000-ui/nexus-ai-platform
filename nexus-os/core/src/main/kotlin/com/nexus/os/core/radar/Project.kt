@@ -36,7 +36,9 @@ data class Project(
     /** Tamaño en KB según la fuente. */
     val sizeKb: Int? = null,
 ) {
-    val text: String by lazy { (name.replace('-', ' ').replace('_', ' ') + " " + description + " " + topics.joinToString(" ") { it.replace('-', ' ') }).fold() }
+    val text: String by lazy { (name.replace('-', ' ').replace('_', ' ') + " " + description + " " + topics.joinToString(" ") { it.replace('-', ' ') }).fold().replace('.', ' ') }
+    /** Clasificar cuesta más que todo lo demás junto: se hace una vez por proyecto. */
+    val categories: List<Category> by lazy { Classifier.classify(this) }
     /** Para reconocer el mismo proyecto cuando llega por dos fuentes. */
     val canonical: String get() = Canonical.of(url)
 }
@@ -92,7 +94,9 @@ object Classifier {
         Category.DEV to r("kotlin|python|javascript|typescript|sdk|api|framework|library|developer|ide|android studio|plugin"),
     )
 
-    fun of(p: Project): List<Category> {
+    fun of(p: Project): List<Category> = p.categories
+
+    internal fun classify(p: Project): List<Category> {
         val found = RULES.filter { it.second.containsMatchIn(p.text) }.map { it.first }.toMutableList()
         if (p.source == SourceId.HUGGING_FACE && Category.MODEL !in found) found.add(0, Category.MODEL)
         if (p.source == SourceId.FDROID && Category.ANDROID !in found) found += Category.ANDROID

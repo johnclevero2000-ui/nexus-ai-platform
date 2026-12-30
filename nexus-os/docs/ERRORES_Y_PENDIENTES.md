@@ -35,6 +35,20 @@
 - **Resultados de una búsqueda:** se aprende «el primero de la lista», no ese producto. Cámbialo al revisar si querías ese en concreto.
 - **Una aplicación actualizada a fondo** puede necesitar que le enseñes el paso otra vez.
 
+## Límites del radar
+
+- **Ningún modo es instantáneo.** Android no ejecuta trabajo periódico con menos de 15 minutos, y Samsung lo retrasa más si la batería de NEXUS está restringida.
+- **La cuota sin cuenta va por dirección de internet.** Con datos móviles compartes dirección con otros clientes de tu operador, y ellos pueden agotar las 60
+  consultas por hora. Afecta a seguimientos, versiones y fichas. Un permiso de solo lectura lo evita.
+- GitHub devuelve 100 resultados por página y el radar lee dos como mucho. Con temas muy amplios puede perder alguno.
+- Hugging Face, GitLab y Codeberg se consultan por turnos, con temas fijos. Las palabras de tus radares se aplican a lo que devuelven, no a la consulta.
+- «Documentación publicada» solo detecta cambios en la wiki: GitHub no informa de otros.
+- La primera vez, F-Droid solo anota la fecha. Desde la segunda consulta trae lo que cambia.
+- La traducción es de Google y se hace en el teléfono; a veces es literal.
+- La compatibilidad y los riesgos salen de lo que está escrito. No se descarga ni se examina ninguna APK.
+- Product Hunt exige cuenta y permiso propios: no está incluido.
+- Los avisos push necesitan un servidor y tu autorización: [RADAR_PUSH.md](RADAR_PUSH.md).
+
 ## Límites conocidos
 
 - **Habilidades importadas:** la suma de control detecta archivos dañados, no quién los hizo. Por eso se validan y las apruebas tú, paso a paso.
