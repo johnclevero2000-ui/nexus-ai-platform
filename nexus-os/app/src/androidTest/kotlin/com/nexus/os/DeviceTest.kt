@@ -137,8 +137,11 @@ class DeviceTest {
     }
 
     private fun CompletableDeferred<AgentResult>.get(seconds: Int = 60) = runBlocking { withTimeout(seconds * 1_000L) { await() } }
-    private fun press(text: String, description: Boolean = false) =
-        (device.wait(Until.findObject(if (description) By.desc(text) else By.text(text)), 20_000) ?: error("No apareció «$text»")).click()
+    /** Si la pantalla se redibuja justo al tocar, se busca otra vez. */
+    private fun press(text: String, description: Boolean = false) {
+        for (i in 1..4) try { return (device.wait(Until.findObject(if (description) By.desc(text) else By.text(text)), 20_000) ?: error("No apareció «$text»")).click() } catch (e: androidx.test.uiautomator.StaleObjectException) { Thread.sleep(250) }
+        error("«$text» no se dejó pulsar")
+    }
 
     private val sendForm: (String) -> String = { body ->
         val s = prompt(body)
@@ -240,8 +243,10 @@ class DeviceTest {
         val place = runBlocking { withTimeout(20_000) { var n: com.nexus.os.core.agent.ScreenNode? = null; while (n == null) { n = graph.screen.observe()?.nodes?.firstOrNull { it.label.startsWith("PULSAR") }; kotlinx.coroutines.delay(300) }; n } }
         // Desde Android 15 la vista empieza en el borde de la pantalla.
         val line = if (android.os.Build.VERSION.SDK_INT >= 35) 1_470 else 1_744
-        android.util.Log.i("NEXUS-TEST", "texto por OCR en ${place.box}")
-        assertTrue("${place.box}", place.box.top < line && place.box.bottom > line && place.box.left in 130..175)
+        val again = runBlocking { kotlinx.coroutines.delay(1_500); graph.screen.newTask(); graph.screen.observe() }?.nodes?.firstOrNull { it.label.startsWith("PULSAR") }
+        android.util.Log.i("NEXUS-TEST", "texto por OCR en ${place.box}; otra lectura en ${again?.box}")
+        // El texto va de 156 a 697. El OCR puede recortar un borde unos píxeles: lo que importa es que el centro, donde se toca, caiga en él.
+        assertTrue("${place.box}", place.box.top < line && place.box.bottom > line && (place.box.left + place.box.right) / 2 in 386..466)
         var sawImage = false
         val script: (String) -> String = { body ->
             val s = prompt(body)
