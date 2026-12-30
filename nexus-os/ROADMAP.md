@@ -25,6 +25,8 @@ clave real · ⬜ pendiente
 
 ## Radar de proyectos
 
+Lo marcado con ✅ se comprobó en Android 14, versión 0.5.52. Falta repetirlo en Android 15 y 16. Detalle en docs/INFORME_RADAR.md.
+
 - ✅ Encuentra proyectos recién creados en GitHub, sin cuenta ni IA. Probado contra el servicio real
 - ✅ Hugging Face, F-Droid, GitLab, Hacker News y RSS, también con sus servicios reales
 - 🟡 Codeberg: implementado; limitó el servidor de pruebas y no llegó a responder con datos

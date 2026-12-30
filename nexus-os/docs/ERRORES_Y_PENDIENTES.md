@@ -35,6 +35,10 @@
 - **Resultados de una búsqueda:** se aprende «el primero de la lista», no ese producto. Cámbialo al revisar si querías ese en concreto.
 - **Una aplicación actualizada a fondo** puede necesitar que le enseñes el paso otra vez.
 
+## Pendiente ahora mismo
+
+- El último cambio de código no se compiló: GitHub Actions llegó al límite de uso de la cuenta. Hay que repetir las pruebas en Android 14, 15 y 16 y publicar la Release.
+
 ## Límites del radar
 
 - **Ningún modo es instantáneo.** Android no ejecuta trabajo periódico con menos de 15 minutos, y Samsung lo retrasa más si la batería de NEXUS está restringida.
