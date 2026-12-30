@@ -566,6 +566,12 @@ class DeviceTest {
             assertEquals("de la versión anterior", one("SELECT text FROM memories")); assertEquals("Una herramienta", one("SELECT spanish FROM radar_repositories WHERE id = 7")); assertEquals("1", one("SELECT favorite FROM radar_favorites WHERE repoId = 7")); assertEquals("40", one("SELECT stars FROM radar_snapshots"))
             assertEquals("7", one("SELECT repoId FROM radar_subscriptions")); assertEquals("0.5", one("SELECT weight FROM radar_preferences")); assertEquals("a.apk", one("SELECT name FROM radar_assets")); assertEquals("0", one("SELECT seenAt FROM radar_assets")); assertEquals("", one("SELECT light FROM radar_repositories")); assertEquals("0", one("SELECT COUNT(*) FROM radar_models"))
         }
+        // De la 0.6.70 instalada en el Samsung a la que trae NEXUS CODE.
+        helper.runMigrationsAndValidate("migracion.db", 7, true).use { db ->
+            fun one(q: String) = db.query(q).use { c -> assertTrue(q, c.moveToFirst()); c.getString(0) }
+            assertEquals("de la versión anterior", one("SELECT text FROM memories")); assertEquals("buscar producto", one("SELECT name FROM skills")); assertEquals("Una herramienta", one("SELECT spanish FROM radar_repositories WHERE id = 7")); assertEquals("1", one("SELECT favorite FROM radar_favorites WHERE repoId = 7"))
+            for (t in listOf("projects", "tasks", "notes", "points", "runs")) assertEquals("0", one("SELECT COUNT(*) FROM code_$t"))
+        }
     }
 
     @Test fun h3_documentosLocales(): Unit = runBlocking {

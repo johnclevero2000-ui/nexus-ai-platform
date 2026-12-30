@@ -11,7 +11,7 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 # Con [radar] en el commit solo se prueban las clases del radar: sirve para iterar, nunca para publicar.
 SOLO=${SOLO:-}
 # Termux auténtico, instalado después de NEXUS como lo haría cualquiera. Si no se puede descargar, su prueba se omite.
-if [ -z "$SOLO" ] && gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
+if [ "$SOLO" != com.nexus.os.RadarDeviceTest ] && gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
   adb install -r -g "$(ls /tmp/termux/*.apk | head -1)"
   # «ls» da por bueno un enlace roto: se comprueba que detrás haya un programa de verdad.
   termux_listo() { [ "$(adb shell run-as com.termux stat -L -c %F files/usr/bin/echo 2>/dev/null | tr -d '\r')" = "regular file" ]; }
@@ -43,7 +43,9 @@ for i in $(seq 1 10); do
 done
 adb logcat -c
 # Si el emulador se queda colgado se corta aquí, para que quede el registro en vez de agotar el tiempo del servidor.
-timeout 4200 adb shell am instrument --no-hidden-api-checks -w -r ${SOLO:+-e class "$SOLO"} com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
+# Permiso de solo lectura del propio servidor de pruebas: hace falta para bajar una APK compilada en GitHub. Caduca al terminar.
+LECTURA=(-e github_lectura "${GH_TOKEN:-}")
+timeout 4800 adb shell am instrument --no-hidden-api-checks -w -r "${LECTURA[@]}" ${SOLO:+-e class "$SOLO"} com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 # Con el emulador cargado, alguna prueba falla por un instante. Hasta tres se repiten una sola vez, a la vista: lo que falle dos veces cuenta como fallo.
 fallidas=$(python3 - "$out/resultado.txt" <<'P'
 import re, sys
@@ -55,7 +57,7 @@ P
 )
 if [ -n "$fallidas" ] && [ "$(echo "$fallidas" | wc -l)" -le 3 ]; then
   echo "SEGUNDO INTENTO de: $(echo $fallidas)"
-  adb shell am instrument --no-hidden-api-checks -w -r -e class "$(echo "$fallidas" | paste -sd,)" com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado2.txt"
+  adb shell am instrument --no-hidden-api-checks -w -r "${LECTURA[@]}" -e class "$(echo "$fallidas" | paste -sd,)" com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado2.txt"
   grep -q '^OK (' "$out/resultado2.txt" && { echo "SEGUNDO INTENTO bien"; mv "$out/resultado.txt" "$out/resultado-primero.txt"; cp "$out/resultado2.txt" "$out/resultado.txt"; }
 fi
 # Se guarda ahora: el reinicio del final borra el registro.

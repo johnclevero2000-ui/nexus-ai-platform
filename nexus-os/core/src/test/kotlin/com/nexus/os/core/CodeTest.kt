@@ -263,6 +263,7 @@ class CodeTest {
     @Test fun publicarConFrenos() {
         fun p(branch: String, vararg c: FileChange) = Publication("a/b", branch, "main", "m", c.toList(), false)
         assertTrue(Publishing.blocked(p("main", FileChange("a", "1", "2")), "main", false).single().contains("principal")); assertTrue(Publishing.blocked(p("x", FileChange(".env", null, "A=1")), "main", false).isNotEmpty()); assertTrue(Publishing.blocked(p("x", FileChange("a.kt", null, "val k = \"ghp_abcdefghijklmnopqrstuvwx1234\"")), "main", false).single().contains("línea 1")); assertEquals(emptyList<String>(), Publishing.blocked(p("nexus/x", FileChange("a", "1", "2")), "main", false))
+        assertEquals(2, Publishing.self(p("nexus-code", FileChange(".github/workflows/x.yml", "1", "2"))).size); assertEquals(emptyList<String>(), Publishing.self(p("nexus-mejora/bateria", FileChange("nexus-os/app/A.kt", "1", "2"))))
         assertEquals("Mejora", Publishing.message("Mejora [release] [device-all] [skip ci]")); for (b in listOf("../x", "a..b", "-x", "a b", "a.lock", "x/", "@{")) fails("rama") { Publishing.branch(b) }; assertEquals("nexus/boton-inicio", Publishing.suggest("Cambia el botón de inicio")); assertEquals("ana/app", GitHub.name("https://github.com/ana/app.git")); fails("usuario/proyecto") { GitHub.name("ana") }
     }
 

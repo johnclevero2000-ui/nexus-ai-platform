@@ -46,6 +46,12 @@ object Publishing {
         return out
     }
 
+    /** Al mejorar la propia NEXUS: rama aparte y sin tocar lo que decide cómo se compila, se firma y se publica. */
+    fun self(p: Publication): List<String> = buildList {
+        if (!p.branch.startsWith("nexus-mejora/")) add("Las mejoras de NEXUS OS solo se publican en una rama «nexus-mejora/…»")
+        p.changes.firstOrNull { it.path.startsWith(".github/") || it.path.startsWith("nexus-os/scripts/") }?.let { add("«${it.path}» decide cómo se compila, firma o publica NEXUS: ese cambio se revisa y se hace fuera de la aplicación") }
+    }
+
     /** El mensaje de un commit puede activar una publicación oficial si lleva ciertas marcas: el agente no puede escribirlas. */
     fun message(raw: String): String = raw.replace(Regex("\\[(release|device[^\\]]*|skip ci|ci skip|deploy|publish)\\]", RegexOption.IGNORE_CASE), "").trim().ifEmpty { "Cambios desde NEXUS CODE" }.take(1_000)
 }

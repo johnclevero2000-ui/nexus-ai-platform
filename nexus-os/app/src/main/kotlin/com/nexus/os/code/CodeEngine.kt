@@ -222,7 +222,7 @@ class CodeEngine(
 
     /** Lo que se publicaría y por qué no se podría. No publica. */
     suspend fun preview(p: CodeProject, branch: String, message: String, paths: Set<String>): Pair<Publication, List<String>> { repo(p)
-        val changes = projects.changes(p, paths); val pub = Publication(p.repo, Publishing.branch(branch), p.baseBranch, Publishing.message(message), changes, branch != p.branch); return pub to Publishing.blocked(pub, github.repo(p.repo).branch, false) }
+        val changes = projects.changes(p, paths); val pub = Publication(p.repo, Publishing.branch(branch), p.baseBranch, Publishing.message(message), changes, branch != p.branch); return pub to Publishing.blocked(pub, github.repo(p.repo).branch, false) + if (p.self) Publishing.self(pub) else emptyList() }
 
     /** Se llama después de tu visto bueno. Crea la rama si hace falta y sube un commit; nunca fuerza ni toca la rama principal. */
     suspend fun publish(p: CodeProject, branch: String, message: String, paths: Set<String>): String {
