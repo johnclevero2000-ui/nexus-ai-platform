@@ -46,6 +46,8 @@ class DemoRecorder(
         private set
 
     val size: Int get() = raws.size
+    /** Verdadero mientras el usuario está escribiendo en un campo. */
+    val typing: Boolean get() = paused == null && raws.lastOrNull()?.let { it.kind == StepKind.TYPE && !it.submit } == true
     fun lastStep(): String? = raws.lastOrNull()?.let { toStep(it, "").describe() }
     fun isAllowed(pkg: String) = pkg in allowed
 
@@ -122,7 +124,9 @@ class DemoRecorder(
     /** Relee el campo cuando la pantalla se queda quieta: hay aplicaciones que no avisan de los últimos cambios. Solo si ya se estaba escribiendo en él. */
     fun refresh(pkg: String, node: ScreenNode, text: String) {
         val previous = raws.lastOrNull()?.takeIf { it.kind == StepKind.TYPE && !it.submit && it.app == pkg } ?: return
-        if (previous.target?.let { it.viewId == node.viewId && it.hint == node.hint } == true) text(pkg, node, text)
+        // Al enviar, algunas aplicaciones ponen otra cosa en el campo, como la dirección de la página. Eso no lo escribió el usuario.
+        val continues = previous.hidden || text.startsWith(previous.value.take(3), ignoreCase = true)
+        if (continues && previous.target?.let { it.viewId == node.viewId && it.hint == node.hint } == true) text(pkg, node, text)
     }
 
     private fun store(r: Raw, text: String) {

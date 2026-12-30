@@ -207,13 +207,12 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
                 update { it.copy(paused = if (home) "vuelve a una aplicación autorizada" else problem?.let { p -> "${here.second} $p" } ?: "${here.second} no está autorizada", candidate = if (home || problem != null) null else here) }
                 continue
             }
+            if (r.typing) withContext(Dispatchers.Default) { service.focusedField() }?.let { (pkg, field, text) -> if (!field.password) { r.refresh(pkg, field, text); show() } }
             val t = System.currentTimeMillis()
             // La pantalla se lee cuando se queda quieta, o cada dos segundos si no para de moverse.
             if (dirtyAt != 0L && (t - dirtyAt > 450 || t - firstDirtyAt > 2_000)) {
                 dirtyAt = 0L
                 val s = service.snapshot() ?: continue
-                val field = withContext(Dispatchers.Default) { service.focusedField() }
-                if (field != null && r.isAllowed(field.first) && !field.second.password && screen.detector().blockedScreen(s) == null) r.refresh(field.first, field.second, field.third)
                 val odd = r.screen(s, service.keyboardVisible())
                 show(if (odd) "La pantalla cambió sin que Android informara de un toque. Si tocaste algo, vuelve atrás y repítelo con SEÑALAR." else null)
             } else if (_state.value.candidate != null || _state.value.paused != r.paused) show()
