@@ -70,7 +70,7 @@ jobs:
       - name: Pruebas, análisis y APK
         run: |
           set -o pipefail
-          ./gradlew --console=plain :core:test :app:lintDebug :app:assembleRelease 2>&1 | tee build.log
+          ./gradlew --console=plain :core:test :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleRelease 2>&1 | tee build.log
       - name: Probar el script de firma con un GitHub simulado
         run: bash scripts/probar-firma.sh
       - name: Contar pruebas

@@ -76,7 +76,8 @@ import java.util.zip.ZipOutputStream
 private class FakeGit {
     class Commit(val tree: Map<String, String>, val parent: String?, val message: String)
     val blobs = HashMap<String, ByteArray>(); val trees = HashMap<String, Map<String, String>>(); val commits = LinkedHashMap<String, Commit>(); val refs = LinkedHashMap<String, String>(); val asked = ArrayList<String>(); var pulls = 0
-    private var n = 0; private fun id() = "%040x".format(++n)
+    private var n = 0
+    private fun id() = "%040x".format(++n)
     fun commit(branch: String, files: Map<String, String>, message: String = "inicio"): String { val t = files.mapValues { (_, v) -> val b = v.toByteArray(); Hash.git(b).also { blobs[it] = b } }; return id().also { commits[it] = Commit(t, refs[branch], message); refs[branch] = it } }
     fun file(branch: String, path: String) = commits.getValue(refs.getValue(branch)).tree[path]?.let { blobs.getValue(it).decodeToString() }
 
