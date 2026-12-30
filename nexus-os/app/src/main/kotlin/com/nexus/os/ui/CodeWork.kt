@@ -79,6 +79,7 @@ private val Added = Color(0xFF3DDC84); private val Amber2 = Color(0xFFFFC66D)
 internal fun AgentPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
     val live by ui.engine.live.collectAsStateWithLifecycle(); val pending by ui.engine.pending.collectAsStateWithLifecycle(); val tasks by remember(p.id) { ui.graph.codeDao.tasks(p.id) }.collectAsStateWithLifecycle(emptyList()); var shown by rememberSaveable { mutableStateOf(0L) }
     val current = tasks.firstOrNull { it.id == if (live.running && live.projectId == p.id) live.taskId else shown } ?: tasks.firstOrNull()
+    val state = remember(current?.json) { current?.let { TaskCodec.decode(it.json) } }
     var cost by remember { mutableStateOf<Estimate?>(null) }; var why by remember { mutableStateOf("") }; var resuming by remember { mutableStateOf<Pair<CodeTask, List<String>>?>(null) }
     LaunchedEffect(ui.goal, ui.mode, ui.selected.toList(), s) { cost = null; why = ""; if (ui.goal.trim().length < 4) return@LaunchedEffect; delay(600); try { cost = ui.engine.estimate(p, ui.goal, ui.mode, ui.selected.toList()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { why = e.message.orEmpty() } }
 
@@ -93,7 +94,7 @@ internal fun AgentPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
             if (why.isNotEmpty()) Hint(why, Alert)
             Button(enabled = ui.goal.isNotBlank() && ui.busy.isEmpty(), onClick = { ui.work("Preparando…") { shown = ui.engine.start(p, ui.goal, ui.mode, ui.selected.toList()); ui.goal = "" } }) { Text("Ejecutar") }
         } }
-        current?.let { t -> val st = remember(t.json) { TaskCodec.decode(t.json) }; if (st != null) taskItems(ui, t, st, live.running && live.taskId == t.id) { ui.work("Comprobando qué cambió…") { val c = ui.engine.changesSince(t); if (c.isEmpty()) ui.engine.resume(t) else resuming = t to c } } }
+        current?.let { t -> if (state != null) taskItems(ui, t, state, live.running && live.taskId == t.id) { ui.work("Comprobando qué cambió…") { val c = ui.engine.changesSince(t); if (c.isEmpty()) ui.engine.resume(t) else resuming = t to c } } }
         if (tasks.size > 1) { item { SectionTitle("Tareas anteriores") }; items(tasks.filter { it.id != current?.id }.take(20), key = { "t${it.id}" }) { t -> NexusCard(Modifier.clickable { shown = t.id }) { Text(t.goal.clip(120), maxLines = 2); val x = TaskStatus.entries.firstOrNull { it.name == t.status } ?: TaskStatus.PENDING; Text("${x.label} · ${CodeMode.entries.firstOrNull { it.name == t.mode }?.label} · ${AiEngine.usd(t.costUsd)} · hace ${Ago.text(System.currentTimeMillis() - t.updatedAt)}", color = statusColor(x), style = MaterialTheme.typography.bodySmall) } } }
     }
     resuming?.let { (t, c) -> ConfirmDialog("El proyecto cambió", "Desde que se detuvo:\n" + c.take(10).joinToString("\n") { "• $it" } + "\n\nSi continúas, el agente volverá a leer esos archivos.", "Continuar", { resuming = null }) { ui.work("Continuando…") { ui.engine.resume(t) } } }

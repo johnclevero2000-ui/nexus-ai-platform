@@ -11,7 +11,7 @@ import com.nexus.os.core.util.fold
 import com.nexus.os.data.CodeDao
 import com.nexus.os.data.CodeProject
 import com.nexus.os.data.RadarDao
-import com.nexus.os.research.Hit
+import com.nexus.os.core.research.Hit
 import com.nexus.os.research.SearchProvider
 import com.nexus.os.research.WebReader
 import kotlinx.coroutines.CancellationException

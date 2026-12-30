@@ -135,7 +135,7 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
 
     suspend fun delete(p: CodeProject) = withContext(Dispatchers.IO + NonCancellable) {
         dao.deleteProject(p.id); dao.deleteTasks(p.id); dao.deleteNotes(p.id); dao.deletePoints(p.id); dao.deleteRuns(p.id); wipe(p.id)
-        if (settings.value.active == p.id) settings.update { it.copy(active = dao.allProjects().firstOrNull()?.id ?: 0) }; log.add(EventLog.CODE, "Proyecto borrado: ${p.name}"); bump()
+        if (settings.value.active == p.id) { val next = dao.allProjects().firstOrNull()?.id ?: 0; settings.update { it.copy(active = next) } }; log.add(EventLog.CODE, "Proyecto borrado: ${p.name}"); bump()
     }
     private fun wipe(id: Long) { open.remove(id)?.let { (it.index as? AutoCloseable)?.close() }; dir(id).deleteRecursively() }
 
