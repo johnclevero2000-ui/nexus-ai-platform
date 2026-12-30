@@ -84,7 +84,8 @@ private class FakeGit {
     fun answer(method: String, url: String, headers: Map<String, String>, body: ByteArray?): WebReply {
         val u = java.net.URLDecoder.decode(url.removePrefix("https://api.github.com").substringBefore('?'), "UTF-8"); asked += "$method $u"; val j = body?.takeIf { it.isNotEmpty() }?.decodeToString()?.let(::JSONObject) ?: JSONObject()
         if (headers["Authorization"] != "Bearer github_pat_de_prueba_1234567890") return WebReply(401, emptyMap(), "{}".toByteArray())
-        fun ok(o: Any) = WebReply(200, emptyMap(), o.toString().toByteArray()); val r = u.removePrefix("/repos/ana/tienda")
+        fun ok(o: Any) = WebReply(200, emptyMap(), o.toString().toByteArray())
+        val r = u.removePrefix("/repos/ana/tienda")
         return when {
             u == "/user" -> ok("""{"login":"ana"}""")
             r.isEmpty() -> ok("""{"full_name":"ana/tienda","default_branch":"main","permissions":{"push":true},"license":{"spdx_id":"MIT"},"size":10}""")
