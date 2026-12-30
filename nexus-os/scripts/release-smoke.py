@@ -66,6 +66,27 @@ find("Compartir PDF")
 print("Fragmento:", [n.get("text")[:160] for n in nodes() if "«" in n.get("text", "")][:2])
 adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-informe.png")
 tap("Volver")
+# Radar real con la APK que se entrega: sin clave de IA y sin cuenta de GitHub.
+tap("Radar")
+find("~^Última búsqueda|^La primera vez|^Buscando")
+print("Radar:", [n.get("text") for n in nodes() if re.search("búsqueda|Buscando|consulta|Próxima", n.get("text", ""))][:4])
+for _ in range(20):
+    vistos = [n.get("text") for n in nodes()]
+    if "Buscar ahora" in vistos and any(t.startswith("Última búsqueda") for t in vistos): break
+    if "Buscar ahora" in vistos: tap("Buscar ahora")
+    time.sleep(8)
+print("Radar terminado:", [n.get("text") for n in nodes() if n.get("text")][:24])
+adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-radar.png")
+tap("Recién publicados")
+time.sleep(2)
+print("Radar recientes:", [n.get("text") for n in nodes() if n.get("text")][12:30])
+adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-radar-lista.png")
+# Android cierra la aplicación al quitar el permiso: tiene que volver a abrirse y decirlo.
+adb("shell", "pm", "revoke", "com.nexus.os", "android.permission.POST_NOTIFICATIONS")
+time.sleep(2)
+adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity", "--el", "radar", "0")
+print("Sin permiso de avisos:", find("Los avisos están desactivados")[1])
+adb("shell", "pm", "grant", "com.nexus.os", "android.permission.POST_NOTIFICATIONS")
 tap("NEXUS")
 tap("Ajustes")
 tap("Actualizar catálogo")

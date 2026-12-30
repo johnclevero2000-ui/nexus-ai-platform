@@ -542,6 +542,13 @@ class DeviceTest {
         helper.runMigrationsAndValidate("migracion.db", 4, true).use { db ->
             db.query("SELECT text FROM memories").use { c -> assertTrue(c.moveToFirst()); assertEquals("de la versión anterior", c.getString(0)) }
             db.query("SELECT COUNT(*) FROM skills").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+            db.execSQL("INSERT INTO skills (name, json, version, approved, createdAt, updatedAt, lastValues) VALUES ('buscar producto','{}',1,1,1,1,'{}')")
+        }
+        // De la 0.4.48 instalada en el Samsung a la que trae el radar.
+        helper.runMigrationsAndValidate("migracion.db", 5, true).use { db ->
+            db.query("SELECT text FROM memories").use { c -> assertTrue(c.moveToFirst()); assertEquals("de la versión anterior", c.getString(0)) }
+            db.query("SELECT name FROM skills").use { c -> assertTrue(c.moveToFirst()); assertEquals("buscar producto", c.getString(0)) }
+            db.query("SELECT COUNT(*) FROM radar_repositories").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
         }
     }
 

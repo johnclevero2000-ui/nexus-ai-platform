@@ -121,7 +121,7 @@ class AppGraph(
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val visible = VisibleActivity()
-    private val database = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").build()
+    internal val database = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").build()
     val dao = database.dao()
     val radarDao = database.radar()
     val log = EventLog(dao, scope)

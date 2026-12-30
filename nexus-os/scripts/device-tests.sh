@@ -46,13 +46,16 @@ python3 scripts/release-smoke.py | tee "$out/version-final.txt"
 
 # Un recordatorio tiene que seguir programado después de reiniciar el teléfono.
 alarmas() { adb shell dumpsys alarm | grep -c 'automation.ReminderReceiver'; }
+radar() { adb shell dumpsys jobscheduler | grep -c 'JOB.*com.nexus.os/androidx.work'; }
+echo "REINICIO trabajos en segundo plano antes: $(radar)"
 echo "REINICIO alarmas antes: $(alarmas)"
 adb reboot; adb wait-for-device
 for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 for _ in $(seq 1 45); do
   n=$(alarmas); [ "${n:-0}" -gt 0 ] && break; sleep 2
 done
-if [ "${n:-0}" -gt 0 ]; then echo "REINICIO OK"; else echo "REINICIO FALLO"; fi | tee "$out/reinicio.txt"
+r=$(radar); echo "REINICIO trabajos en segundo plano después: $r"
+if [ "${n:-0}" -gt 0 ] && [ "${r:-0}" -gt 0 ]; then echo "REINICIO OK"; else echo "REINICIO FALLO"; fi | tee "$out/reinicio.txt"
 
 adb pull /sdcard/nexus-shots "$out/" || true
 # Copia reducida de cada captura en el registro, para revisarla sin descargar el artefacto.
