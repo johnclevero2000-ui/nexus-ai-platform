@@ -171,8 +171,8 @@ class AppGraph(
     val probe = DeviceProbe(app)
     val visual by lazy { VisualAssistant(app, ocr, ai, secrets::hasApiKey, radarTranslator, radarTranslations) }
     val radarPictures = RadarPictures(app, network, radarSettings)
-    val radar: RadarEngine = RadarEngine(scope, radarDao, radarSettings, radarHttp, secrets::githubToken, network, radarNotifier, log, radarTranslations::run, probe::profile, ApkProbe()) { work -> database.withTransaction { work() } }
-    val radarAnalyst = RadarAnalyst(radarDao, radar, ai, secrets::hasApiKey, log).also { a -> radar.after = { found -> radarTranslations.recent(); a.automatic(found) } }
+    val radar: RadarEngine = RadarEngine(scope, radarDao, radarSettings, radarHttp, secrets::githubToken, network, radarNotifier, log, { ids -> radarTranslations.run(ids, download = false) }, probe::profile, ApkProbe()) { work -> database.withTransaction { work() } }
+    val radarAnalyst = RadarAnalyst(radarDao, radar, ai, secrets::hasApiKey, log).also { a -> radar.after = { found -> scope.launch { radarTranslations.recent() }; a.automatic(found) } }
     val radarSchedule = RadarSchedule(app, radarSettings)
     private val radarBackup = RadarBackup(radarDao, radarSettings)
     /** Qué debe mostrar la pantalla del radar al abrirse desde un aviso, la conversación o la voz. */

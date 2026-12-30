@@ -669,6 +669,8 @@ class RadarEngine(
     }
 
     companion object {
+        /** Fila de prueba, con la misma forma que las que guarda una búsqueda. */
+        @androidx.annotation.VisibleForTesting fun testRow(p: Project, at: Long): RadarRepository = p.row(null, at).copy(score = 40 + (p.externalId.hashCode() and 63))
         const val USER = "USER"; const val REPO = "REPO"; const val LAST = "sync:last"; const val FIRST = "sync:first"; const val CLEANED = "sync:clean"
         /** De las 60 consultas por hora sin cuenta, las que el trabajo en segundo plano no toca. */
         const val RESERVE = 20

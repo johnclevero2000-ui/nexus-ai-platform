@@ -59,6 +59,12 @@ private class World {
     class R(val id: Int, var name: String, val about: String, var stars: Int, val created: Long, val lang: String = "Kotlin", val topics: String = "\"android\",\"ai\"", val license: String = "MIT", var pushed: Long = created)
     val repos = CopyOnWriteArrayList<R>(); val releases = mutableMapOf<String, String>(); val events = mutableMapOf<String, String>(); val files = mutableMapOf<String, String>()
     val asked = CopyOnWriteArrayList<String>()
+    /** Modelos de Hugging Face: identificador → datos de la lista; los tamaños van en [sizes]. */
+    val models = linkedMapOf<String, String>(); val sizes = mutableMapOf<String, String>()
+    fun model(id: String, tags: String, files: List<Pair<String, Long>>, extra: String = "") {
+        models[id] = """{"_id":"${id.hashCode()}","id":"$id","private":false,"gated":false,"likes":4,"downloads":120,"pipeline_tag":"text-generation","createdAt":"${date(System.currentTimeMillis() - 7_200_000)}","lastModified":"${date(System.currentTimeMillis())}","tags":[$tags],"siblings":[${files.joinToString(",") { """{"rfilename":"${it.first}"}""" }}]$extra}"""
+        sizes[id] = """{"_id":"${id.hashCode()}","id":"$id","tags":[$tags],"siblings":[${files.joinToString(",") { """{"rfilename":"${it.first}","size":${it.second},"lfs":{"sha256":"ab"}}""" }}]$extra}"""
+    }
     @Volatile var fail: Reply? = null
     private fun date(t: Long) = Instant.ofEpochMilli(t).toString()
     private fun json(r: R) = """{"id":${r.id},"full_name":"${r.name}","description":"${r.about}","html_url":"x","language":"${r.lang}","license":{"spdx_id":"${r.license}"},"topics":[${r.topics}],"stargazers_count":${r.stars},"forks_count":0,"created_at":"${date(r.created)}","pushed_at":"${date(r.pushed)}","default_branch":"main"}"""
@@ -86,6 +92,8 @@ private class World {
             path.startsWith("/repos/") -> repos.firstOrNull { it.name == path.removePrefix("/repos/") }?.let { ok(json(it)) } ?: Reply(404, emptyMap(), "{}")
             path.endsWith("/events/public") -> ok("[${events[path.split('/')[2]].orEmpty()}]")
             path.startsWith("/users/") -> ok("""{"login":"${path.removePrefix("/users/")}","type":"User","name":"Ana","public_repos":3}""")
+            "huggingface.co/api/models?" in url -> { val w = Regex("search=([^&]*)").find(url)?.groupValues?.get(1)?.let { URLDecoder.decode(it, "UTF-8").lowercase().split(' ') }.orEmpty(); Reply(200, emptyMap(), "[${models.filter { (k, v) -> w.all { it in (k + v).lowercase() } }.values.joinToString(",")}]") }
+            "huggingface.co/api/models/" in url -> sizes[url.substringAfter("/api/models/").substringBefore('?')]?.let { Reply(200, emptyMap(), it) } ?: Reply(404, emptyMap(), "{}")
             "raw.githubusercontent.com" in url -> files[url.substringAfter("raw.githubusercontent.com/").replace("/HEAD/", "/")]?.let { Reply(200, emptyMap(), it) } ?: Reply(404, emptyMap(), "")
             else -> Reply(404, emptyMap(), "")
         }
@@ -136,11 +144,11 @@ class RadarDeviceTest {
         shell("mkdir -p /sdcard/nexus-shots"); shell("pm grant com.nexus.os android.permission.POST_NOTIFICATIONS")
         graph.secrets.setApiKey("ou-clave-de-prueba-123456"); graph.secrets.setGithubToken(null)
         provider.status = 200; provider.chats.clear(); provider.answer = { error("nadie debe llamar a la IA") }
-        graph.radarSettings.update { RadarSettings(mode = RadarMode.MANUAL, rules = AlertRules(quietFrom = 0, quietTo = 0)) }
-        graph.radar.current.value = null
+        graph.radarSettings.update { RadarSettings(mode = RadarMode.MANUAL, translate = false, avatars = false, rules = AlertRules(quietFrom = 0, quietTo = 0)) }
+        graph.radar.current.value = null; graph.radarCompare.value = emptyList()
         context.getSystemService(NotificationManager::class.java).cancelAll()
         val db = graph.database.openHelper.writableDatabase
-        listOf("repositories", "sources", "filters", "subscriptions", "notifications", "preferences", "sync_state", "usage").forEach { db.execSQL("DELETE FROM radar_$it") }
+        listOf("repositories", "sources", "filters", "subscriptions", "notifications", "preferences", "sync_state", "usage", "top").forEach { db.execSQL("DELETE FROM radar_$it") }
         TestApp.fakeRadar = { u, _ -> world.answer(u) }
         runBlocking {
             graph.radar.seed()
@@ -176,7 +184,7 @@ class RadarDeviceTest {
         assertTrue("ninguna alerta en la primera vez", notes.isEmpty()); assertTrue(provider.chats.isEmpty())
         val fresh = repos.filter { it.isNew }.mapNotNull { it.latency() }.minOrNull()
         log("RADAR REAL el más rápido se detectó a los ${fresh?.div(60_000)} minutos de crearse")
-        press("Recién publicados"); shot("r01-recientes")
+        press("Más"); press("Recién publicados"); shot("r01-recientes")
         // La consulta periódica normal, ya con las marcas puestas: esto es lo que se repite todo el día.
         System.gc(); Runtime.getRuntime().gc(); Thread.sleep(2_000); val rest = Debug.getPss()
         repeat(2) {
@@ -217,8 +225,23 @@ class RadarDeviceTest {
     @Test fun r04_realTraduccionEnElTelefono() = runBlocking {
         val problem = graph.radarTranslator.download(false)
         assumeTrue("No se pudo descargar el modelo: $problem", problem == null)
-        val t = graph.radarTranslator.spanish("An open source keyboard for Android that works offline")
-        log("RADAR REAL traducción: $t"); assertTrue("$t", t!!.contains("teclado", true))
+        val t = graph.radarTranslator.spanish("An open source keyboard for Android that works offline, written in Rust")
+        log("RADAR REAL traducción: $t"); assertTrue("$t", t!!.text.contains("teclado", true) && "Rust" in t.text); assertEquals("en", t.lang)
+        // Con los idiomas ya en el teléfono, traduce sin conexión.
+        val more = graph.radarTranslations.fetch("zh", now = true); log("RADAR REAL chino descargado: $more ${graph.radarTranslations.state.value.note}")
+        shell("svc wifi disable"); shell("svc data disable")
+        try {
+            withTimeout(30_000) { while (graph.network.online()) delay(300) }
+            for (x in listOf("A Flutter app to manage your notes with an LLM", "Lightweight MCP server for Android automation", "Fast Kotlin library for on-device speech recognition", "Un gestor de tareas en español", "一个安卓自动化工具，支持离线语音识别")) { val a = System.currentTimeMillis(); val o = graph.radarTranslator.spanish(x); log("RADAR REAL sin conexión «$x» → «${o?.text}» (${o?.lang}, ${System.currentTimeMillis() - a} ms)"); if (x[0] < 'z') assertTrue(x, o != null) }
+        } finally { shell("svc wifi enable"); shell("svc data enable"); withTimeout(90_000) { while (!graph.network.online()) delay(500) } }
+        // En las tarjetas: se guarda, y no se vuelve a traducir mientras no cambie el texto.
+        world.add(1, "ana/notes", "A simple app to take notes with AI on Android", stars = 2); world.add(2, "ana/ya", "Aplicación para tomar notas con IA en Android, sin anuncios", stars = 2)
+        TestApp.fakeRadar = { u, _ -> world.answer(u) }; graph.radarSettings.update { it.copy(translate = true) }; graph.radar.search(listOf("android"))
+        val ids = listOf("1", "2").map { dao.repo("GITHUB", it)!!.id }; graph.radarTranslations.run(ids)
+        val (a, b) = ids.map { dao.repo(it)!! }; log("RADAR REAL tarjetas: «${a.spanish}» (${a.lang}) y «${b.spanish}» (${b.lang})")
+        assertEquals("en", a.lang); assertTrue(a.spanish.contains("notas", true)); assertEquals("es", b.lang); assertEquals(b.description, b.spanish); assertTrue("ya no queda nada por traducir", dao.untranslated(ids).isEmpty())
+        world.repos[0].stars = 9; later(); graph.radar.search(listOf("android")); assertEquals("un dato nuevo no borra la traducción", a.spanish, dao.repo(ids[0])!!.spanish); assertTrue("también se busca en español", graph.radar.local(com.nexus.os.core.radar.Ask.parse("notas")).any { it.repo.id == ids[0] })
+        openRadar(); press("Favoritos"); press("Inicio"); shell("am start -W -n com.nexus.os/.MainActivity --el radar ${ids[0]}"); seek("Ver texto original (inglés)"); shot("r04-traducido"); press("Ver texto original (inglés)"); find("Ver en español"); shot("r04-original")
     }
 
     // --- Con un GitHub simulado ---
@@ -234,10 +257,11 @@ class RadarDeviceTest {
         val n = notes(1).single().notification
         val text = "${n.extras.getCharSequence(Notification.EXTRA_TITLE)}\n${n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)}"
         log("RADAR SIMULADO aviso: $text · ${n.actions.map { it.title }} · canal ${n.channelId}")
-        for (x in listOf("ana/smart-keys", "Teclado con IA para Android", "4 ★", "Kotlin", "con APK", "GitHub", "/100", "minutos")) assertTrue("$x en $text", x in text)
-        assertEquals(listOf("Abrir proyecto", "Analizar con IA", "Guardar"), n.actions.map { "${it.title}" })
+        for (x in listOf("Similar a PixelBoard: ana/smart-keys", "Teclado con IA para Android", "4 ★", "Kotlin", "con APK", "GitHub", "/100", "minutos")) assertTrue("$x en $text", x in text)
+        assertEquals(listOf("Guardar", "Seguir", "Más"), n.actions.map { "${it.title}" })
+        n.actions[2].actionIntent.send(); val more = runBlocking { withTimeout(8_000) { while (notes.singleOrNull()?.notification?.actions?.get(0)?.title != "Abrir") delay(100); notes.single().notification } }; assertEquals(listOf("Abrir", "Analizar", "Silenciar"), more.actions.map { "${it.title}" }); log("RADAR SIMULADO «Más» → ${more.actions.map { it.title }}")
         device.openNotification(); assertNotNull("se ve en el panel de avisos", device.wait(Until.findObject(By.textContains("smart-keys")), 15_000)); shot("s01-aviso"); device.pressHome()
-        n.actions[2].actionIntent.send(); runBlocking { withTimeout(8_000) { while (dao.mark(dao.repo("GITHUB", "2")!!.id)?.favorite != true) delay(100) } }
+        n.actions[0].actionIntent.send(); runBlocking { withTimeout(8_000) { while (dao.mark(dao.repo("GITHUB", "2")!!.id)?.favorite != true) delay(100) } }
         context.getSystemService(NotificationManager::class.java).cancelAll()
         repeat(2) { later(); sync(Trigger.PERIODIC) }
         assertTrue("no se repite", notes.isEmpty())
@@ -267,11 +291,11 @@ class RadarDeviceTest {
         world.releases["ana/app"] = world.release(2, "v2-beta", System.currentTimeMillis(), pre = true) + "," + world.releases["ana/app"]
         next().let { assertEquals("radar_versiones", it.channelId); assertTrue("Versión preliminar" in "${it.extras.getCharSequence(Notification.EXTRA_TITLE)}") }
         world.releases["ana/app"] = world.release(3, "v2", System.currentTimeMillis(), "app-arm64.apk") + "," + world.releases["ana/app"]
-        next().let { assertEquals("radar_apk", it.channelId); assertEquals(listOf("Ver versiones", "Analizar con IA", "Silenciar"), it.actions.map { a -> "${a.title}" }) }
+        next().let { assertEquals("radar_apk", it.channelId); assertEquals(listOf("Guardar", "Analizar", "Más"), it.actions.map { a -> "${a.title}" }) }
         // La APK llega después de publicar la versión.
         world.releases["ana/app"] = world.release(4, "v3", System.currentTimeMillis()) + "," + world.releases["ana/app"]; next()
         world.releases["ana/app"] = world.releases["ana/app"]!!.replaceFirst("\"assets\":[]", "\"assets\":[{\"id\":99,\"name\":\"tarde.apk\",\"size\":5}]")
-        assertTrue("Nueva APK" in "${next().extras.getCharSequence(Notification.EXTRA_TITLE)}")
+        assertTrue("APK de lo que sigues" in "${next().extras.getCharSequence(Notification.EXTRA_TITLE)}")
         again(); assertTrue("sin duplicados", notes.isEmpty())
         // Cambio de nombre: sigue siendo el mismo proyecto, con sus marcas, y se avisa.
         world.repos[0].name = "ana/app-nueva"; world.releases["ana/app-nueva"] = world.releases["ana/app"]!!
@@ -310,10 +334,11 @@ class RadarDeviceTest {
         world.add(30, "a/cohete", "AI agent for Android phone", stars = 40, minutesAgo = 60 * 24 * 90); world.add(31, "a/quieto", "AI agent for Android phone", stars = 900, minutesAgo = 60 * 24 * 90)
         val id = graph.radar.fetch("a/cohete").id; graph.radar.fetch("a/quieto")
         listOf(25L to 10, 7L to 22).forEach { (ago, s) -> dao.insert(RadarSnapshot(repoId = id, at = now - ago * h, stars = s, forks = 0)) }
+        later(); graph.radar.search(listOf("agent"))
         openRadar(); press("Tendencias")
-        assertNotNull(device.wait(Until.findObject(By.textContains("24 horas: +30")), 10_000)); assertNotNull(device.findObject(By.textContains("Datos insuficientes")))
+        assertNotNull(device.wait(Until.findObject(By.textContains("+30 ★ en 24 horas")), 10_000)); assertNull("sin mediciones no entra en la clasificación", device.findObject(By.text("quieto")))
         shot("s06-tendencias")
-        press("cohete"); seek("Crecimiento medido"); seek("7 días"); shot("s06-detalle")
+        press("cohete"); seek("Crecimiento medido"); seek("Últimos 7 días"); assertNotNull("siete días sin medir", device.findObject(By.text("Datos insuficientes"))); shot("s06-detalle")
     }
 
     @Test fun s07_403Y429SinInsistir() {
@@ -382,8 +407,8 @@ class RadarDeviceTest {
         val id = agent()
         shell("am start -W -n com.nexus.os/.MainActivity --el radar $id")
         seek("Hacer la ficha").click(); Thread.sleep(2_500); shot("s11-ficha")
-        seek("GENERAR INSTRUCCIÓN PARA CLAUDE"); shot("s11-propuesta"); press("GENERAR INSTRUCCIÓN PARA CLAUDE")
-        find("Instrucción para Claude"); shot("s11-instruccion"); press("Copiar")
+        seek("GENERAR INSTRUCCIÓN PARA CLAUDE CODE"); shot("s11-propuesta"); press("GENERAR INSTRUCCIÓN PARA CLAUDE CODE")
+        find("Instrucción para Claude Code"); shot("s11-instruccion"); press("Copiar")
         val t = runBlocking { graph.radarAnalyst.brief(id) }
         for (x in listOf("https://github.com/ana/gui-agent", "applicationId", "cccccccccccc", "OpenUncensored", "MIT")) assertTrue(x, x in t)
         assertFalse("evil.apk" in t); assertTrue(provider.chats.isEmpty())
@@ -401,7 +426,10 @@ class RadarDeviceTest {
         assertTrue("a/teclado" in say("Nexus, busca proyectos de IA publicados hoy"))
         assertTrue("Creé el radar" in say("Avísame cuando aparezca un nuevo teclado con IA")); assertTrue(runBlocking { dao.allFilters() }.any { "ai keyboard" in it.filter()!!.keywords && it.builtIn.isEmpty() })
         assertTrue("d/norootapp" in say("Busca aplicaciones Android que funcionen sin root"))
-        assertTrue(say("Encuentra modelos de IA para celulares con 8 GB de RAM").let { "e/mini" in it && "estimación" in it })
+        runBlocking { dao.allSources().first { it.key == "HUGGING_FACE" }.let { dao.save(it.copy(enabled = true)) } }
+        world.model("ana/Mini-1B-GGUF", "\"gguf\",\"base_model:quantized:x/Mini-1B\"", listOf("Mini-1B-Q4_K_M.gguf" to 700_000_000L), ",\"gguf\":{\"total\":1000000000,\"architecture\":\"llama\",\"context_length\":8192}")
+        assertTrue(say("Encuentra modelos de IA para celulares con 8 GB de RAM").let { "ana/Mini-1B-GGUF" in it && "estimación" in it })
+        assertTrue("ana/Mini-1B-GGUF" in say("Nexus, encuentra modelos de IA que funcionen en mi celular")); assertTrue("1. " in say("Nexus, muéstrame los mejores proyectos de hoy")); assertTrue(say("Nexus, encuentra herramientas para mejorar tu propio funcionamiento").let { "mejoraría" in it })
         assertTrue("agent-memory" in say("Muéstrame proyectos que puedan mejorar tu memoria"))
         assertTrue("c/tokens" in say("Busca herramientas que permitan gastar menos tokens de inteligencia artificial"))
         say("¿Qué proyectos interesantes aparecieron mientras estaba durmiendo?")
@@ -471,11 +499,10 @@ class RadarDeviceTest {
 
     @Test fun s17_todasLasPestanas() {
         repeat(12) { world.add(200 + it, "ana$it/proyecto$it", "Open source AI keyboard and agent for Android number $it", stars = it * 7) }; warm(); assertEquals(12, runBlocking { dao.repoCount() }); openRadar()
-        for (t in listOf("Recién publicados", "Tendencias", "Inteligencia artificial", "Android", "Desarrolladores", "Seguimientos", "Favoritos", "Mis radares", "Mejoras para NEXUS", "Historial", "Configuración")) {
-            // La fila de pestañas se desplaza: se acerca la siguiente antes de tocarla.
-            (device.wait(Until.findObject(By.text(t)), 4_000) ?: error("falta la pestaña $t")).click(); Thread.sleep(700); shot("s17-${t.substringBefore(' ').lowercase().replace("é", "e").replace("ó", "o")}")
-            assertNotNull(device.findObject(By.pkg("com.nexus.os")))
-        }
+        fun name(t: String) = "s17-" + t.lowercase().replace(' ', '-').replace("é", "e").replace("ó", "o").replace("á", "a")
+        // Las diez principales están a la vista sin deslizar nada.
+        for (t in listOf("Para ti", "Emergentes", "Tendencias", "Modelos IA", "APK", "NEXUS LAB", "Favoritos", "Buscar", "Inicio", "Más")) { val b = device.wait(Until.findObject(By.text(t)), 4_000) ?: error("falta la pestaña $t"); assertTrue("$t se ve entera", b.visibleBounds.left >= 0 && b.visibleBounds.right <= device.displayWidth); b.click(); Thread.sleep(900); shot(name(t)); assertNotNull(device.findObject(By.pkg("com.nexus.os"))) }
+        for (t in listOf("Recién publicados", "Inteligencia artificial", "Android", "Comparar", "Desarrolladores", "Seguimientos", "Mis radares", "Historial", "Mi perfil de intereses", "Configuración")) { press("Más"); seek(t).click(); Thread.sleep(800); shot(name(t)); assertNotNull(device.findObject(By.pkg("com.nexus.os"))) }
         seek("Fuentes"); shot("s17-fuentes"); seek("Cuenta de GitHub (opcional)")
         shell("am start -W -n com.nexus.os/.MainActivity --el radar 0"); find("Buscar ahora")
     }
@@ -486,5 +513,129 @@ class RadarDeviceTest {
         sync(); val ms = System.currentTimeMillis() - t
         log("RADAR CONSUMO ${runBlocking { dao.repoCount() }} proyectos en ${ms} ms, CPU ${android.os.Process.getElapsedCpuTime() - cpu} ms, memoria ${before / 1024}→${Debug.getPss() / 1024} MB, consultas ${world.asked.size}, base ${context.getDatabasePath("nexus.db").length() / 1024} KB")
         assertTrue(Debug.getPss() < 600_000)
+    }
+
+    // --- Radar 2.0 ---
+
+    @Test fun r05_realHuggingFace() = runBlocking {
+        TestApp.fakeRadar = null
+        val seen = mutableListOf<com.nexus.os.core.radar.Found>(); var failed = 0
+        for (t in com.nexus.os.core.radar.Models.TOPICS) { val r = runCatching { graph.radar.sources.models(t.params) }; if (r.isFailure) failed++; seen += r.getOrDefault(emptyList()); log("RADAR REAL modelos «${t.label}»: ${r.getOrNull()?.let { l -> "${l.size}, ${l.count { it.model!!.files.isNotEmpty() }} con archivos, ${l.count { it.model!!.paramsMeasured }} con parámetros medidos; ${l.take(2).map { "${it.project.fullName} [${it.model!!.lineage}]" }}" } ?: r.exceptionOrNull()?.message}") }
+        assertTrue("fallaron $failed", failed <= 3); assertTrue(seen.size > 150)
+        assertTrue("hay lanzamientos oficiales y cuantizaciones, y no se confunden", seen.any { it.model!!.lineage == com.nexus.os.core.radar.Lineage.OFFICIAL } && seen.any { it.model!!.lineage == com.nexus.os.core.radar.Lineage.QUANT })
+        val m = graph.radar.sources.model("Qwen/Qwen3-1.7B-GGUF")!!; log("RADAR REAL Qwen3-1.7B-GGUF: ${m.lineage}, ${m.params} parámetros (${m.paramsMeasured}), ${m.architecture}, contexto ${m.context}, ${m.files.map { "${it.quant} ${it.size} ${it.sha256.take(8)}" }}")
+        assertTrue(m.files.isNotEmpty() && m.files.all { (it.size ?: 0) > 100_000_000 }); assertEquals("qwen3", m.architecture); assertTrue("${m.params}", m.params!! in 1_500_000_000L..2_100_000_000L)
+        // De verdad, por la pantalla y con el motor de compatibilidad.
+        dao.allSources().first { it.key == "HUGGING_FACE" }.let { dao.save(it.copy(enabled = true)) }; dao.allSources().first { it.key == "GITHUB" }.let { dao.save(it.copy(enabled = false)) }
+        repeat(2) { graph.radar.sync(Trigger.MANUAL) }
+        val rows = dao.modelRows("").first(); log("RADAR REAL ${rows.size} modelos guardados; con tamaños ${rows.count { it.model.filesAt != null }}; semáforo ${rows.groupingBy { it.repo.light }.eachCount()}; ${graph.radar.state.value.notes}")
+        rows.filter { it.repo.light == "GREEN" }.take(4).forEach { log("RADAR REAL cabe: ${it.repo.fullName} ${it.model.bestFile} → ${it.repo.lightWhy}") }; rows.filter { it.repo.light == "RED" }.take(3).forEach { log("RADAR REAL no cabe: ${it.repo.fullName} → ${it.repo.lightWhy}") }
+        assertTrue(rows.isNotEmpty()); assertTrue(provider.chats.isEmpty())
+        openRadar(); press("Modelos IA"); Thread.sleep(2_000); shot("r05-modelos"); press("Oficiales"); Thread.sleep(1_200); shot("r05-oficiales")
+    }
+
+    @Test fun r06_realLeerApkPorPartes() = runBlocking {
+        TestApp.fakeRadar = null
+        val p = com.nexus.os.radar.ApkProbe()
+        val own = p.read("https://github.com/johnclevero2000-ui/nexus-ai-platform/releases/download/nexus-os-v0.5.57/NEXUS-OS.apk", 0)
+        log("RADAR REAL APK de NEXUS 0.5.57: ${own.packageName} ${own.versionName}, Android ${own.minSdk}+, ${own.abis}, firma ${own.scheme} ${own.signerText}; leídos ${own.read / 1024} KB de ${own.size / 1024} KB")
+        assertEquals("com.nexus.os", own.packageName); assertEquals(34, own.minSdk); assertEquals(listOf("arm64-v8a"), own.abis); assertEquals("5acc84e3930c247b388c02ad480840111dcc01fed029b390c608628a905f5088", own.signer); assertTrue(own.read < own.size / 10)
+        val r = runCatching { graph.radar.fetch("HeliBorg/HeliBoard") }; assumeTrue("${r.exceptionOrNull()?.message}", r.isSuccess); val id = r.getOrThrow().id
+        graph.radar.releases(id); val x = graph.radar.probe(id); val row = dao.repo(id)!!
+        log("RADAR REAL HeliBoard ${x.versionName}: Android ${x.minSdk}+, ${x.abis}, permisos ${x.permissions.size}, firmante ${x.signerName}; ${row.apkState}, ${row.light}: ${row.lightWhy}; leídos ${x.read / 1024} KB de ${x.size / 1024} KB"); assertTrue(row.hasApk == true && row.apkAt != null)
+        openRadar(); press("APK"); Thread.sleep(1_500); shot("r06-apk"); assertNotNull(device.findObject(By.text("Leída por dentro")))
+    }
+
+    @Test fun r07_realBuscarEnInternet() = runBlocking {
+        TestApp.fakeRadar = null; dao.allSources().filter { it.kind != "RSS" }.forEach { dao.save(it.copy(enabled = true)) }
+        for (q in listOf("Teclados con inteligencia artificial", "Modelos GGUF para 8 GB de RAM", "Proyectos publicados hace menos de una hora", "Aplicaciones Android con IA sin root")) { later(); val a = com.nexus.os.core.radar.Ask.parse(q); val r = runCatching { graph.radar.search(a) }; val o = r.getOrNull(); log("RADAR REAL búsqueda «$q» → ${a.notes} → ${o?.counts} ${o?.notes} ${r.exceptionOrNull()?.message.orEmpty()}; en mi radar: ${graph.radar.local(a).take(4).map { "${it.repo.fullName} (${it.repo.source})" }}") }
+        assertTrue("al menos tres fuentes", dao.best("", 0, false, 2_000).map { it.source }.distinct().size >= 3); assertTrue(provider.chats.isEmpty())
+        openRadar(); press("Buscar"); device.findObject(By.clazz("android.widget.EditText")).text = "Teclados con inteligencia artificial"; press("BUSCAR EN MI RADAR"); Thread.sleep(2_500); shot("r07-buscar")
+    }
+
+    @Test fun s20_emergentes() {
+        world.add(1, "a/bebe", "AI keyboard for Android", stars = 0, minutesAgo = 3); world.add(2, "b/rapido", "Android gui agent offline", stars = 90, minutesAgo = 60 * 20); world.add(3, "c/viejo", "AI keyboard for Android", stars = 3, minutesAgo = 60 * 24 * 12); warm()
+        openRadar(); press("Emergentes"); assertNotNull("sin estrellas también entra", device.wait(Until.findObject(By.text("bebe")), 8_000)); shot("s20-emergentes")
+        press("5 min"); Thread.sleep(800); assertNotNull(device.wait(Until.findObject(By.text("bebe")), 5_000)); assertNull(device.findObject(By.text("rapido"))); assertNull("más de siete días no es emergente", device.findObject(By.text("viejo")))
+        assertNotNull("dice cuánto tardó", device.findObject(By.textContains("NEXUS tardó"))); shot("s20-cinco-minutos")
+    }
+
+    @Test fun s21_modelosYCompatibilidad() = runBlocking {
+        dao.allSources().first { it.key == "HUGGING_FACE" }.let { dao.save(it.copy(enabled = true)) }
+        world.model("Qwen/Qwen9-1B", "\"safetensors\"", listOf("model.safetensors" to 2_000_000_000L), ",\"safetensors\":{\"total\":1000000000}")
+        world.model("ana/Qwen9-1B-GGUF", "\"gguf\",\"base_model:quantized:Qwen/Qwen9-1B\"", listOf("q-Q4_K_M.gguf" to 700_000_000L, "q-Q8_0.gguf" to 1_100_000_000L), ",\"gguf\":{\"total\":1000000000,\"architecture\":\"qwen3\",\"context_length\":32768}")
+        world.model("ana/Gigante-70B-heretic-GGUF", "\"gguf\"", listOf("g-Q4_K_M.gguf" to 42_000_000_000L), ",\"gguf\":{\"total\":70000000000,\"architecture\":\"llama\"}")
+        sync(); val by = dao.modelRows("").first().associateBy { it.repo.fullName }
+        log("RADAR SIMULADO modelos: ${by.map { (k, v) -> "$k ${v.model.lineage} ${v.repo.light} ${v.repo.lightWhy}" }}")
+        assertEquals("OFFICIAL", by.getValue("Qwen/Qwen9-1B").model.lineage); assertEquals("QUANT", by.getValue("ana/Qwen9-1B-GGUF").model.lineage); assertEquals("RED", by.getValue("ana/Gigante-70B-heretic-GGUF").repo.light); assertNotNull(by.getValue("ana/Qwen9-1B-GGUF").model.filesAt); assertTrue(by.getValue("ana/Qwen9-1B-GGUF").repo.light != "GRAY")
+        assertEquals("la cuantización no se anuncia como modelo nuevo", "NEW_QUANT", dao.newsSince(0).first { it.title == "ana/Qwen9-1B-GGUF" }.type)
+        // Volver a verlos no olvida los tamaños ya consultados.
+        val size = by.getValue("ana/Qwen9-1B-GGUF").model.files; later(); sync(); assertEquals(size, dao.model(by.getValue("ana/Qwen9-1B-GGUF").repo.id)!!.files)
+        openRadar(); press("Modelos IA"); assertNotNull(device.wait(Until.findObject(By.text("Qwen9-1B")), 8_000)); shot("s21-modelos"); press("Heretic"); Thread.sleep(900); assertNotNull(device.wait(Until.findObject(By.textContains("Gigante")), 5_000)); assertNull(device.findObject(By.text("Qwen9-1B")))
+        shell("am start -W -n com.nexus.os/.MainActivity --el radar ${by.getValue("ana/Qwen9-1B-GGUF").repo.id}"); seek("Memoria de la conversación"); shot("s21-compatibilidad"); seek("Archivos del modelo"); shot("s21-archivos")
+        val d = graph.probe.profile(); log("RADAR teléfono: $d, clase ${d.ramClass} GB"); assertTrue(d.ram > 500_000_000 && d.abis.isNotEmpty() && d.sdk >= 34)
+    }
+
+    @Test fun s22_porQueHabiaCeroApk() = runBlocking {
+        val now = System.currentTimeMillis()
+        world.add(1, "a/antigua", "Android keyboard with AI", minutesAgo = 60 * 24 * 5); world.releases["a/antigua"] = world.release(1, "v1", now - 4 * 86_400_000L, "vieja.apk")
+        world.add(2, "a/sinnada", "Android notes APK app", minutesAgo = 60 * 24 * 2); warm()
+        val one = dao.repo("GITHUB", "1")!!; assertEquals(true, one.hasApk); assertEquals("AVAILABLE", one.apkState); assertEquals("menciona APK, pero no publica ninguna", "NONE", dao.repo("GITHUB", "2")!!.apkState)
+        val day = com.nexus.os.ai.AiEngine.startOfDay(); assertEquals("publicada hace días: no es nueva", 0, dao.freshApks(day).first()); assertEquals(1, dao.oldApks(day).first())
+        world.add(3, "a/nueva", "Android launcher with AI agent", minutesAgo = 4); world.releases["a/nueva"] = world.release(9, "v1", System.currentTimeMillis(), "nueva-arm64-v8a.apk", "nueva-x86.apk")
+        later(); sync(Trigger.PERIODIC); assertEquals(2, dao.freshApks(day).first()); val kinds = dao.newsSince(0).filter { "APK" in it.type }.associate { it.title to it.type }; log("RADAR SIMULADO APK: $kinds"); assertEquals("FOUND_APK", kinds["a/antigua v1"]); assertEquals("NEW_APK", kinds["a/nueva v1"])
+        val asked = world.asked.count { "/releases" in it }; later(); sync(Trigger.PERIODIC); assertEquals("no se vuelve a preguntar por lo ya revisado", asked, world.asked.count { "/releases" in it })
+        openRadar(); press("APK"); assertNotNull(device.wait(Until.findObject(By.text("nueva-arm64-v8a.apk")), 8_000)); shot("s22-apk"); assertNotNull(device.findObject(By.text("NUEVA HOY"))); seek("Descargar desde la fuente original").click(); find("Abrir en el navegador"); shot("s22-descarga"); press("Cancelar")
+    }
+
+    @Test fun s23_loMejorSinRepetir() = runBlocking {
+        repeat(30) { world.add(300 + it, "u$it/app$it", "Open source AI keyboard for Android number $it", stars = it) }; warm()
+        val k = com.nexus.os.core.radar.TopKind.ANDROID; val a = graph.radar.top(k).map { it.first.id }; assertEquals(10, a.size)
+        // Se simula que esa lista fue la de ayer.
+        val day = com.nexus.os.ai.AiEngine.startOfDay(); dao.insert(dao.top(k.name, day).map { it.copy(day = day - 86_400_000L) }); val b = graph.radar.top(k).map { it.first.id }
+        log("RADAR SIMULADO Top 10: ${a.count { it in b }} repetidos de un día para otro"); assertTrue(b.count { it in a } <= 3)
+        openRadar(); press("Para ti"); press("Android"); assertNotNull(device.wait(Until.findObject(By.textStartsWith("1. ")), 10_000)); shot("s23-top"); assertTrue(provider.chats.isEmpty())
+    }
+
+    @Test fun s24_comparador() = runBlocking {
+        agent(); world.add(61, "b/otro", "GUI agent for Android", stars = 300, license = ""); world.releases["ana/gui-agent"] = world.release(1, "v1", System.currentTimeMillis(), "a-arm64.apk"); val ids = listOf(dao.repo("GITHUB", "60")!!.id, graph.radar.fetch("b/otro").id)
+        graph.radarCompare.value = ids; openRadar(); press("Comparar"); find("¿CUÁL ME CONVIENE?"); assertNotNull(device.wait(Until.findObject(By.text("Licencia")), 20_000)); shot("s24-tabla"); press("¿CUÁL ME CONVIENE?"); assertNotNull(device.wait(Until.findObject(By.textContains("gui-agent")), 5_000)); shot("s24-consejo"); assertTrue("la recomendación no gasta", provider.chats.isEmpty())
+        press("Pedir también la opinión de la IA"); assertNotNull(device.wait(Until.findObject(By.textContains("Coste máximo: US$")), 10_000)); assertTrue("avisa del coste antes", provider.chats.isEmpty()); press("Cancelar")
+    }
+
+    @Test fun s25_diezMilProyectos() = runBlocking {
+        val now = System.currentTimeMillis(); val words = listOf("keyboard", "agent", "launcher", "notes", "voice", "browser", "llm", "camera")
+        val base = com.nexus.os.core.radar.Project(com.nexus.os.core.radar.SourceId.GITHUB, "0", "a/b", "a", "b", "", "https://github.com/a/b", language = "Kotlin", license = "MIT", topics = listOf("android", "ai"), createdAt = now)
+        val rows = (1..10_000).map { i -> base.copy(externalId = "m$i", fullName = "u$i/p$i", owner = "u$i", name = "p$i", description = "Open source AI ${words[i % 8]} for Android number $i", url = "https://github.com/u$i/p$i", stars = i % 500, createdAt = now - i * 60_000L) }
+        val db = graph.database.openHelper.writableDatabase; var t = System.currentTimeMillis()
+        db.beginTransaction(); try { rows.forEach { p -> dao.insert(com.nexus.os.radar.RadarEngine.testRow(p, now)) }; db.setTransactionSuccessful() } finally { db.endTransaction() }
+        val times = linkedMapOf("guardar" to System.currentTimeMillis() - t); suspend fun time(n: String, f: suspend () -> Any?) { t = System.currentTimeMillis(); f(); times[n] = System.currentTimeMillis() - t }
+        time("lista por puntos") { dao.listOnce(com.nexus.os.data.RadarList().sql()) }; time("buscar una palabra") { dao.listOnce(com.nexus.os.data.RadarList(q = listOf("keyboard", "android")).sql()) }; time("emergentes") { dao.listOnce(com.nexus.os.data.RadarList(bornAfter = now - 604_800_000L, sort = com.nexus.os.data.RadarSort.EMERGING).sql()) }
+        time("búsqueda con palabras normales") { graph.radar.local(com.nexus.os.core.radar.Ask.parse("teclados con inteligencia artificial")) }; time("Top 10") { graph.radar.top(com.nexus.os.core.radar.TopKind.WEEK) }
+        System.gc(); val mem = Debug.getPss(); openRadar(); press("Tendencias"); press("Recién publicados"); val list = System.currentTimeMillis(); repeat(12) { device.swipe(device.displayWidth / 2, device.displayHeight * 8 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 6) }
+        log("RADAR CONSUMO 10000 proyectos: $times ms; 12 desplazamientos ${System.currentTimeMillis() - list} ms; memoria ${mem / 1024}→${Debug.getPss() / 1024} MB; base ${context.getDatabasePath("nexus.db").length() / 1024} KB"); shot("s25-diez-mil")
+        assertTrue("$times", times.filterKeys { it != "guardar" }.values.all { it < 6_000 }); assertTrue(Debug.getPss() < 700_000)
+    }
+
+    @Test fun s26_nexusLabYPerfil() = runBlocking {
+        agent(); world.add(62, "c/ocr", "Offline OCR library for Android", stars = 5); warm(); graph.radarSettings.update { it.copy(learning = true) }; graph.radar.mark(dao.repo("GITHUB", "62")!!.id, Mark.LIKE)
+        openRadar(); press("NEXUS LAB"); assertNotNull(device.wait(Until.findObject(By.text("ocr")), 8_000)); shot("s26-lab"); press("GENERAR INSTRUCCIÓN PARA CLAUDE CODE"); find("Instrucción para Claude Code", 20_000); shot("s26-instruccion"); press("Cerrar")
+        press("Más"); seek("Mi perfil de intereses").click(); Thread.sleep(800); shot("s26-perfil"); val t = graph.radarProfile(); assertTrue(t, "c/ocr" in t && "\"peso\"" in t); assertFalse("ou-clave" in t)
+        val b = graph.radarAnalyst.review(dao.repo("GITHUB", "60")!!.id).data; assertTrue("${b.references}", b.references.any { "c".repeat(40) in it }); assertTrue(b.brief!!.problem.isNotEmpty())
+    }
+
+    @Test fun s27_avisosCriticosYSilencio() = runBlocking {
+        warm(); graph.radarSettings.update { it.copy(critical = setOf("cocina")) }; dao.allFilters().first { it.builtIn == "ANDROID" }
+        world.add(63, "x/cocina", "Recetas de cocina en una android app sencilla", stars = 0, lang = "Dart", topics = ""); world.add(64, "x/normal", "android app for my homework assignment", stars = 0, topics = ""); later(); sync(Trigger.PERIODIC)
+        val n = notes(1); log("RADAR SIMULADO críticos: ${n.map { "${it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)} (${it.notification.channelId})" }}"); assertEquals(listOf("radar_critica"), n.map { it.notification.channelId })
+        assertEquals("CRITICAL", dao.newsSince(0).first { it.title == "x/cocina" }.level); assertEquals("LOW", dao.newsSince(0).first { it.title == "x/normal" }.level)
+    }
+
+    @Test fun s28_ensayoReglasYAsistenteVisual() = runBlocking {
+        val p = graph.agent.simulate("abre YouTube y busca huaynos"); log("AGENTE ensayo: ${p.replace("\n", " / ")}"); assertTrue("no toqué nada" in p); graph.settings.update { it.copy(askWords = setOf("huaynos")) }; assertTrue("Te pediría permiso" in graph.agent.simulate("abre YouTube y busca huaynos")); graph.settings.update { it.copy(askWords = emptySet()) }
+        val f = java.io.File(context.cacheDir, "cartel.png"); val bmp = android.graphics.Bitmap.createBitmap(900, 400, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE); android.graphics.Canvas(this).drawText("Open every day from nine", 40f, 200f, android.graphics.Paint().apply { textSize = 60f; color = android.graphics.Color.BLACK }) }; f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val pic = graph.visual.open(android.net.Uri.fromFile(f)); log("VISUAL texto leído: ${pic.text}"); assertTrue(pic.text, "every day" in pic.text)
+        provider.answer = { "Un cartel con el horario." }; val plan = graph.visual.plan(pic, "¿Qué dice?", image = false); assertTrue("calcular no gasta", provider.chats.isEmpty()); assertFalse(plan.image); graph.visual.ask(plan); assertFalse("solo viaja el texto", "image_url" in provider.chats.single())
+        shell("am start -W -n com.nexus.os/.MainActivity"); press("Rutinas"); press("Asistente visual"); find("Hacer foto"); shot("s28-visual")
     }
 }

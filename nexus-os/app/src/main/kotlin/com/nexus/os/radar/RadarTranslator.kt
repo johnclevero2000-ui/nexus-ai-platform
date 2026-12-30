@@ -91,11 +91,12 @@ class RadarTranslations(private val scope: CoroutineScope, private val dao: Rada
     /** Lo último que se encontró, sin prisa. */
     suspend fun recent(n: Int = 60) { if (settings.value.translate) run(dao.toTranslate(System.currentTimeMillis() - 3 * 86_400_000L, n)) }
 
-    suspend fun run(ids: List<Long>) = turn.withLock {
+    /** [download]: falso cuando hay prisa, por ejemplo antes de un aviso: entonces solo se traduce si el idioma ya está en el teléfono. */
+    suspend fun run(ids: List<Long>, download: Boolean = true) = turn.withLock {
         for (id in dao.untranslated(ids.take(200)).let { l -> ids.filter { it in l } }) {
             val r = dao.repo(id) ?: continue
             val lang = r.lang.ifEmpty { translator.detect(r.description) }
-            if (lang != "es" && lang.isNotEmpty() && !translator.has(lang) && !fetch(lang)) continue
+            if (lang != "es" && lang.isNotEmpty() && !translator.has(lang) && (!download || !fetch(lang))) continue
             val t = translator.spanish(r.description, r.name, lang) ?: continue
             dao.setSpanish(id, t.text, t.lang, if (t.lang == "es") "" else t.text.fold())
             _state.update { it.copy(done = it.done + 1) }
