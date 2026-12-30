@@ -283,7 +283,8 @@ class SkillRunner(
     private suspend fun check(p: SkillStep, i: Int, before: ScreenSnapshot): Int {
         val want = Template.fill(p.expect, values)
         val typed = if (p.kind == StepKind.TYPE && !p.submit) Template.fill(p.text, values) else ""
-        val ok = await(patience(p)) { s -> if (want.isNotEmpty()) s.shows(want) else if (typed.isNotEmpty()) s.shows(typed) else s.fingerprint != before.fingerprint }
+        // Una búsqueda depende de la red, no solo del teléfono. En cuanto aparece lo esperado se sigue, así que esperar más no retrasa nada.
+        val ok = await(patience(p) * if (p.submit) 4 else 1) { s -> if (want.isNotEmpty()) s.shows(want) else if (typed.isNotEmpty()) s.shows(typed) else s.fingerprint != before.fingerprint }
         // Que algo haya cambiado basta para seguir, pero no demuestra que saliera como se quería.
         if (ok != null) { if (want.isNotEmpty() || typed.isNotEmpty()) proofs++; return i + 1 }
         val after = look()
