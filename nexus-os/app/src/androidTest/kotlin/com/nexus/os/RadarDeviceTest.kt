@@ -108,6 +108,9 @@ class RadarDeviceTest {
     private val world = World()
     private val notes get() = context.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.tag == "radar" }
 
+    /** Android publica los avisos en segundo plano: tardan un instante en aparecer en la lista. */
+    private fun notes(n: Int): List<android.service.notification.StatusBarNotification> { for (i in 1..50) { if (notes.size >= n) break; Thread.sleep(100) }; return notes }
+
     private fun shell(c: String) = device.executeShellCommand(c)
     private fun shot(name: String) { Thread.sleep(900); shell("screencap -p /sdcard/nexus-shots/$name.png") }
     private fun log(t: String) = Log.i("NEXUS-TEST", t)
@@ -119,7 +122,12 @@ class RadarDeviceTest {
         error("No encontré «$text» al bajar")
     }
     private fun sync(t: Trigger = Trigger.MANUAL) = runBlocking { withTimeout(400_000) { graph.radar.sync(t) } }
-    private fun openRadar() { shell("am start -W -n com.nexus.os/.MainActivity --el radar 0"); find("Buscar ahora", 20_000) }
+    private fun openRadar() {
+        shell("am start -W -n com.nexus.os/.MainActivity --el radar 0")
+        // Si el radar ya estaba abierto, su inicio se ve antes de que la pantalla atienda la orden: tocar una pestaña entonces se perdería.
+        Thread.sleep(500); runBlocking { withTimeout(15_000) { graph.radarGo.first { it == null } } }; Thread.sleep(500)
+        find("Buscar ahora", 20_000)
+    }
 
     @Before fun setUp() {
         Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
@@ -223,7 +231,7 @@ class RadarDeviceTest {
         world.add(3, "bob/recetas", "Cooking recipes android app", minutesAgo = 5, topics = "", license = "")
         world.releases["ana/smart-keys"] = world.release(7, "v1.0", System.currentTimeMillis(), "smart-arm64-v8a.apk")
         later(); sync(Trigger.PERIODIC)
-        val n = notes.single().notification
+        val n = notes(1).single().notification
         val text = "${n.extras.getCharSequence(Notification.EXTRA_TITLE)}\n${n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)}"
         log("RADAR SIMULADO aviso: $text · ${n.actions.map { it.title }} · canal ${n.channelId}")
         for (x in listOf("ana/smart-keys", "Teclado con IA para Android", "4 ★", "Kotlin", "con APK", "GitHub", "/100", "minutos")) assertTrue("$x en $text", x in text)
@@ -241,6 +249,7 @@ class RadarDeviceTest {
         warm()
         repeat(60) { world.add(100 + it, "org$it/agente$it", "Open source AI keyboard for Android with offline LLM assistant", minutesAgo = 3) }
         later(); sync(Trigger.PERIODIC)
+        notes(3)
         log("RADAR SIMULADO 60 proyectos de golpe → ${notes.size} avisos: ${notes.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE) }}")
         assertTrue(notes.size in 2..4)
         device.openNotification(); assertNotNull(device.wait(Until.findObject(By.textContains("proyectos más para ti")), 15_000)); shot("s02-agrupados"); device.pressHome()
@@ -254,13 +263,13 @@ class RadarDeviceTest {
         log("RADAR SIMULADO " + graph.radar.followProject(id)); assertTrue("Ya sigues" in graph.radar.followProject(id))
         warm(); assertEquals("v1", dao.repo(id)!!.latestTag)
         fun again() { runBlocking { dao.allSubscriptions().forEach { dao.update(it.copy(lastCheck = 0)) } }; later(); sync(Trigger.PERIODIC) }
-        fun next(): Notification { again(); return notes.single().notification.also { context.getSystemService(NotificationManager::class.java).cancelAll() } }
-        world.releases["ana/app"] = world.release(2, "v2-beta", now + 1000, pre = true) + "," + world.releases["ana/app"]
+        fun next(): Notification { again(); return notes(1).single().notification.also { context.getSystemService(NotificationManager::class.java).cancelAll() } }
+        world.releases["ana/app"] = world.release(2, "v2-beta", System.currentTimeMillis(), pre = true) + "," + world.releases["ana/app"]
         next().let { assertEquals("radar_versiones", it.channelId); assertTrue("Versión preliminar" in "${it.extras.getCharSequence(Notification.EXTRA_TITLE)}") }
-        world.releases["ana/app"] = world.release(3, "v2", now + 2000, "app-arm64.apk") + "," + world.releases["ana/app"]
+        world.releases["ana/app"] = world.release(3, "v2", System.currentTimeMillis(), "app-arm64.apk") + "," + world.releases["ana/app"]
         next().let { assertEquals("radar_apk", it.channelId); assertEquals(listOf("Ver versiones", "Analizar con IA", "Silenciar"), it.actions.map { a -> "${a.title}" }) }
         // La APK llega después de publicar la versión.
-        world.releases["ana/app"] = world.release(4, "v3", now + 3000) + "," + world.releases["ana/app"]; next()
+        world.releases["ana/app"] = world.release(4, "v3", System.currentTimeMillis()) + "," + world.releases["ana/app"]; next()
         world.releases["ana/app"] = world.releases["ana/app"]!!.replaceFirst("\"assets\":[]", "\"assets\":[{\"id\":99,\"name\":\"tarde.apk\",\"size\":5}]")
         assertTrue("Nueva APK" in "${next().extras.getCharSequence(Notification.EXTRA_TITLE)}")
         again(); assertTrue("sin duplicados", notes.isEmpty())
@@ -274,9 +283,9 @@ class RadarDeviceTest {
         val now = System.currentTimeMillis(); val at = { m: Long -> Instant.ofEpochMilli(now + m * 1000).toString() }
         log("RADAR SIMULADO " + graph.radar.followUser("https://github.com/ana"))
         world.add(8, "ana/sorpresa", "Something completely different", minutesAgo = 1, lang = "Rust", topics = "")
-        world.events["ana"] = """{"id":"1","type":"CreateEvent","repo":{"name":"ana/antiguo"},"payload":{"ref_type":"repository"},"created_at":"${at(-9000)}"},{"id":"3","type":"CreateEvent","repo":{"name":"ana/sorpresa"},"payload":{"ref_type":"repository"},"created_at":"${at(5)}"}"""
+        world.events["ana"] = """{"id":"1","type":"CreateEvent","repo":{"name":"ana/antiguo"},"payload":{"ref_type":"repository"},"created_at":"${at(-9000)}"},{"id":"3","type":"CreateEvent","repo":{"name":"ana/sorpresa"},"payload":{"ref_type":"repository"},"created_at":"${at(60)}"}"""
         dao.save(RadarSyncState(RadarEngine.LAST, "0", now)); sync(Trigger.PERIODIC)
-        val n = notes.single().notification
+        val n = notes(1).single().notification
         assertTrue("ana/sorpresa" in "${n.extras.getCharSequence(Notification.EXTRA_TITLE)}"); assertEquals("radar_seguidos", n.channelId)
         assertFalse("lo anterior a seguirlo no se avisa", world.asked.any { "ana/antiguo" in it })
     }
@@ -293,7 +302,7 @@ class RadarDeviceTest {
         val f = runBlocking { dao.allFilters().single { it.builtIn.isEmpty() } }
         val found = runBlocking { dao.best("", 0, false, 50) }.filter { ",${f.id}," in it.radars }.map { it.fullName }.toSet()
         assertEquals(setOf("a/bueno", "a/sinapk"), found)
-        assertEquals("solo avisa del que tiene APK", listOf("a/bueno"), notes.map { "${it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)}".substringAfter(": ") })
+        assertEquals("solo avisa del que tiene APK", listOf("a/bueno"), notes(1).map { "${it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)}".substringAfter(": ") })
     }
 
     @Test fun s06_crecimientoMedidoNoInventado() = runBlocking {
@@ -419,7 +428,7 @@ class RadarDeviceTest {
             val r = OneTimeWorkRequestBuilder<RadarWorker>().build(); work.enqueue(r)
             withTimeout(90_000) { work.getWorkInfoByIdFlow(r.id).first { it?.state == WorkInfo.State.SUCCEEDED } }
             assertTrue(dao.state(RadarEngine.LAST)!!.at > before); assertFalse("la pantalla siguió apagada", device.isScreenOn)
-            assertTrue("${notes.size}", notes.isNotEmpty())
+            assertTrue("sin avisos", notes(1).isNotEmpty())
         } finally { shell("input keyevent 224"); shell("wm dismiss-keyguard"); graph.radarSettings.update { it.copy(mode = RadarMode.MANUAL) }; graph.radarSchedule.apply() }
         assertTrue("en modo manual no queda nada programado", withTimeout(10_000) { work.getWorkInfosForUniqueWorkFlow(RadarSchedule.SYNC).first { l -> l.all { it.state.isFinished } } }.all { it.state.isFinished })
     }

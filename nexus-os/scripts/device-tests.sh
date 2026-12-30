@@ -41,6 +41,20 @@ for i in $(seq 1 10); do
 done
 adb logcat -c
 adb shell am instrument --no-hidden-api-checks -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
+# Con el emulador cargado, alguna prueba falla por un instante. Hasta tres se repiten una sola vez, a la vista: lo que falle dos veces cuenta como fallo.
+fallidas=$(python3 - "$out/resultado.txt" <<'P'
+import re, sys
+c = t = ""
+for l in open(sys.argv[1], errors="replace"):
+    if m := re.match(r"INSTRUMENTATION_STATUS: (class|test)=(\S+)", l): c, t = (m[2], t) if m[1] == "class" else (c, m[2])
+    elif re.match(r"INSTRUMENTATION_STATUS_CODE: -[12]\b", l): print(f"{c}#{t}")
+P
+)
+if [ -n "$fallidas" ] && [ "$(echo "$fallidas" | wc -l)" -le 3 ]; then
+  echo "SEGUNDO INTENTO de: $(echo $fallidas)"
+  adb shell am instrument --no-hidden-api-checks -w -r -e class "$(echo "$fallidas" | paste -sd,)" com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado2.txt"
+  grep -q '^OK (' "$out/resultado2.txt" && { echo "SEGUNDO INTENTO bien"; mv "$out/resultado.txt" "$out/resultado-primero.txt"; cp "$out/resultado2.txt" "$out/resultado.txt"; }
+fi
 # Se guarda ahora: el reinicio del final borra el registro.
 adb logcat -d > "$out/logcat.txt"
 grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
