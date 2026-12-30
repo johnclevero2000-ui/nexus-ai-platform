@@ -4,13 +4,11 @@
 
 ## Qué versión se probó
 
-| Versión | Commit | Pruebas de código | Android 14 | Android 15 y 16 |
-|---|---|---|---|---|
-| **0.5.52**, la que se puede instalar | `7bf1d22` | 109 de 109 | 76 de 76, más la APK final y un reinicio | Sin probar |
-| Siguiente, en la rama `nexus-os` | `e5b9bb5` | 109 de 109 | Sin compilar ni probar | Sin probar |
+**0.5.57**, commit `ba3cc2a`, publicada como Release: 109 de 109 pruebas de código y 76 de 76 en cada uno de Android 14, 15 y 16, sin repetir ninguna. En los tres se
+comprobó también la APK final y un reinicio. Todo en emuladores, no en un Samsung.
 
-La siguiente versión hace la clasificación unas 11 veces más rápido, enseña la última ficha guardada al abrir un proyecto y espera a GitHub una vez en las búsquedas a
-mano. GitHub Actions rechazó compilarla: la cuenta llegó al límite de uso incluido para repositorios privados.
+Antes hubo varias rondas con fallos sueltos. Casi todos eran del montaje de pruebas: un aviso del emulador que tapaba la pantalla y esperas demasiado cortas. Uno era un
+defecto real: con la captura activa, NEXUS leía el reloj y el contador de la barra de estado y releía sin necesidad una pantalla que no había cambiado. Está corregido.
 
 ## Las 25 comprobaciones
 
@@ -19,7 +17,7 @@ mano. GitHub Actions rechazó compilarla: la cuenta llegó al límite de uso inc
 | # | Comprobación | Resultado | Tipo |
 |---|---|---|---|
 | 1 | Conexión con GitHub público | Bien, sin cuenta | Real |
-| 2 | Repositorios nuevos | Bien: 908 guardados; retraso típico medido, 66 segundos | Real |
+| 2 | Repositorios nuevos | Bien: unos 1.600 guardados; retraso típico medido, entre 51 y 101 segundos | Real |
 | 3 | Versiones nuevas | Bien, también preliminares | Simulado |
 | 4 | APK | Bien: detectadas en proyectos reales; aviso de APK nueva o añadida tarde, simulado | Ambos |
 | 5 | Seguir desarrolladores | Alta real; aviso de repositorio nuevo, simulado | Ambos |
@@ -43,22 +41,28 @@ mano. GitHub Actions rechazó compilarla: la cuenta llegó al límite de uso inc
 | 24 | Instrucción para Claude | Bien, y sin gastar | Simulado |
 | 25 | Funciones anteriores | Las 53 pruebas previas pasan | Emulador |
 
-Otras fuentes con su servicio real: Hugging Face, F-Droid, GitLab, Hacker News y cuatro RSS respondieron. **Codeberg rechazó las dos veces** al servidor de pruebas
-por cuota. La traducción en el teléfono funcionó. El permiso opcional de GitHub y los resúmenes redactados por IA están sin probar.
+Otras fuentes con su servicio real: Hugging Face, F-Droid, GitLab, Hacker News y cuatro RSS respondieron. **Codeberg rechazó siempre** al servidor de pruebas por
+cuota. La traducción en el teléfono funcionó. El permiso opcional de GitHub y los resúmenes redactados por IA están sin probar.
 
 ## Consumo medido
+
+En los emuladores de Android 14, 15 y 16, con la variante de pruebas, sin optimizar.
 
 | | Medida |
 |---|---|
 | Tokens de buscar, medir, puntuar y avisar | 0 |
-| Consultas por sincronización periódica | 15 y 16 |
-| Datos por sincronización periódica | 200 y 595 KB |
-| Datos al día en modo Normal (cálculo) | Entre 10 y 28 MB |
-| Base de datos tras la primera búsqueda | 2,2 MB |
-| Memoria antes y después de la primera búsqueda | 240 y 259 MB |
-| CPU por sincronización, 0.5.52 | 9 y 34 segundos |
+| Consultas por sincronización periódica | 14 |
+| Duración de cada una | Entre 12 y 19 segundos |
+| CPU de cada una | Entre 0,8 y 2,5 segundos (en la 0.5.52, entre 9 y 34) |
+| Datos de cada una | Entre 128 y 347 KB |
+| Datos al día en modo Normal (cálculo) | Entre 6 y 17 MB |
+| Primera búsqueda completa | Unos 2 minutos |
+| Base de datos tras la primera búsqueda | 2,1 MB |
+| Memoria antes y después de la primera búsqueda | De 245 a 254 MB, de 211 a 219 y de 259 a 273 |
+| Tamaño de la APK | 34,5 MB; la 0.4.48 ocupaba 17,1. La diferencia es sobre todo la traducción en el teléfono |
+| Batería | Sin medir: hace falta un teléfono real |
 
-CPU y memoria se midieron con la variante de pruebas, sin optimizar y en un emulador: tu Samsung gastará menos. Aun así 34 segundos eran demasiados. El cálculo que
-los causaba pasó de 1.590 a 145 ms con 1.558 proyectos reales en una computadora; falta volver a medirlo en Android.
+La mejora de CPU mezcla dos causas: el cálculo es unas 11 veces más rápido (de 1.590 a 145 ms con 1.558 proyectos en una computadora) y el servidor de pruebas también es
+más rápido.
 
 Un resumen rápido de prueba envía unos 600 tokens y recibe hasta 250. El coste depende del modelo, y NEXUS lo enseña antes de gastar.
