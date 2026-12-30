@@ -252,7 +252,8 @@ internal fun GrowthChart(points: List<com.nexus.os.core.radar.Snapshot>) {
     Text("${p.stars} ★ · ${dateTime(p.at)}", color = Turquoise, fontWeight = FontWeight.SemiBold)
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = "Gráfico de estrellas: de ${points.first().stars} a ${points.last().stars} en ${Ago.text(span)}" }
         .pointerInput(points.size) { detectTapGestures { nearest(it.x, size.width) } }.pointerInput(points.size) { detectHorizontalDragGestures { c, _ -> c.consume(); nearest(c.position.x, size.width) } }) {
-        fun x(t: Long) = ((t - first).toDouble() / span * size.width).toFloat(); fun y(v: Int) = (size.height - 8.dp.toPx()) * (1 - (v - low).toFloat() / (high - low)) + 4.dp.toPx()
+        fun x(t: Long) = ((t - first).toDouble() / span * size.width).toFloat()
+        fun y(v: Int) = (size.height - 8.dp.toPx()) * (1 - (v - low).toFloat() / (high - low)) + 4.dp.toPx()
         for (i in 0..2) drawLine(Mist.copy(alpha = 0.15f), Offset(0f, y(low + (high - low) * i / 2)), Offset(size.width, y(low + (high - low) * i / 2)))
         val line = Path().apply { points.forEachIndexed { i, s -> if (i == 0) moveTo(x(s.at), y(s.stars)) else lineTo(x(s.at), y(s.stars)) } }
         drawPath(line, Turquoise, style = Stroke(2.dp.toPx())); if (points.size < 60) points.forEach { drawCircle(Turquoise, 2.5.dp.toPx(), Offset(x(it.at), y(it.stars))) }
