@@ -39,7 +39,7 @@ class CodeTermux(private val termux: Termux) {
     }
 
     /** Ejecuta una orden ya revisada y aprobada, dentro de la copia del proyecto. */
-    suspend fun run(id: Long, c: Review.Accepted, timeout: Long = if (c.program in INSTALLERS) 40 * 60_000L else 10 * 60_000L): TerminalResult = termux.raw("bash", listOf("-c", (if (c.program in INSTALLERS) "export DEBIAN_FRONTEND=noninteractive; exec </dev/null; " else "") + "echo $$ > \"$0.pid\"; exec \"$@\"", folder(id), c.program) + c.args, folder(id), timeout = timeout, title = (listOf(c.program) + c.args).joinToString(" "))
+    suspend fun run(id: Long, c: Review.Accepted, timeout: Long = if (c.program in INSTALLERS) 40 * 60_000L else 10 * 60_000L): TerminalResult = termux.raw("bash", listOf("-c", (if (c.program in INSTALLERS) "export DEBIAN_FRONTEND=noninteractive DPKG_FORCE=confdef,confold; exec </dev/null; " else "") + "echo $$ > \"$0.pid\"; exec \"$@\"", folder(id), c.program) + c.args, folder(id), timeout = timeout, title = (listOf(c.program) + c.args).joinToString(" "))
     /** Pide a la orden en marcha, y a lo que ella lanzó, que terminen. */
     suspend fun cancel(id: Long) { runCatching { shell("p=$(cat \"$1.pid\") && pkill -TERM -P \"\$p\"; kill -TERM \"\$p\"; rm -f \"$1.pid\"", id) } }
 

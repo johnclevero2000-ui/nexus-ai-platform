@@ -73,6 +73,8 @@ import kotlinx.coroutines.launch
 
 private val Added = Color(0xFF3DDC84); private val Amber2 = Color(0xFFFFC66D)
 
+internal fun many(n: Int, one: String, more: String) = "$n " + if (n == 1) one else more
+
 // --- Agente ---
 
 @Composable
@@ -159,7 +161,7 @@ internal fun ChangesPane(ui: CodeUi, p: CodeProject) {
     val v by ui.projects.version.collectAsStateWithLifecycle(); val list by produceState<List<FileChange>?>(null, p.id, p.baseCommit, v) { value = runCatching { ui.projects.changes(p) }.getOrElse { emptyList() } }; val chosen = remember(p.id) { mutableStateListOf<String>() }; var publish by remember { mutableStateOf(false) }; var discard by remember { mutableStateOf<String?>(null) }; var point by remember { mutableStateOf(false) }
     LaunchedEffect(list) { val all = list.orEmpty().map { it.path }; chosen.retainAll(all); if (chosen.isEmpty()) chosen += all }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { NexusCard { Text(when { list == null -> "Comparando…"; list!!.isEmpty() -> "Sin cambios"; else -> "${list!!.size} archivos cambiados" }, fontWeight = FontWeight.SemiBold); Hint(if (p.repo.isEmpty()) "Frente a como estaba al crearlo o importarlo." else "Frente a ${p.repo}, rama ${p.branch}, commit ${p.baseCommit.take(7)}.")
+        item { NexusCard { Text(when { list == null -> "Comparando…"; list!!.isEmpty() -> "Sin cambios"; else -> many(list!!.size, "archivo cambiado", "archivos cambiados") }, fontWeight = FontWeight.SemiBold); Hint(if (p.repo.isEmpty()) "Frente a como estaba al crearlo o importarlo." else "Frente a ${p.repo}, rama ${p.branch}, commit ${p.baseCommit.take(7)}.")
             if (list?.isNotEmpty() == true) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (p.repo.isNotEmpty()) Button(enabled = chosen.isNotEmpty(), onClick = { publish = true }) { Text("Publicar ${chosen.size}") }; OutlinedButton(onClick = { point = true }) { Text("Guardar punto") }; OutlinedButton(onClick = { ui.mode = CodeMode.REVIEW; ui.selected.clear(); ui.selected += list!!.take(6).map { it.path }; ui.goal = "Revisa los cambios de estos archivos"; ui.section = CodeSection.AGENT }) { Text("Pedir revisión") } } } }
         items(list.orEmpty(), key = { it.path }) { c -> Row(verticalAlignment = Alignment.Top) { if (p.repo.isNotEmpty()) Checkbox(c.path in chosen, { if (it) chosen += c.path else chosen -= c.path }); DiffCard(c) { Row { if (c.after != null) TextButton(onClick = { ui.open(c.path, c.hunks.firstOrNull()?.newStart ?: 1) }) { Text("Editar") }; TextButton(onClick = { discard = c.path }) { Text("Descartar", color = Alert) } } } } }
     }
@@ -222,14 +224,14 @@ internal fun HistoryPane(ui: CodeUi, p: CodeProject) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Chips { FilterChip(tab == 0, { tab = 0 }, { Text("Puntos de restauración") }); FilterChip(tab == 1, { tab = 1 }, { Text("Memoria del proyecto") }) } }
         if (tab == 0) { if (points.isEmpty()) item { Hint("Se guarda uno antes de cada cambio del agente, y al mover o borrar.") }
-            itemsIndexed(points, key = { _, x -> x.id }) { _, x -> NexusCard { Text(x.label); Hint("${dateTime(x.at)} · ${x.files.lines().size} archivos: ${x.files.lines().take(3).joinToString { it.removePrefix("+").substringAfterLast('/') }}"); OutlinedButton(onClick = { restore = x }) { Text("Restaurar") } } } }
+            itemsIndexed(points, key = { _, x -> x.id }) { _, x -> NexusCard { Text(x.label); Hint("${dateTime(x.at)} · ${many(x.files.lines().size, "archivo", "archivos")}: ${x.files.lines().take(3).joinToString { it.removePrefix("+").substringAfterLast('/') }}"); OutlinedButton(onClick = { restore = x }) { Text("Restaurar") } } } }
         else {
             item { NexusCard { Chips { NoteKind.entries.filter { it != NoteKind.CHANGE }.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(k.label) }) } }; OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), placeholder = { Text("Algo que el agente deba saber siempre") }); Button(enabled = note.isNotBlank(), onClick = { ui.work("Guardando…") { ui.projects.note(p, kind, note); note = "" } }) { Text("Guardar") }; Hint("Se guarda en el teléfono. El agente recibe solo un resumen corto. Las claves se ocultan.")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { ui.work("Preparando…") { val d = ui.projects.docs(p); if (d.isEmpty()) ui.say("Los documentos ya están al día") else docs = d } }) { Text("Actualizar documentos") }; OutlinedButton(enabled = notes.isNotEmpty(), onClick = { copy(context, notes.joinToString("\n") { n -> "${NoteKind.entries.firstOrNull { it.name == n.kind }?.label}: ${n.text}" }); ui.say("Memoria copiada") }) { Text("Exportar") } } } }
             items(notes, key = { "n${it.id}" }) { n -> NexusCard(Modifier.clickable { editing = n }) { Text(NoteKind.entries.firstOrNull { it.name == n.kind }?.label.orEmpty(), color = Turquoise, style = MaterialTheme.typography.labelMedium); Text(n.text); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Hint(dateTime(n.at)); TextButton(onClick = { ui.scope.launch { ui.graph.codeDao.deleteNote(n.id) } }) { Text("Borrar", color = Alert) } } } }
         }
     }
-    restore?.let { x -> ConfirmDialog("Restaurar", "${x.files.lines().size} archivos vuelven a como estaban antes de «${x.label}». Lo de ahora se guarda como otro punto.", "Restaurar", { restore = null }) { ui.work("Restaurando…") { ui.say("Restaurados ${ui.projects.restore(p, x.id)} archivos") } } }
+    restore?.let { x -> ConfirmDialog("Restaurar", "${many(x.files.lines().size, "archivo", "archivos")} vuelven a como estaban antes de «${x.label}». Lo de ahora se guarda como otro punto.", "Restaurar", { restore = null }) { ui.work("Restaurando…") { ui.say("Restaurado: " + many(ui.projects.restore(p, x.id), "archivo", "archivos")) } } }
     editing?.let { n -> AskText("Editar", n.text, { editing = null }) { t -> ui.scope.launch { ui.graph.codeDao.editNote(n.id, com.nexus.os.core.code.CodeRedactor.redact(t)) } } }
     docs?.let { l -> AlertDialog(onDismissRequest = { docs = null }, title = { Text("Documentos de continuidad") }, text = { LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { item { Hint("Solo se escribe en una zona marcada. Lo que ya hubiera en esos archivos no cambia.") }; items(l) { DiffCard(it) } } }, confirmButton = { TextButton(onClick = { val x = l; docs = null; ui.work("Escribiendo…") { ui.projects.apply(p, x, "Documentos de continuidad"); ui.say("${x.size} documentos al día") } }) { Text("Escribir") } }, dismissButton = { TextButton(onClick = { docs = null }) { Text("Cancelar") } }) }
 }

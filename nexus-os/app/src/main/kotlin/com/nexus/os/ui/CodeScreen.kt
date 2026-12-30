@@ -195,7 +195,7 @@ internal fun Controls(ui: CodeUi, p: CodeProject) {
         }
         if (live.running) Hint("${if (live.paused) "En pausa" else live.status.label} · ${live.steps} acciones · ${AiEngine.usd(live.costUsd)}", statusColor(live.status))
     }
-    if (undo) points.firstOrNull()?.let { x -> ConfirmDialog("Deshacer", "Vuelve a como estaba antes de «${x.label}» (${x.files.lines().size} archivos). También se puede deshacer.", "Deshacer", { undo = false }) { ui.work("Deshaciendo…") { val n = ui.projects.restore(p, x.id); ui.say("Restaurados $n archivos") } } }
+    if (undo) points.firstOrNull()?.let { x -> ConfirmDialog("Deshacer", "Vuelve a como estaba antes de «${x.label}» (${many(x.files.lines().size, "archivo", "archivos")}). También se puede deshacer.", "Deshacer", { undo = false }) { ui.work("Deshaciendo…") { val n = ui.projects.restore(p, x.id); ui.say("Restaurado: " + many(n, "archivo", "archivos")) } } }
 }
 
 @Composable

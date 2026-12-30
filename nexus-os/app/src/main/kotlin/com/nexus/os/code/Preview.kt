@@ -50,8 +50,8 @@ object Preview {
                 if (r.url.scheme in setOf("data", "blob", "about")) return null
                 if (r.url.host != HOST) { if (internet() && r.url.scheme == "https") return null; blocked(r.url.host.orEmpty()); return reply(403, "Bloqueado", "text/plain", ByteArray(0)) }
                 val path = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }; val bytes = files(path) ?: return reply(404, "No existe", "text/plain", "No existe $path".toByteArray())
-                val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), bytes)
-                // Los WebSocket y WebRTC no pasan por esta función: los corta la política de la página.
+                val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), if (mime(path) == "text/html" && !internet()) NO_RTC + bytes else bytes)
+                // Los WebSocket no pasan por esta función: los corta la política de la página. WebRTC tampoco, y se quita de la página.
                 return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to policy(internet())) }
             }
             override fun onRenderProcessGone(view: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { console(ConsoleLine("ERROR", "La página se bloqueó y se cerró", 0, "")); return true }
@@ -67,7 +67,9 @@ object Preview {
         }
     }
 
-    private fun policy(net: Boolean): String { val web = if (net) " https: wss:" else ""; return "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'$web; form-action 'self'" + if (net) "" else "; webrtc 'block'" }
+    /** Sin salto de línea, para que los números de línea de la consola sigan siendo los del archivo. */
+    private val NO_RTC = "<!DOCTYPE html><script>['RTCPeerConnection','webkitRTCPeerConnection'].forEach(function(k){try{delete window[k]}catch(e){}})</script>".toByteArray()
+    private fun policy(net: Boolean): String { val web = if (net) " https: wss:" else ""; return "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'$web; form-action 'self'" }
 
     /** Lo que se sirve: archivos del proyecto, nunca sus claves. */
     fun files(w: Workspace): (String) -> ByteArray? = { p -> runCatching { val c = Paths.clean(p); if (Exclusions.secret(c)) null else if (w.isFolder(c)) w.bytes("$c/index.html") else w.bytes(c) }.getOrNull() }

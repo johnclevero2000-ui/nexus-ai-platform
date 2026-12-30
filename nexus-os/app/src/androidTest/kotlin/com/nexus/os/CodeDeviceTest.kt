@@ -199,7 +199,7 @@ class CodeDeviceTest {
             withTimeout(20_000) { while (lines.none { it.text == "bloqueado" } || lines.none { it.text.startsWith("env") } || lines.none { it.text == "ws cortado" }) delay(100) }
             assertEquals("\"Total 42\"", js(w, "document.getElementById('t').textContent")); assertEquals("\"rgb(1, 2, 3)\"", js(w, "getComputedStyle(document.getElementById('t')).color")); log("CODE REAL WebView, consola: ${lines.map { it.level + " " + it.text }}")
             assertTrue(lines.any { it.level == "ERROR" && "null" in it.text }); assertTrue(lines.any { it.text == "env 404" }); assertTrue("el WebSocket lo corta la política, no la falta de red", lines.any { it.text.startsWith("politica wss://") }); assertTrue(lines.none { "SALIO" in it.text || "secreta" in it.text })
-            assertEquals("no hay puentes con la aplicación", "\"undefined undefined\"", js(w, "typeof Android + ' ' + typeof NEXUS"))
+            assertEquals("undefined", js(w, "typeof RTCPeerConnection").trim('"')); assertEquals("no hay puentes con la aplicación", "\"undefined undefined\"", js(w, "typeof Android + ' ' + typeof NEXUS"))
             withContext(Dispatchers.Main) { assertFalse(w.settings.allowFileAccess); assertFalse(w.settings.allowContentAccess) }
             assertEquals("null", js(w, "(function(){try{var x=new XMLHttpRequest();x.open('GET','file:///data/data/com.nexus.os/databases/nexus.db',false);x.send();return x.responseText.slice(0,9)||null}catch(e){return null}})()"))
         } finally { withContext(Dispatchers.Main) { w.destroy() } }
@@ -224,8 +224,8 @@ class CodeDeviceTest {
         seen(By.textContains("Primera consulta: hasta US$"), 15_000) ?: lost("no se ve el coste antes de ejecutar"); shot("x04-antes"); press("Ejecutar"); find("ESPERANDO AUTORIZACIÓN", 40_000); assertEquals("nada cambia sin permiso", old, text(p, main)); shot("x04-autorizar")
         seek("Aprobar todo").click(); withTimeout(40_000) { while (code.live.value.running) delay(100) }; assertTrue("// cambiado por el agente" in text(p, main)); assertNotNull(seen(By.text("COMPLETADO"), 10_000)); shot("x04-resultado"); assertEquals(2, provider.chats.size)
         val s = TaskCodec.decode(dao.lastTask()!!.json)!!; assertTrue("avisa de que no se probó", s.pending.any { "no se han probado" in it }); log("CODE SIMULADO parche: ${s.steps.map { it.action + "=" + it.evidence }}; contexto ${s.contextTokens} de ${s.fullTokens}")
-        open(CodeSection.CHANGES); assertNotNull(seen(By.textContains("1 archivos cambiados"), 10_000)); shot("x04-diferencias")
-        open(CodeSection.HISTORY); press("Restaurar"); Thread.sleep(500); device.findObjects(By.text("Restaurar")).last().click(); assertNotNull(seen(By.text("Restaurados 1 archivos"), 10_000)); assertEquals(old, text(p, main)); shot("x04-restaurado")
+        open(CodeSection.CHANGES); assertNotNull(seen(By.text("1 archivo cambiado"), 10_000)); shot("x04-diferencias")
+        open(CodeSection.HISTORY); press("Restaurar"); Thread.sleep(500); device.findObjects(By.text("Restaurar")).last().click(); assertNotNull(seen(By.text("Restaurado: 1 archivo"), 10_000)); assertEquals(old, text(p, main)); shot("x04-restaurado")
     }
 
     @Test fun x05_detectaCorrigeYVerifica(): Unit = runBlocking {
@@ -290,7 +290,7 @@ class CodeDeviceTest {
 
     private val reading: String? get() = InstrumentationRegistry.getArguments().getString("github_lectura")?.takeIf { it.length > 10 }
     private val home = "johnclevero2000-ui/nexus-ai-platform"
-    private suspend fun <T> online(f: suspend () -> T): T = try { f() } catch (e: GitHubException) { if (e.status in setOf(403, 429) || e.status >= 500) assumeNoException(e); throw e }
+    private suspend fun <T> online(f: suspend () -> T): T { for (i in 1..4) try { return f() } catch (e: GitHubException) { if (e.status in setOf(403, 429) || e.status >= 500) assumeNoException(e); throw e } catch (e: java.io.IOException) { log("Sin llegar a GitHub, intento $i: $e"); if (i == 4) assumeNoException(e); delay(20_000) }; error("") }
 
     @Test fun x11_realImportarIndexarYBuscar(): Unit = runBlocking {
         graph.secrets.setCodeToken(reading); val at = System.currentTimeMillis(); val (p, z) = online { code.import(home, "nexus-code", self = true) }; val ms = System.currentTimeMillis() - at; val o = projects.of(p.id)
@@ -355,7 +355,7 @@ class CodeDeviceTest {
         val p = projects.create(ProjectKind.WEBAPP, "Ventas"); projects.note(p, NoteKind.GOAL, "Registrar las ventas del día"); put(p, "notas.md" to "# Notas\n"); projects.checkpoint(p, "Antes de empezar"); shell("am start -W -n com.nexus.os/.MainActivity"); press("CODE"); find("Ventas", 20_000); shot("x16-01-inicio")
         press("Proyectos"); find("Crear proyecto"); shot("x16-02-proyectos"); press("Crear proyecto"); find("CREAR PROYECTO"); shot("x16-03-crear"); device.pressBack(); Thread.sleep(400)
         press("Explorador"); find("index.html"); shot("x16-04-explorador"); press("index.html"); Thread.sleep(2_500); shot("x16-05-editor")
-        val before = text(p, "index.html"); val ed = seen(By.descContains("Editor de index.html"), 10_000) ?: lost("no hay editor"); ed.click(); Thread.sleep(700); shell("input text NEXUS"); Thread.sleep(1_200); shot("x16-06-escribir"); (look(By.desc("Guardar")) ?: lost("sin botón de guardar")).click(); withTimeout(10_000) { while (text(p, "index.html") == before) delay(100) }; assertTrue(text(p, "index.html").contains("NEXUS")); assertEquals(before.length + 5, text(p, "index.html").length); device.pressBack(); Thread.sleep(500)
+        val before = text(p, "index.html"); val ed = seen(By.textStartsWith("<!DOCTYPE html>"), 10_000) ?: lost("no hay editor"); ed.click(); Thread.sleep(700); shell("input text NEXUS"); Thread.sleep(1_200); shot("x16-06-escribir"); (look(By.desc("Guardar")) ?: lost("sin botón de guardar")).click(); withTimeout(10_000) { while (text(p, "index.html") == before) delay(100) }; assertTrue(text(p, "index.html").contains("NEXUS")); assertEquals(before.length + 5, text(p, "index.html").length); device.pressBack(); Thread.sleep(500)
         for ((i, s) in listOf(CodeSection.AGENT to "Ejecutar", CodeSection.CHANGES to "Guardar punto", CodeSection.TERMINAL to "Herramientas instaladas", CodeSection.GITHUB to "Tu cuenta de GitHub", CodeSection.TESTS to "Probar", CodeSection.BUILDS to "Compilar", CodeSection.HISTORY to "Puntos de restauración", CodeSection.SELF to "Traer el código", CodeSection.SETTINGS to "Consumo de CODE").withIndex()) { open(s.first); find(s.second, 10_000); shot("x16-%02d-${s.first.name.lowercase()}".format(i + 7)) }
         open(CodeSection.HISTORY); press("Memoria del proyecto"); find("Registrar las ventas del día"); shot("x16-17-memoria"); press("Actualizar documentos"); find("Documentos de continuidad"); press("Escribir"); assertNotNull(seen(By.textContains("documentos al día"), 10_000)); assertTrue("Registrar las ventas" in text(p, "PROJECT_CONTEXT.md"))
         open(CodeSection.DIAGNOSTICS); press("Comprobar"); assertNotNull(seen(By.textStartsWith("✓ OpenUncensored"), 20_000)); seek("– Última tarea"); shot("x16-18-diagnostico"); assertTrue(provider.chats.isEmpty())
