@@ -1,48 +1,70 @@
-# NEXUS RADAR: informe de pruebas y consumo
+# NEXUS RADAR 2.0: informe de pruebas y consumo
 
 30 de diciembre de 2026.
 
 ## Qué versión se probó
 
-**0.5.57**, commit `ba3cc2a`, publicada como Release: 109 de 109 pruebas de código y 76 de 76 en cada uno de Android 14, 15 y 16, sin repetir ninguna. En los tres se
-comprobó también la APK final y un reinicio. Todo en emuladores, no en un Samsung.
+**0.6.70**, commit `1e021b3`, publicada como Release con la firma permanente.
 
-Antes hubo varias rondas con fallos sueltos. Casi todos eran del montaje de pruebas: un aviso del emulador que tapaba la pantalla y esperas demasiado cortas. Uno era un
-defecto real: con la captura activa, NEXUS leía el reloj y el contador de la barra de estado y releía sin necesidad una pantalla que no había cambiado. Está corregido.
+- 126 de 126 pruebas de código.
+- Android 15 y 16 emulados: 88 de 88 en cada uno. Android 14: 86 bien y 2 omitidas, porque GitHub agotó la cuota de ese servidor. Esas dos (la ficha de una aplicación
+  real y leer su APK) pasaron en Android 15 y 16.
+- En los tres se recorrió además la APK final, la misma que se descarga, con proyectos reales, y se comprobó un reinicio.
+- **Nada de esto se hizo en un Samsung.**
 
-## Las 25 comprobaciones
+En la tanda anterior a esta, el emulador de Android 16 se quedó colgado en una prueba de Chrome ajena al radar. En la publicada, esa prueba pasó.
 
-«Real» usa internet de verdad. «Simulado» usa un GitHub falso dentro del emulador, para provocar lo que no se puede provocar en el auténtico.
+## Las 26 comprobaciones pedidas
+
+«Real» usa el servicio auténtico. «Simulado» usa un GitHub o Hugging Face falso dentro del emulador, para provocar lo que no se puede provocar en el de verdad.
 
 | # | Comprobación | Resultado | Tipo |
 |---|---|---|---|
-| 1 | Conexión con GitHub público | Bien, sin cuenta | Real |
-| 2 | Repositorios nuevos | Bien: unos 1.600 guardados; retraso típico medido, entre 51 y 101 segundos | Real |
-| 3 | Versiones nuevas | Bien, también preliminares | Simulado |
-| 4 | APK | Bien: detectadas en proyectos reales; aviso de APK nueva o añadida tarde, simulado | Ambos |
-| 5 | Seguir desarrolladores | Alta real; aviso de repositorio nuevo, simulado | Ambos |
-| 6 | Filtros | Bien | Simulado |
-| 7 | Crecimiento de estrellas | Bien, con «Datos insuficientes» si faltan mediciones | Simulado |
-| 8 | Avisos sin duplicar | Bien | Simulado |
-| 9 | Primera vez sin avalancha | Bien: cero avisos. 60 proyectos de golpe dieron 3 avisos | Ambos |
-| 10 | Sin IA | Bien, con la clave borrada | Real |
-| 11 y 12 | Perder y recuperar la conexión | Bien: se apagó la red del emulador; ninguna consulta mientras tanto | Red real, GitHub simulado |
-| 13 | HTTP 403 y 429 | Bien: 6 sincronizaciones hicieron 1 consulta | Simulado |
-| 14 | Cuota agotada | Bien. También ocurrió con el GitHub real y esperó | Ambos |
-| 15 | Reinicio | Bien: el trabajo sigue programado. No se esperó a que se ejecutara después | Emulador |
-| 16 | Quitar el permiso de avisos | Bien: la APK final sigue abriendo y lo explica | Emulador |
-| 17 | Favoritos | Sobreviven a la limpieza y a la copia de seguridad | Emulador |
-| 18 | Actualizar desde tu versión | La base de datos 4 pasa a 5 conservando recuerdos y habilidades | Emulador |
-| 19 | Instrucciones maliciosas | Bien: la orden escondida en un README no llega a la IA y se señala | Simulado |
-| 20 | Límite de tokens | Bien: con el presupuesto agotado no sale ninguna petición | IA simulada |
-| 21 | Pantalla apagada | Bien, fuera del ahorro profundo de Android (Doze), que no se probó | Emulador |
-| 22 | Batería y memoria | Memoria y CPU medidas; **batería sin medir** | Parcial |
-| 23 | Análisis en español | El recorrido funciona; **la calidad con un modelo real no se probó** | IA simulada |
-| 24 | Instrucción para Claude | Bien, y sin gastar | Simulado |
-| 25 | Funciones anteriores | Las 53 pruebas previas pasan | Emulador |
+| 1 | Traducción automática al español | Bien: inglés y chino, con los nombres propios sin tocar. A veces es literal | Real |
+| 2 | Traducción sin conexión | Bien, una vez descargado el idioma | Emulador |
+| 3 | Búsqueda en GitHub | Bien, sin cuenta: unos 1.080 proyectos en la primera | Real |
+| 4 | Búsqueda en Hugging Face | Bien en sus 23 temas | Real |
+| 5 | Detección de modelos | Bien: distingue oficiales, cuantizaciones, ajustes y conversiones | Real |
+| 6 | Detección de APK | Bien. Leyó por dentro la de NEXUS (101 KB de 33.695) y la de HeliBoard (99 KB de 21.922) | Real |
+| 7 | Compatibilidad | Bien el cálculo. **Ningún modelo se ha ejecutado de verdad** | Emulador de 3 GB |
+| 8 | Clasificación personalizada | Bien | Simulado |
+| 9 | Top 10 | Bien, también en la APK final con proyectos reales | Ambos |
+| 10 | Comparador | Bien sin IA. La redacción con IA, solo con un proveedor simulado | Simulado |
+| 11 | Tendencias históricas | Bien: cada periodo usa una medición propia | Simulado |
+| 12 | Cero estrellas | Entran en Emergentes | Ambos |
+| 13 | Sin mediciones anteriores | Dice «datos insuficientes» y separa lo ganado desde la creación | Ambos |
+| 14 | Duplicados | Bien | Simulado |
+| 15 | Alertas repetidas | Bien: no se repiten | Simulado |
+| 16 | Primera sincronización | Bien, sin avalancha de avisos | Ambos |
+| 17 | Fallos de conexión | Bien. Además, si un servicio cae, los demás siguen | Red apagada en el emulador |
+| 18 | Límites de GitHub | Bien. También pasó con el GitHub real, y esperó | Ambos |
+| 19 | Consumo de tokens | 0 al buscar, traducir, puntuar, comparar y avisar | Emulador |
+| 20 | Protección de credenciales | Bien: cifradas y fuera de la copia, los registros y el código | Emulador |
+| 21 | Pantalla apagada | Bien. El ahorro profundo de Android (Doze) no se probó | Emulador |
+| 22 | Reinicio | Bien: los trabajos siguen programados | Emulador, APK final |
+| 23 | Migración | La base de datos pasa a la versión 6 con proyectos, favoritos, memoria y habilidades. **No se instaló la 0.6.70 encima de tu 0.5.57** | Emulador |
+| 24 | Funciones anteriores | Sus pruebas pasan | Emulador |
+| 25 | 1.000 y 10.000 resultados | Bien; tiempos abajo | Emulador |
+| 26 | Memoria y batería | Memoria medida; **batería sin medir** | Parcial |
 
-Otras fuentes con su servicio real: Hugging Face, F-Droid, GitLab, Hacker News y cuatro RSS respondieron. **Codeberg rechazó siempre** al servidor de pruebas por
-cuota. La traducción en el teléfono funcionó. El permiso opcional de GitHub y los resúmenes redactados por IA están sin probar.
+## Estado de cada función
+
+**Verificado con servicios reales:** GitHub, Hugging Face, F-Droid, GitLab, Hacker News, siete canales RSS, buscador único, traducción y lectura de APK por partes.
+
+**Verificado solo en emulador, con datos simulados:** avisos con sus botones, temas críticos, seguimientos, comparador, perfil de intereses, copia de seguridad, instrucción para
+Claude Code y órdenes escritas.
+
+**Implementado, sin verificar:**
+
+- Codeberg: rechazó siempre al servidor de pruebas.
+- Hacer una foto con la cámara desde el asistente visual. Leer una imagen ya guardada sí se probó.
+- Calidad de la redacción de la IA con un modelo auténtico.
+
+**Pendiente en tu Samsung:** actualizar encima de tu versión, órdenes dictadas, avisos con la pantalla bloqueada durante horas, batería y ejecutar un modelo que
+aparezca en verde.
+
+**Requiere credenciales tuyas:** clave de OpenUncensored para los análisis; permiso de solo lectura de GitHub, opcional, para tener más cuota. La API de Product Hunt necesita cuenta
+propia: se usa su canal público en su lugar.
 
 ## Consumo medido
 
@@ -50,19 +72,21 @@ En los emuladores de Android 14, 15 y 16, con la variante de pruebas, sin optimi
 
 | | Medida |
 |---|---|
-| Tokens de buscar, medir, puntuar y avisar | 0 |
-| Consultas por sincronización periódica | 14 |
-| Duración de cada una | Entre 12 y 19 segundos |
-| CPU de cada una | Entre 0,8 y 2,5 segundos (en la 0.5.52, entre 9 y 34) |
-| Datos de cada una | Entre 128 y 347 KB |
-| Datos al día en modo Normal (cálculo) | Entre 6 y 17 MB |
+| Tokens de buscar, traducir, puntuar, comparar y avisar | 0 |
+| Consultas por búsqueda periódica | Entre 8 y 16 |
+| Duración de cada una | Entre 10 y 19 segundos |
+| CPU de cada una | Entre 1,0 y 3,2 segundos |
+| Datos recibidos en cada una | Entre 72 y 399 KB |
+| Datos al día en modo Normal (cálculo) | Entre 4 y 20 MB |
 | Primera búsqueda completa | Unos 2 minutos |
-| Base de datos tras la primera búsqueda | 2,1 MB |
-| Memoria antes y después de la primera búsqueda | De 245 a 254 MB, de 211 a 219 y de 259 a 273 |
-| Tamaño de la APK | 34,5 MB; la 0.4.48 ocupaba 17,1. La diferencia es sobre todo la traducción en el teléfono |
+| Retraso típico entre que se crea un proyecto y NEXUS lo ve | Entre 48 y 74 segundos, buscando en ese momento |
+| Base de datos | 1,8 MB tras la primera búsqueda; 5 MB con 10.000 proyectos |
+| Abrir la lista con 10.000 proyectos | Entre 6 y 8 ms |
+| Buscar una palabra entre 10.000 | Entre 9 y 14 ms |
+| Buscar con palabras normales entre 10.000 | Entre 0,6 y 0,8 segundos |
+| Top 10 entre 10.000 | Entre 0,3 y 0,4 segundos |
+| Memoria con 10.000 proyectos | Entre 345 y 395 MB |
+| Tamaño de la APK | 36,4 MB |
 | Batería | Sin medir: hace falta un teléfono real |
 
-La mejora de CPU mezcla dos causas: el cálculo es unas 11 veces más rápido (de 1.590 a 145 ms con 1.558 proyectos en una computadora) y el servidor de pruebas también es
-más rápido.
-
-Un resumen rápido de prueba envía unos 600 tokens y recibe hasta 250. El coste depende del modelo, y NEXUS lo enseña antes de gastar.
+Los datos no incluyen los idiomas de traducción, que se descargan una vez.
