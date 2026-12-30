@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 30 de diciembre de 2026, versión 0.5.
+Estado al 30 de diciembre de 2026, versión 0.6.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
@@ -25,7 +25,7 @@ clave real · ⬜ pendiente
 
 ## Radar de proyectos
 
-Lo marcado con ✅ se comprobó en Android 14, 15 y 16 emulados, versión 0.5.57. Detalle en docs/INFORME_RADAR.md.
+Detalle de lo comprobado en docs/INFORME_RADAR.md.
 
 - ✅ Encuentra proyectos recién creados en GitHub, sin cuenta ni IA. Probado contra el servicio real
 - ✅ Hugging Face, F-Droid, GitLab, Hacker News y RSS, también con sus servicios reales
@@ -40,12 +40,29 @@ Lo marcado con ✅ se comprobó en Android 14, 15 y 16 emulados, versión 0.5.57
 - ✅ Aprende de tus marcas solo si lo autorizas, y se puede borrar
 - ✅ Órdenes en lenguaje natural como herramientas del asistente
 - ✅ Trabajo periódico con la pantalla apagada; sigue programado tras reiniciar
-- ✅ Traducción gratuita dentro del teléfono, opcional
+- ✅ Traducción gratuita dentro del teléfono, activada de fábrica; funciona sin conexión tras descargar el idioma
 - 🧪 Resúmenes por plantilla y su programación; la redacción con IA está sin probar
 - 🟡 Consumo de batería en tu Samsung: un emulador no lo mide
 - 🟡 Permiso opcional de GitHub: implementado, sin probar con uno real
 - ⬜ Avisos push: diseñados en docs/RADAR_PUSH.md, sin servidor ni Firebase
-- ⬜ Product Hunt: exige cuenta y permiso propios
+- ✅ Product Hunt por su canal público (RSS). Su API exige cuenta y clave propias: sin usar
+
+### Radar 2.0
+
+- ✅ Emergentes: lo creado en los últimos minutos, horas o días, también con cero estrellas, y cuánto tardó NEXUS en verlo
+- ✅ Tendencias solo con mediciones propias, con gráfico; lo ganado desde la creación se muestra aparte
+- ✅ Modelos IA de Hugging Face, con su origen, tamaño real y si caben en tu teléfono. No descarga ninguno
+- ✅ APK: lee manifiesto y certificado descargando unos 100 KB, sin bajar ni instalar la aplicación
+- ✅ Para ti: diez recomendaciones por categoría, con ocho puntuaciones independientes y su explicación
+- ✅ Comparador de dos a cinco proyectos con «¿Cuál me conviene?», sin IA
+- 🟡 Comparación redactada por IA: solo probada con un proveedor simulado
+- ✅ NEXUS LAB: qué proyectos mejorarían esta aplicación, con instrucción para Claude Code
+- ✅ Temas críticos, avisos por tipo y botones Abrir, Analizar y Silenciar
+- ✅ Buscador único con palabras normales, en lo guardado y en internet
+- ✅ Perfil de intereses visible, que se puede exportar y borrar
+- 🧪 Rendimiento con 10.000 proyectos guardados: también medido en Android emulado
+- 🟡 Compatibilidad calculada para tu Samsung de 8 GB: el cálculo está probado, pero ningún modelo se ha ejecutado en él
+- ⬜ Ejecutar modelos dentro de NEXUS: fuera de este encargo
 
 ## Aprender por demostración
 

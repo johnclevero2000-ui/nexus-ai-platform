@@ -153,7 +153,7 @@ internal fun Emerging(graph: AppGraph, settings: RadarSettings, show: (Long) -> 
                 r.latency()?.takeIf { it >= 0 }?.let { Hint("NEXUS tardó ${Ago.text(it)} en descubrirlo") }
             } }
         }
-        if (l.isNotEmpty()) item { Hint("${l.size} proyectos.") }
+        if (l.isNotEmpty()) item { Hint(if (l.size == 1) "1 proyecto." else "${l.size} proyectos.") }
     }
 }
 private val UNITS = listOf("minutos" to 60_000L, "horas" to 3_600_000L, "días" to RadarFilter.DAY)

@@ -119,10 +119,13 @@ class RadarDeviceTest {
     /** Android publica los avisos en segundo plano: tardan un instante en aparecer en la lista. */
     private fun notes(n: Int): List<android.service.notification.StatusBarNotification> { for (i in 1..50) { if (notes.size >= n) break; Thread.sleep(100) }; return notes }
 
+    private fun look(s: androidx.test.uiautomator.BySelector) = run { fresh(); device.findObject(s) }
+    /** Espera mirando siempre la pantalla de verdad, no la copia que guarda UiAutomator. */
+    private fun seen(s: androidx.test.uiautomator.BySelector, ms: Long): androidx.test.uiautomator.UiObject2? { val end = System.currentTimeMillis() + ms; while (true) { look(s)?.let { return it }; if (System.currentTimeMillis() > end) return null; Thread.sleep(150) } }
     private fun shell(c: String) = device.executeShellCommand(c)
     private fun shot(name: String) { Thread.sleep(900); fresh(); shell("screencap -p /sdcard/nexus-shots/$name.png") }
     private fun log(t: String) = Log.i("NEXUS-TEST", t)
-    private fun find(text: String, ms: Long = 15_000) = device.wait(Until.findObject(By.text(text)), ms) ?: lost("No apareció «$text»")
+    private fun find(text: String, ms: Long = 15_000) = seen(By.text(text), ms) ?: lost("No apareció «$text»")
     /** Al fallar, deja constancia de lo que había en pantalla. */
     private fun lost(why: String): Nothing { runCatching { shot("fallo-" + Thread.currentThread().stackTrace.first { it.methodName.matches(Regex("[rs]\\d\\d_.*")) || it.className.contains(Regex("[rs]\\d\\d_")) }.let { Regex("[rs]\\d\\d").find(it.className.substringAfterLast('.') + it.methodName)!!.value }) }
         fresh(); log("EN PANTALLA: " + runCatching { device.findObjects(By.textContains("")).mapNotNull { it.text }.filter { it.isNotBlank() }.joinToString(" | ").take(1_500) }.getOrElse { "$it" }); error(why) }
@@ -131,12 +134,11 @@ class RadarDeviceTest {
     /** Baja por la pantalla hasta ver el texto. */
     private fun seek(text: String): androidx.test.uiautomator.UiObject2 {
         // La pantalla puede estar cambiando: se espera antes de mover nada, o se pasaría de largo. Si no está hacia abajo, se vuelve a subir.
-        device.wait(Until.findObject(By.text(text)), 2_000)
+        seen(By.text(text), 2_000)
         val x = device.displayWidth / 2; val h = device.displayHeight
         for (i in 1..90) {
             // UiAutomator guarda una copia de la pantalla que con Compose se queda vieja: sin vaciarla no ve lo que aparece al deslizar.
-            fresh()
-            try { device.findObject(By.text(text))?.let { if (it.visibleBounds.height() > 5) { if (i == 1) return it; Thread.sleep(300); fresh(); return device.findObject(By.text(text)) ?: return@let } } } catch (e: androidx.test.uiautomator.StaleObjectException) { continue }
+            try { look(By.text(text))?.let { if (it.visibleBounds.height() > 5) { if (i == 1) return it; Thread.sleep(300); fresh(); return look(By.text(text)) ?: return@let } } } catch (e: androidx.test.uiautomator.StaleObjectException) { continue }
             // El dedo se queda quieto antes de soltar: sin eso la lista sale lanzada y se salta lo de en medio.
             val from = android.graphics.Point(x, h * (if (i <= 45) 78 else 42) / 100); val to = android.graphics.Point(x, h * (if (i <= 45) 42 else 78) / 100)
             if (i == 46) shot("medio-" + text.lowercase().replace(Regex("[^a-z]+"), "-").take(20))
@@ -276,7 +278,7 @@ class RadarDeviceTest {
         for (x in listOf("Similar a PixelBoard: ana/smart-keys", "Teclado con IA para Android", "4 ★", "Kotlin", "con APK", "GitHub", "/100", "minutos")) assertTrue("$x en $text", x in text)
         assertEquals(listOf("Guardar", "Seguir", "Más"), n.actions.map { "${it.title}" })
         n.actions[2].actionIntent.send(); val more = runBlocking { withTimeout(8_000) { while (notes.singleOrNull()?.notification?.actions?.get(0)?.title != "Abrir") delay(100); notes.single().notification } }; assertEquals(listOf("Abrir", "Analizar", "Silenciar"), more.actions.map { "${it.title}" }); log("RADAR SIMULADO «Más» → ${more.actions.map { it.title }}")
-        device.openNotification(); assertNotNull("se ve en el panel de avisos", device.wait(Until.findObject(By.textContains("smart-keys")), 15_000)); shot("s01-aviso"); device.pressHome()
+        device.openNotification(); assertNotNull("se ve en el panel de avisos", seen(By.textContains("smart-keys"), 15_000)); shot("s01-aviso"); device.pressHome()
         n.actions[0].actionIntent.send(); runBlocking { withTimeout(8_000) { while (dao.mark(dao.repo("GITHUB", "2")!!.id)?.favorite != true) delay(100) } }
         context.getSystemService(NotificationManager::class.java).cancelAll()
         repeat(2) { later(); sync(Trigger.PERIODIC) }
@@ -292,7 +294,7 @@ class RadarDeviceTest {
         notes(3)
         log("RADAR SIMULADO 60 proyectos de golpe → ${notes.size} avisos: ${notes.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE) }}")
         assertTrue(notes.size in 2..4)
-        device.openNotification(); assertNotNull(device.wait(Until.findObject(By.textContains("proyectos más para ti")), 15_000)); shot("s02-agrupados"); device.pressHome()
+        device.openNotification(); assertNotNull(seen(By.textContains("proyectos más para ti"), 15_000)); shot("s02-agrupados"); device.pressHome()
     }
 
     @Test fun s03_versionesYApkDeLoQueSigues() = runBlocking {
@@ -352,9 +354,9 @@ class RadarDeviceTest {
         listOf(25L to 10, 7L to 22).forEach { (ago, s) -> dao.insert(RadarSnapshot(repoId = id, at = now - ago * h, stars = s, forks = 0)) }
         later(); graph.radar.search(listOf("agent"))
         openRadar(); press("Tendencias")
-        assertNotNull(device.wait(Until.findObject(By.textContains("+30 ★ en 24 horas")), 10_000)); assertNull("sin mediciones no entra en la clasificación", device.findObject(By.text("quieto")))
+        assertNotNull(seen(By.textContains("+30 ★ en 24 horas"), 10_000)); assertNull("sin mediciones no entra en la clasificación", look(By.text("quieto")))
         shot("s06-tendencias")
-        press("cohete"); seek("Crecimiento medido"); seek("Últimos 7 días"); assertNotNull("siete días sin medir", device.findObject(By.text("Datos insuficientes"))); shot("s06-detalle")
+        press("cohete"); seek("Crecimiento medido"); seek("Últimos 7 días"); assertNotNull("siete días sin medir", look(By.text("Datos insuficientes"))); shot("s06-detalle")
     }
 
     @Test fun s07_403Y429SinInsistir() {
@@ -404,7 +406,7 @@ class RadarDeviceTest {
         assertTrue("${v.data.risk}", v.data.risk.level == RiskLevel.REVIEW && v.data.risk.signals.any { "órdenes a una IA" in it } && v.data.risk.signals.any { "SMS" in it })
         val spent = graph.dao.costOf(RadarSettings.ROLE, 0)
         shell("am start -W -n com.nexus.os/.MainActivity --el radar $id --ez analizar true")
-        find("Analizar con IA"); assertNotNull(device.wait(Until.findObject(By.textContains("Coste máximo: US$")), 15_000)); shot("s10-coste"); assertTrue("nada se gasta antes de confirmar", provider.chats.isEmpty())
+        find("Analizar con IA"); assertNotNull(seen(By.textContains("Coste máximo: US$"), 15_000)); shot("s10-coste"); assertTrue("nada se gasta antes de confirmar", provider.chats.isEmpty())
         press("Analizar")
         withTimeout(15_000) { while (dao.analysis(id, "RAPIDO") == null) delay(100) }
         val sent = provider.chats.single()
@@ -456,7 +458,7 @@ class RadarDeviceTest {
         provider.answer = { "Te conviene probarlo: es un teclado sencillo." }
         assertTrue("Te conviene" in say("Analiza este repositorio y dime si me conviene")); assertEquals(1, provider.chats.size)
         say("Busca proyectos de IA publicados hoy"); assertTrue("1. " in say("Compara estos tres proyectos"))
-        shot("s12-ordenes"); seek("Ver en Radar").click(); assertNotNull(device.wait(Until.findObject(By.text("Ver todo el radar")), 8_000)); shot("s12-en-radar")
+        shot("s12-ordenes"); seek("Ver en Radar").click(); assertNotNull(seen(By.text("Ver todo el radar"), 8_000)); shot("s12-en-radar")
     }
 
     @Test fun s13_segundoPlanoConLaPantallaApagada() = runBlocking {
@@ -517,8 +519,8 @@ class RadarDeviceTest {
         repeat(12) { world.add(200 + it, "ana$it/proyecto$it", "Open source AI keyboard and agent for Android number $it", stars = it * 7) }; warm(); assertEquals(12, runBlocking { dao.repoCount() }); openRadar()
         fun name(t: String) = "s17-" + t.lowercase().replace(' ', '-').replace("é", "e").replace("ó", "o").replace("á", "a")
         // Las diez principales están a la vista sin deslizar nada.
-        for (t in listOf("Para ti", "Emergentes", "Tendencias", "Modelos IA", "APK", "NEXUS LAB", "Favoritos", "Buscar", "Inicio", "Más")) { val b = device.wait(Until.findObject(By.text(t)), 4_000) ?: error("falta la pestaña $t"); assertTrue("$t se ve entera", b.visibleBounds.left >= 0 && b.visibleBounds.right <= device.displayWidth); b.click(); Thread.sleep(900); shot(name(t)); assertNotNull(device.findObject(By.pkg("com.nexus.os"))) }
-        for (t in listOf("Recién publicados", "Inteligencia artificial", "Android", "Comparar", "Desarrolladores", "Seguimientos", "Mis radares", "Historial", "Mi perfil de intereses", "Configuración")) { press("Más"); seek(t).click(); Thread.sleep(800); shot(name(t)); assertNotNull(device.findObject(By.pkg("com.nexus.os"))) }
+        for (t in listOf("Para ti", "Emergentes", "Tendencias", "Modelos IA", "APK", "NEXUS LAB", "Favoritos", "Buscar", "Inicio", "Más")) { val b = seen(By.text(t), 4_000) ?: error("falta la pestaña $t"); assertTrue("$t se ve entera", b.visibleBounds.left >= 0 && b.visibleBounds.right <= device.displayWidth); b.click(); Thread.sleep(900); shot(name(t)); assertNotNull(look(By.pkg("com.nexus.os"))) }
+        for (t in listOf("Recién publicados", "Inteligencia artificial", "Android", "Comparar", "Desarrolladores", "Seguimientos", "Mis radares", "Historial", "Mi perfil de intereses", "Configuración")) { press("Más"); seek(t).click(); Thread.sleep(800); shot(name(t)); assertNotNull(look(By.pkg("com.nexus.os"))) }
         seek("Fuentes"); shot("s17-fuentes"); seek("Cuenta de GitHub (opcional)")
         shell("am start -W -n com.nexus.os/.MainActivity --el radar 0"); find("Buscar ahora")
     }
@@ -566,13 +568,13 @@ class RadarDeviceTest {
         TestApp.fakeRadar = null; dao.allSources().filter { it.kind != "RSS" }.forEach { dao.save(it.copy(enabled = true)) }
         for (q in listOf("Teclados con inteligencia artificial", "Modelos GGUF para 8 GB de RAM", "Proyectos publicados hace menos de una hora", "Aplicaciones Android con IA sin root")) { later(); val a = com.nexus.os.core.radar.Ask.parse(q); val r = runCatching { graph.radar.search(a) }; val o = r.getOrNull(); log("RADAR REAL búsqueda «$q» → ${a.notes} → ${o?.counts} ${o?.notes} ${r.exceptionOrNull()?.message.orEmpty()}; en mi radar: ${graph.radar.local(a).take(4).map { "${it.repo.fullName} (${it.repo.source})" }}") }
         assertTrue("al menos tres fuentes", dao.best("", 0, false, 2_000).map { it.source }.distinct().size >= 3); assertTrue(provider.chats.isEmpty())
-        openRadar(); press("Buscar"); device.findObject(By.clazz("android.widget.EditText")).text = "Teclados con inteligencia artificial"; press("BUSCAR EN MI RADAR"); Thread.sleep(2_500); shot("r07-buscar")
+        openRadar(); press("Buscar"); look(By.clazz("android.widget.EditText")).text = "Teclados con inteligencia artificial"; press("BUSCAR EN MI RADAR"); Thread.sleep(2_500); shot("r07-buscar")
     }
 
     @Test fun s20_emergentes() {
         world.add(1, "a/bebe", "AI keyboard for Android", stars = 0, minutesAgo = 3); world.add(2, "b/rapido", "Android gui agent offline", stars = 90, minutesAgo = 60 * 20); world.add(3, "c/viejo", "AI keyboard for Android", stars = 3, minutesAgo = 60 * 24 * 12); warm()
-        openRadar(); press("Emergentes"); assertNotNull("sin estrellas también entra", device.wait(Until.findObject(By.text("bebe")), 8_000)); shot("s20-emergentes")
-        press("5 min"); Thread.sleep(800); assertNotNull(device.wait(Until.findObject(By.text("bebe")), 5_000)); assertNull(device.findObject(By.text("rapido"))); assertNull("más de siete días no es emergente", device.findObject(By.text("viejo")))
+        openRadar(); press("Emergentes"); assertNotNull("sin estrellas también entra", seen(By.text("bebe"), 8_000)); shot("s20-emergentes")
+        press("5 min"); Thread.sleep(800); assertNotNull(seen(By.text("bebe"), 5_000)); assertNull(look(By.text("rapido"))); assertNull("más de siete días no es emergente", look(By.text("viejo")))
         seek("NEXUS tardó 3 minutos en descubrirlo"); shot("s20-cinco-minutos")
     }
 
@@ -587,7 +589,7 @@ class RadarDeviceTest {
         assertEquals("la cuantización no se anuncia como modelo nuevo", "NEW_QUANT", dao.newsSince(0).first { it.title == "ana/Qwen9-1B-GGUF" }.type)
         // Volver a verlos no olvida los tamaños ya consultados.
         val size = by.getValue("ana/Qwen9-1B-GGUF").model.files; later(); sync(); assertEquals(size, dao.model(by.getValue("ana/Qwen9-1B-GGUF").repo.id)!!.files)
-        openRadar(); press("Modelos IA"); assertNotNull(device.wait(Until.findObject(By.text("Qwen9-1B")), 8_000)); shot("s21-modelos"); press("Heretic"); Thread.sleep(900); assertNotNull(device.wait(Until.findObject(By.textContains("Gigante")), 5_000)); assertNull(device.findObject(By.text("Qwen9-1B")))
+        openRadar(); press("Modelos IA"); assertNotNull(seen(By.text("Qwen9-1B"), 8_000)); shot("s21-modelos"); press("Heretic"); Thread.sleep(900); assertNotNull(seen(By.textContains("Gigante"), 5_000)); assertNull(look(By.text("Qwen9-1B")))
         shell("am start -W -n com.nexus.os/.MainActivity --el radar ${by.getValue("ana/Qwen9-1B-GGUF").repo.id}"); seek("Memoria de la conversación"); shot("s21-compatibilidad"); seek("Archivos del modelo"); shot("s21-archivos")
         val d = graph.probe.profile(); log("RADAR teléfono: $d, clase ${d.ramClass} GB"); assertTrue(d.ram > 500_000_000 && d.abis.isNotEmpty() && d.sdk >= 34)
     }
@@ -601,7 +603,7 @@ class RadarDeviceTest {
         world.add(3, "a/nueva", "Android launcher with AI agent", minutesAgo = 4); world.releases["a/nueva"] = world.release(9, "v1", System.currentTimeMillis(), "nueva-arm64-v8a.apk", "nueva-x86.apk")
         later(); sync(Trigger.PERIODIC); assertEquals(2, dao.freshApks(day).first()); val kinds = dao.newsSince(0).filter { "APK" in it.type }.associate { it.title to it.type }; log("RADAR SIMULADO APK: $kinds"); assertEquals("FOUND_APK", kinds["a/antigua v1"]); assertEquals("NEW_APK", kinds["a/nueva v1"])
         val asked = world.asked.count { "/releases" in it }; later(); sync(Trigger.PERIODIC); assertEquals("no se vuelve a preguntar por lo ya revisado", asked, world.asked.count { "/releases" in it })
-        openRadar(); press("APK"); assertNotNull(device.wait(Until.findObject(By.text("nueva-arm64-v8a.apk")), 8_000)); shot("s22-apk"); assertNotNull(device.findObject(By.text("NUEVA HOY"))); seek("Descargar desde la fuente original").click(); find("Abrir en el navegador"); shot("s22-descarga"); press("Cancelar")
+        openRadar(); press("APK"); assertNotNull(seen(By.text("nueva-arm64-v8a.apk"), 8_000)); shot("s22-apk"); assertNotNull(look(By.text("NUEVA HOY"))); seek("Descargar desde la fuente original").click(); find("Abrir en el navegador"); shot("s22-descarga"); press("Cancelar")
     }
 
     @Test fun s23_loMejorSinRepetir() = runBlocking {
@@ -610,13 +612,13 @@ class RadarDeviceTest {
         // Se simula que esa lista fue la de ayer.
         val day = com.nexus.os.ai.AiEngine.startOfDay(); dao.insert(dao.top(k.name, day).map { it.copy(day = day - 86_400_000L) }); val b = graph.radar.top(k).map { it.first.id }
         log("RADAR SIMULADO Top 10: ${a.count { it in b }} repetidos de un día para otro"); assertTrue(b.count { it in a } <= 3)
-        openRadar(); press("Para ti"); press("Android"); assertNotNull(device.wait(Until.findObject(By.textStartsWith("1. ")), 10_000)); shot("s23-top"); assertTrue(provider.chats.isEmpty())
+        openRadar(); press("Para ti"); press("Android"); assertNotNull(seen(By.textStartsWith("1. "), 10_000)); shot("s23-top"); assertTrue(provider.chats.isEmpty())
     }
 
     @Test fun s24_comparador() = runBlocking {
         agent(); world.add(61, "b/otro", "GUI agent for Android", stars = 300, license = ""); world.releases["ana/gui-agent"] = world.release(1, "v1", System.currentTimeMillis(), "a-arm64.apk"); val ids = listOf(dao.repo("GITHUB", "60")!!.id, graph.radar.fetch("b/otro").id)
-        graph.radarCompare.value = ids; openRadar(); press("Comparar"); find("¿CUÁL ME CONVIENE?"); assertNotNull(device.wait(Until.findObject(By.text("Licencia")), 20_000)); shot("s24-tabla"); press("¿CUÁL ME CONVIENE?"); assertNotNull(device.wait(Until.findObject(By.textContains("gui-agent")), 5_000)); shot("s24-consejo"); assertTrue("la recomendación no gasta", provider.chats.isEmpty())
-        press("Pedir también la opinión de la IA"); assertNotNull(device.wait(Until.findObject(By.textContains("Coste máximo: US$")), 10_000)); assertTrue("avisa del coste antes", provider.chats.isEmpty()); press("Cancelar")
+        graph.radarCompare.value = ids; openRadar(); press("Comparar"); find("¿CUÁL ME CONVIENE?"); assertNotNull(seen(By.text("Licencia"), 20_000)); shot("s24-tabla"); press("¿CUÁL ME CONVIENE?"); assertNotNull(seen(By.textContains("gui-agent"), 5_000)); shot("s24-consejo"); assertTrue("la recomendación no gasta", provider.chats.isEmpty())
+        press("Pedir también la opinión de la IA"); assertNotNull(seen(By.textContains("Coste máximo: US$"), 10_000)); assertTrue("avisa del coste antes", provider.chats.isEmpty()); press("Cancelar")
     }
 
     @Test fun s25_diezMilProyectos() = runBlocking {
@@ -635,7 +637,7 @@ class RadarDeviceTest {
 
     @Test fun s26_nexusLabYPerfil() = runBlocking {
         agent(); world.add(62, "c/ocr", "Offline OCR library, android app included", stars = 5); warm(); graph.radarSettings.update { it.copy(learning = true) }; graph.radar.mark(dao.repo("GITHUB", "62")!!.id, Mark.LIKE)
-        openRadar(); press("NEXUS LAB"); assertNotNull(device.wait(Until.findObject(By.text("ocr")), 8_000)); shot("s26-lab"); press("GENERAR INSTRUCCIÓN PARA CLAUDE CODE"); find("Instrucción para Claude Code", 20_000); shot("s26-instruccion"); press("Cerrar")
+        openRadar(); press("NEXUS LAB"); assertNotNull(seen(By.text("ocr"), 8_000)); shot("s26-lab"); press("GENERAR INSTRUCCIÓN PARA CLAUDE CODE"); find("Instrucción para Claude Code", 20_000); shot("s26-instruccion"); press("Cerrar")
         press("Más"); seek("Mi perfil de intereses").click(); Thread.sleep(800); shot("s26-perfil"); val t = graph.radarProfile(); assertTrue(t, "c/ocr" in t && "\"peso\"" in t); assertFalse("ou-clave" in t)
         val b = graph.radarAnalyst.review(dao.repo("GITHUB", "60")!!.id).data; assertTrue("${b.references}", b.references.any { "c".repeat(40) in it }); assertTrue(b.brief!!.problem.isNotEmpty())
     }
