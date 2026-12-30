@@ -538,6 +538,8 @@ class RadarDeviceTest {
     @Test fun r05_realHuggingFace() = runBlocking {
         TestApp.fakeRadar = null
         val seen = mutableListOf<com.nexus.os.core.radar.Found>(); var failed = 0
+        // Hugging Face también limita la dirección compartida del servidor de pruebas: se espera a que se renueve.
+        for (i in 1..4) { val e = runCatching { graph.radar.sources.models(com.nexus.os.core.radar.Models.TOPICS.first().params) }.exceptionOrNull() ?: break; log("RADAR REAL Hugging Face, espera $i: ${e.message}"); if (i == 4) assumeTrue("Hugging Face no atendió: ${e.message}", false); delay(65_000) }
         for (t in com.nexus.os.core.radar.Models.TOPICS) { val r = runCatching { graph.radar.sources.models(t.params) }; if (r.isFailure) failed++; seen += r.getOrDefault(emptyList()); log("RADAR REAL modelos «${t.label}»: ${r.getOrNull()?.let { l -> "${l.size}, ${l.count { it.model!!.files.isNotEmpty() }} con archivos, ${l.count { it.model!!.paramsMeasured }} con parámetros medidos; ${l.take(2).map { "${it.project.fullName} [${it.model!!.lineage}]" }}" } ?: r.exceptionOrNull()?.message}") }
         assertTrue("fallaron $failed", failed <= 3); assertTrue(seen.size > 150)
         assertTrue("hay lanzamientos oficiales y cuantizaciones, y no se confunden", seen.any { it.model!!.lineage == com.nexus.os.core.radar.Lineage.OFFICIAL } && seen.any { it.model!!.lineage == com.nexus.os.core.radar.Lineage.QUANT })
@@ -589,7 +591,7 @@ class RadarDeviceTest {
         assertEquals("la cuantización no se anuncia como modelo nuevo", "NEW_QUANT", dao.newsSince(0).first { it.title == "ana/Qwen9-1B-GGUF" }.type)
         // Volver a verlos no olvida los tamaños ya consultados.
         val size = by.getValue("ana/Qwen9-1B-GGUF").model.files; later(); sync(); assertEquals(size, dao.model(by.getValue("ana/Qwen9-1B-GGUF").repo.id)!!.files)
-        openRadar(); press("Modelos IA"); assertNotNull(seen(By.text("Qwen9-1B"), 8_000)); shot("s21-modelos"); press("Heretic"); Thread.sleep(900); assertNotNull(seen(By.textContains("Gigante"), 5_000)); assertNull(look(By.text("Qwen9-1B")))
+        openRadar(); press("Modelos IA"); find("MODELOS IA"); shot("s21-modelos"); seek("Qwen9-1B"); seek("Heretic").click(); Thread.sleep(900); seek("Gigante-70B-heretic-GGUF"); assertNull("el filtro quita los demás", look(By.text("Qwen9-1B")))
         shell("am start -W -n com.nexus.os/.MainActivity --el radar ${by.getValue("ana/Qwen9-1B-GGUF").repo.id}"); seek("Memoria de la conversación"); shot("s21-compatibilidad"); seek("Archivos del modelo"); shot("s21-archivos")
         val d = graph.probe.profile(); log("RADAR teléfono: $d, clase ${d.ramClass} GB"); assertTrue(d.ram > 500_000_000 && d.abis.isNotEmpty() && d.sdk >= 34)
     }

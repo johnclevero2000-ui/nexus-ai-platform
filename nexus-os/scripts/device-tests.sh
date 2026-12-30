@@ -42,7 +42,8 @@ for i in $(seq 1 10); do
   echo "Aviso de «no responde» de $p: se cierra"; adb shell am force-stop "$p"; sleep 4
 done
 adb logcat -c
-adb shell am instrument --no-hidden-api-checks -w -r ${SOLO:+-e class "$SOLO"} com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
+# Si el emulador se queda colgado se corta aquí, para que quede el registro en vez de agotar el tiempo del servidor.
+timeout 4200 adb shell am instrument --no-hidden-api-checks -w -r ${SOLO:+-e class "$SOLO"} com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 # Con el emulador cargado, alguna prueba falla por un instante. Hasta tres se repiten una sola vez, a la vista: lo que falle dos veces cuenta como fallo.
 fallidas=$(python3 - "$out/resultado.txt" <<'P'
 import re, sys

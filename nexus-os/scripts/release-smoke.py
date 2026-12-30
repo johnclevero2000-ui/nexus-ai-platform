@@ -77,6 +77,17 @@ for _ in range(20):
     time.sleep(8)
 print("Radar terminado:", [n.get("text") for n in nodes() if n.get("text")][:24])
 adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-radar.png")
+# Las pestañas nuevas, también en la APK optimizada: R8 puede romper lo que la variante de pruebas no enseña.
+for pestana, señal in [("Para ti", "~^LO MEJOR PARA TI"), ("Emergentes", "EMERGENTES"), ("Tendencias", "~Buscar en esta lista|Todavía no hay mediciones|desde que se creó"), ("Modelos IA", "MODELOS IA"), ("APK", "APK ENCONTRADAS"), ("NEXUS LAB", "~^Tecnologías que podrían"), ("Buscar", "BUSCAR EN MI RADAR")]:
+    tap(pestana)
+    print(f"Pestaña {pestana}:", find(señal)[1])
+    adb("shell", "screencap", "-p", f"/sdcard/nexus-shots/final-{pestana.lower().replace(' ', '-')}.png")
+# Una ficha de un proyecto real, con su explicación y su compatibilidad.
+adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity", "--el", "radar", "1")
+print("Ficha:", find("Volver al radar")[1], "·", find("~^Fuente: ")[1])
+adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-ficha.png")
+tap("Volver al radar")
+tap("Más")
 tap("Recién publicados")
 time.sleep(2)
 print("Radar recientes:", [n.get("text") for n in nodes() if n.get("text")][12:30])
