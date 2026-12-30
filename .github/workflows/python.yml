@@ -1,0 +1,27 @@
+# Compilación de prueba creada por NEXUS CODE. Sin secretos y con permiso de solo lectura: no firma ni publica.
+name: Python
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: if [ -s requirements.txt ]; then pip install -r requirements.txt; fi
+      - run: python -m compileall -q .
+      - run: python -m unittest discover -s tests -v
