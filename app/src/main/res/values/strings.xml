@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mi Áp  1</string>
+    <string name="add">Sumar uno</string>
+    <string name="reset">Empezar de cero</string>
+</resources>
