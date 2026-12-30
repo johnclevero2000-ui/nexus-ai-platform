@@ -122,14 +122,23 @@ class RadarDeviceTest {
     private fun shell(c: String) = device.executeShellCommand(c)
     private fun shot(name: String) { Thread.sleep(900); shell("screencap -p /sdcard/nexus-shots/$name.png") }
     private fun log(t: String) = Log.i("NEXUS-TEST", t)
-    private fun find(text: String, ms: Long = 15_000) = device.wait(Until.findObject(By.text(text)), ms) ?: error("No apareció «$text»")
+    private fun find(text: String, ms: Long = 15_000) = device.wait(Until.findObject(By.text(text)), ms) ?: lost("No apareció «$text»")
+    /** Al fallar, deja constancia de lo que había en pantalla. */
+    private fun lost(why: String): Nothing { runCatching { shot("fallo-" + Thread.currentThread().stackTrace.first { it.methodName.matches(Regex("[rs]\\d\\d_.*")) || it.className.contains(Regex("[rs]\\d\\d_")) }.let { Regex("[rs]\\d\\d").find(it.className.substringAfterLast('.') + it.methodName)!!.value }) }
+        log("EN PANTALLA: " + runCatching { device.findObjects(By.textContains("")).mapNotNull { it.text }.filter { it.isNotBlank() }.joinToString(" | ").take(1_500) }.getOrElse { "$it" }); error(why) }
     private fun press(text: String) { for (i in 1..4) try { return find(text).click() } catch (e: androidx.test.uiautomator.StaleObjectException) { Thread.sleep(250) }; error("«$text» no se dejó pulsar") }
     /** Baja por la pantalla hasta ver el texto. */
     private fun seek(text: String): androidx.test.uiautomator.UiObject2 {
         // La pantalla puede estar cambiando: se espera antes de mover nada, o se pasaría de largo. Si no está hacia abajo, se vuelve a subir.
         device.wait(Until.findObject(By.text(text)), 2_000)
-        for (i in 1..60) { device.findObject(By.text(text))?.let { if (it.visibleBounds.height() > 5) return it }; val (a, b) = if (i <= 28) 7 to 4 else 4 to 7; device.swipe(device.displayWidth / 2, device.displayHeight * a / 10, device.displayWidth / 2, device.displayHeight * b / 10, 14); Thread.sleep(350) }
-        error("No encontré «$text» al bajar")
+        val x = device.displayWidth / 2; val h = device.displayHeight
+        for (i in 1..90) {
+            try { device.findObject(By.text(text))?.let { if (it.visibleBounds.height() > 5) return it } } catch (e: androidx.test.uiautomator.StaleObjectException) { continue }
+            // El dedo se queda quieto antes de soltar: sin eso la lista sale lanzada y se salta lo de en medio.
+            val from = android.graphics.Point(x, h * (if (i <= 45) 78 else 42) / 100); val to = android.graphics.Point(x, h * (if (i <= 45) 42 else 78) / 100)
+            device.swipe(arrayOf(from, to, to), 24); Thread.sleep(200)
+        }
+        lost("No encontré «$text» al bajar")
     }
     private fun sync(t: Trigger = Trigger.MANUAL) = runBlocking { withTimeout(400_000) { graph.radar.sync(t) } }
     private fun openRadar() {
