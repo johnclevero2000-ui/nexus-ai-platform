@@ -268,13 +268,14 @@ class RadarEngine(
 
     private suspend fun other(x: Session, src: RadarSource) {
         val first = src.lastRun == 0L
-        val (found, confirm) = when (src.kind) {
-            SourceId.HUGGING_FACE.name -> sources.huggingFace() to {}
-            SourceId.FDROID.name -> sources.fdroid() to {}
-            SourceId.GITLAB.name -> sources.gitlab() to {}
-            SourceId.CODEBERG.name -> sources.codeberg() to {}
-            SourceId.HACKER_NEWS.name -> sources.hackerNews(maxOf(src.lastRun - Planner.OVERLAP, x.at - 2 * RadarFilter.DAY)) to {}
-            else -> sources.feed(src.url)
+        var confirm: suspend () -> Unit = {}
+        val found = when (src.kind) {
+            SourceId.HUGGING_FACE.name -> sources.huggingFace()
+            SourceId.FDROID.name -> sources.fdroid()
+            SourceId.GITLAB.name -> sources.gitlab()
+            SourceId.CODEBERG.name -> sources.codeberg()
+            SourceId.HACKER_NEWS.name -> sources.hackerNews(maxOf(src.lastRun - Planner.OVERLAP, x.at - 2 * RadarFilter.DAY))
+            else -> sources.feed(src.url).let { (l, done) -> confirm = done; l }
         }
         batch { found.forEach { add(x, it, first) } }
         confirm()
