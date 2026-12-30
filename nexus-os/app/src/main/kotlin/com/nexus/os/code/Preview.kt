@@ -57,7 +57,9 @@ object Preview {
             override fun onRenderProcessGone(view: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { console(ConsoleLine("ERROR", "La página se bloqueó y se cerró", 0, "")); return true }
         }
         webChromeClient = object : WebChromeClient() {
-            override fun onConsoleMessage(m: ConsoleMessage): Boolean { console(ConsoleLine(when (m.messageLevel()) { ConsoleMessage.MessageLevel.ERROR -> "ERROR"; ConsoleMessage.MessageLevel.WARNING -> "AVISO"; else -> "LOG" }, m.message().orEmpty().take(4_000), m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$HOST/"))); return true }
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                if ("Content Security Policy" in m.message().orEmpty()) { Regex("'((?:https?|wss?):[^']+)'").find(m.message())?.let { console(ConsoleLine("AVISO", "Bloqueado ${it.groupValues[1].take(200)}: la vista previa no usa internet si no lo activas", m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$HOST/"))) }; return true }
+                console(ConsoleLine(when (m.messageLevel()) { ConsoleMessage.MessageLevel.ERROR -> "ERROR"; ConsoleMessage.MessageLevel.WARNING -> "AVISO"; else -> "LOG" }, m.message().orEmpty().take(4_000), m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$HOST/"))); return true }
             override fun onPermissionRequest(r: PermissionRequest) = r.deny()
             override fun onGeolocationPermissionsShowPrompt(origin: String, c: GeolocationPermissions.Callback) = c.invoke(origin, false, false)
             override fun onShowFileChooser(v: WebView, c: ValueCallback<Array<android.net.Uri>>, p: FileChooserParams): Boolean { c.onReceiveValue(null); return true }

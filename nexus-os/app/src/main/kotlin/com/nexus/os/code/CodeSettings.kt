@@ -29,7 +29,7 @@ data class CodeSettings(
     val active: Long = 0,
 ) {
     val limits get() = AgentLimits(steps, retries, taskUsd, contextTokens, answerTokens, team)
-    fun purse(model: String?) = Purse(ROLE, "NEXUS CODE", monthlyUsd, monthlyUsd, model)
+    fun purse(model: String?) = Purse(ROLE, "NEXUS CODE", 1_000_000.0, monthlyUsd, model)
     companion object { const val ROLE = "CODE" }
 }
 
