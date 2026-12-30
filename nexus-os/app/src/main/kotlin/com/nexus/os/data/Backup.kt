@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.nexus.os.automation.Reminders
 import com.nexus.os.automation.Routines
+import com.nexus.os.radar.RadarBackup
 import com.nexus.os.core.skill.LearningPolicy
 import com.nexus.os.core.skill.SkillCodec
 import com.nexus.os.core.skill.SkillValidator
@@ -24,7 +25,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /** Copia en un archivo que elige el usuario. Nunca incluye la clave de OpenUncensored. */
-class Backup(private val context: Context, private val dao: NexusDao, private val settings: SettingsStore, private val routines: Routines, private val reminders: Reminders, private val policy: () -> LearningPolicy) {
+class Backup(private val context: Context, private val dao: NexusDao, private val settings: SettingsStore, private val routines: Routines, private val reminders: Reminders, private val radar: () -> RadarBackup, private val policy: () -> LearningPolicy) {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
     suspend fun export(to: Uri): String = withContext(Dispatchers.IO) {
@@ -34,6 +35,7 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
         val routineList = dao.allRoutines()
         val pending = dao.pendingRemindersNow()
         val skills = dao.allSkills()
+        val radarData = radar().export()
         val s = settings.value
         val body = buildJsonObject {
             put("app", "NEXUS OS"); put("version", 1); put("createdAt", System.currentTimeMillis())
@@ -46,6 +48,7 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             putJsonArray("routines") { routineList.forEach { r -> addJsonObject { put("name", r.name); put("minute", r.minuteOfDay); put("days", r.days); put("commands", r.commands); put("enabled", r.enabled) } } }
             putJsonArray("skills") { skills.forEach { s -> addJsonObject { put("name", s.name); put("json", s.json) } } }
             putJsonArray("reminders") { pending.forEach { r -> addJsonObject { put("text", r.text); put("at", r.at) } } }
+            put("radar", radarData)
             putJsonArray("conversations") {
                 conversations.forEach { c ->
                     addJsonObject {
@@ -56,7 +59,7 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             }
         }
         (context.contentResolver.openOutputStream(to, "wt") ?: error("No se pudo escribir el archivo")).use { it.write(json.encodeToString(JsonObject.serializer(), body).toByteArray()) }
-        "Guardado: ${memories.size} recuerdos, ${conversations.size} conversaciones, ${routineList.size} rutinas, ${skills.size} habilidades y ${pending.size} recordatorios."
+        "Guardado: ${memories.size} recuerdos, ${conversations.size} conversaciones, ${routineList.size} rutinas, ${skills.size} habilidades, ${pending.size} recordatorios y el radar."
     }
 
     /** Añade lo que falte sin borrar nada. Repetir la importación no duplica recuerdos, rutinas, recordatorios ni conversaciones. */
@@ -102,7 +105,8 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             val id = dao.insert(Conversation(title = o.str("title").orEmpty(), updatedAt = o.num("at") ?: 0))
             o.list("messages").forEach { m -> dao.insert(Message(conversationId = id, role = if (m.str("role") == "user") "user" else "assistant", text = m.str("text").orEmpty(), createdAt = m.num("at") ?: 0, source = m.str("source").orEmpty())) }
         }
-        "Recuperado: ${memories.size} recuerdos, ${restored.size} conversaciones, ${added.size} rutinas, ${learned.size} habilidades (revísalas para poder usarlas) y ${alarms.size} recordatorios."
+        val found = (root["radar"] as? JsonObject)?.let { radar().import(it) } ?: ""
+        "Recuperado: ${memories.size} recuerdos, ${restored.size} conversaciones, ${added.size} rutinas, ${learned.size} habilidades (revísalas para poder usarlas) y ${alarms.size} recordatorios.$found"
     }
 
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull

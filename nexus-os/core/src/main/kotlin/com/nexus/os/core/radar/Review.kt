@@ -115,7 +115,8 @@ object Facts {
         val p = m.project
         val readme = m.readme.orEmpty()
         val base = if (p.source == SourceId.GITHUB) "${p.url}/blob/HEAD" else p.url
-        fun quote(r: Regex): String? = r.find(readme)?.let { f -> readme.substring((f.range.first - 50).coerceAtLeast(0), (f.range.last + 60).coerceAtMost(readme.length)).replace(Regex("[\\s#*|>`-]+"), " ").trim().let { InjectionGuard.clean(it).text.clip(140) } }
+        fun quote(r: Regex): String? = r.find(readme)?.let { f -> // Solo su propia línea: lo que hay encima o debajo es otra cosa.
+            readme.substring(maxOf(f.range.first - 50, readme.lastIndexOf('\n', f.range.first) + 1), minOf(f.range.last + 60, readme.indexOf('\n', f.range.last).let { if (it < 0) readme.length else it })).replace(Regex("[\\s#*|>`-]+"), " ").trim().let { InjectionGuard.clean(it).text.clip(140) } }
         fun said(label: String, r: Regex, missing: String = "No lo menciona") = quote(r)?.let { Fact(label, "«$it»", Origin.DECLARED, "$base/README.md") } ?: Fact(label, if (m.readme == null) "No pude leer su README" else missing, Origin.MISSING)
         return buildList {
             add(if (p.description.isNotEmpty()) Fact("Qué es", p.description, Origin.DECLARED, p.url) else Fact("Qué es", "No tiene descripción", Origin.MISSING))

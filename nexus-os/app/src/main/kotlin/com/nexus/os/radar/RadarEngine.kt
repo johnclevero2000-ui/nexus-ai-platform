@@ -154,6 +154,7 @@ class RadarEngine(
 
         phase("Guardando")
         tell(x, previous, trigger)
+        if (connected && dao.state(FIRST) == null) memory.save(FIRST, "1")
         if (connected) dao.save(com.nexus.os.data.RadarSyncState(LAST, "${x.added}", now()))
         clean(x.s)
         _state.update { it.copy(running = false, notes = x.notes.toList(), offline = !connected, found = x.added) }
@@ -487,8 +488,8 @@ class RadarEngine(
     /** Recalcula las puntuaciones guardadas al cambiar intereses, pesos o preferencias. */
     fun rescore() { scope.launch { val x = session(); dao.repos(dao.best("", 0, false, 2_000).map { it.id }.take(900)).forEach { r -> score(r, x).total.let { if (it != r.score) dao.update(r.copy(score = it)) } } } }
 
-    /** Mediana del tiempo entre la creación de un proyecto y su detección, en la última semana. */
-    suspend fun latency(): Long? = dao.delays(now() - 7 * RadarFilter.DAY).filter { it in 0..3 * RadarFilter.DAY }.let { if (it.size < 5) null else it[it.size / 2] }
+    /** Mediana del tiempo entre la creación de un proyecto y su detección, en la última semana. Lo creado antes de empezar a mirar no cuenta. */
+    suspend fun latency(): Long? = dao.delays(maxOf(now() - 7 * RadarFilter.DAY, dao.state(FIRST)?.at ?: now())).filter { it in 0..3 * RadarFilter.DAY }.let { if (it.size < 5) null else it[it.size / 2] }
 
     private suspend fun clean(s: RadarSettings) {
         val t = now()
@@ -500,7 +501,7 @@ class RadarEngine(
     }
 
     companion object {
-        const val USER = "USER"; const val REPO = "REPO"; const val LAST = "sync:last"; const val CLEANED = "sync:clean"
+        const val USER = "USER"; const val REPO = "REPO"; const val LAST = "sync:last"; const val FIRST = "sync:first"; const val CLEANED = "sync:clean"
         /** De las 60 consultas por hora sin cuenta, las que el trabajo en segundo plano no toca. */
         const val RESERVE = 20
         const val AWAY = 6 * 3_600_000L

@@ -62,6 +62,7 @@ enum class Check(val title: String, val about: String, val ai: Boolean = false, 
     SKILLS("Habilidades sin IA", "Repite una rutina de prueba en los ajustes de Android y comprueba que no gasta"),
     WEB("Navegación web", "Abre example.com y comprueba que lo lee"),
     RESEARCH("Búsqueda para informes", "Busca en internet y lee dos páginas, sin gastar"),
+    RADAR("Radar", "Pregunta a GitHub sin gastar cuota y revisa el trabajo en segundo plano"),
     CAPTURE("Captura de pantalla", "Si iniciaste una sesión de captura"),
     TERMUX("Termux", "Ejecuta una orden inofensiva y recoge la salida"),
     SPEECH("Voz de salida", "Genera audio y mide el resultado"),
@@ -109,6 +110,7 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
                 Check.SPEECH -> speech()
                 Check.USAGE -> usage()
                 Check.INSTALL -> install()
+                Check.RADAR -> radar()
                 Check.CHAT -> chat()
                 Check.VISION -> vision()
                 Check.AGENT_AI -> if (needsKey()) noKey else agent("averigua en los ajustes de Android qué versión de Android tiene este teléfono")
@@ -251,6 +253,17 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
         comeBack()
         return if (seen != null) Outcome(Level.OK, "Abrí y leí la página en ${seen.appLabel}")
         else Outcome(Level.FAIL, "Se abrió el navegador, pero no pude leer la página en 25 s. Si apareció una bienvenida o un aviso, acéptalo tú y repite")
+    }
+
+    private suspend fun radar(): Outcome {
+        if (!graph.network.online()) return Outcome(Level.FAIL, "No hay conexión")
+        // GitHub no descuenta esta consulta de la cuota.
+        val q = try { withContext(Dispatchers.IO) { graph.radar.sources.tokenScopes() }; graph.radar.gate.quota(com.nexus.os.core.radar.Service.GITHUB_CORE) } catch (e: CancellationException) { throw e } catch (e: Exception) { return Outcome(Level.FAIL, "GitHub: ${e.message}") }
+        val s = graph.radarSettings.value
+        val last = graph.radarDao.state(com.nexus.os.radar.RadarEngine.LAST)?.at?.let { "última búsqueda hace ${com.nexus.os.core.radar.Ago.text(System.currentTimeMillis() - it)}" } ?: "todavía sin búsquedas"
+        val next = if (s.mode == com.nexus.os.radar.RadarMode.MANUAL) "modo manual" else withTimeoutOrNull(3_000) { graph.radarSchedule.next().first() }?.let { "próxima en ${com.nexus.os.core.radar.Ago.text(it - System.currentTimeMillis())}" } ?: "Android no tiene programada la próxima"
+        val text = "GitHub responde (${q.remaining ?: "?"} de ${q.limit ?: "?"} consultas); $last; $next; ${graph.radarDao.repoCount()} proyectos guardados"
+        return Outcome(if (!graph.radarNotifier.allowed()) Level.WARN else Level.OK, text + if (graph.radarNotifier.allowed()) "" else ". Los avisos están desactivados")
     }
 
     private suspend fun skills(): Outcome {

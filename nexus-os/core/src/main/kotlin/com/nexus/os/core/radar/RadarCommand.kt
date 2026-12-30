@@ -76,7 +76,7 @@ object RadarCommands {
             val w = words(what)
             if (w.isEmpty()) return null
             val phrase = if ("ai" in w && w.size > 1) (listOf("ai") + (w - "ai")).joinToString(" ") else w.joinToString(" ")
-            return RadarCommand.Watch(what.replaceFirstChar(Char::uppercase).take(40), listOf(phrase), Regex("android|celular|telefono|apk|teclado|aplicacion|app").containsMatchIn(what))
+            return RadarCommand.Watch(what.replaceFirstChar(Char::uppercase).replace(Regex("\\bia\\b"), "IA").replace(Regex("\\bapk\\b"), "APK").take(40), listOf(phrase), Regex("android|celular|telefono|apk|teclado|aplicacion|app").containsMatchIn(what))
         }
         if (Regex("proyectos?|herramientas?|repositorios?|ideas").containsMatchIn(s)) IMPROVE.find(s)?.takeIf { Regex("mejorar (?:tu|tus|a nexus|nexus)|mejoras para (?:ti|nexus)").containsMatchIn(s) }?.let { return RadarCommand.Improvements(words(it.groupValues[1]).joinToString(" ")) }
         if (ELSEWHERE.containsMatchIn(s)) return null

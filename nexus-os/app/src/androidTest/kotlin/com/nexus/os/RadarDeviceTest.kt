@@ -128,7 +128,7 @@ class RadarDeviceTest {
         shell("mkdir -p /sdcard/nexus-shots"); shell("pm grant com.nexus.os android.permission.POST_NOTIFICATIONS")
         graph.secrets.setApiKey("ou-clave-de-prueba-123456"); graph.secrets.setGithubToken(null)
         provider.status = 200; provider.chats.clear(); provider.answer = { error("nadie debe llamar a la IA") }
-        graph.radarSettings.update { RadarSettings(rules = AlertRules(quietFrom = 0, quietTo = 0)) }
+        graph.radarSettings.update { RadarSettings(mode = RadarMode.MANUAL, rules = AlertRules(quietFrom = 0, quietTo = 0)) }
         graph.radar.current.value = null
         context.getSystemService(NotificationManager::class.java).cancelAll()
         val db = graph.database.openHelper.writableDatabase
@@ -142,7 +142,7 @@ class RadarDeviceTest {
         }
     }
 
-    @After fun tearDown() { graph.radar.cancel(); graph.radarSettings.update { RadarSettings() }; TestApp.fakeRadar = null; provider.answer = { "{}" } }
+    @After fun tearDown() { graph.radar.cancel(); graph.radarSettings.update { RadarSettings(mode = RadarMode.MANUAL) }; graph.radarSchedule.apply(); TestApp.fakeRadar = null; provider.answer = { "{}" } }
 
     /** Deja el radar como si ya llevara un rato funcionando. */
     private fun warm() { sync(); assertTrue("la primera vez no avisa", notes.isEmpty()) }
@@ -169,6 +169,15 @@ class RadarDeviceTest {
         val fresh = repos.filter { it.isNew }.mapNotNull { it.latency() }.minOrNull()
         log("RADAR REAL el más rápido se detectó a los ${fresh?.div(60_000)} minutos de crearse")
         press("Recién publicados"); shot("r01-recientes")
+        // La consulta periódica normal, ya con las marcas puestas: esto es lo que se repite todo el día.
+        System.gc(); Runtime.getRuntime().gc(); Thread.sleep(2_000); val rest = Debug.getPss()
+        repeat(2) {
+            Thread.sleep(62_000)
+            val t = System.currentTimeMillis(); val cpu = android.os.Process.getElapsedCpuTime(); val rx = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid()); val tx = android.net.TrafficStats.getUidTxBytes(android.os.Process.myUid())
+            sync(Trigger.PERIODIC)
+            log("RADAR CONSUMO REAL consulta periódica: ${System.currentTimeMillis() - t} ms, CPU ${android.os.Process.getElapsedCpuTime() - cpu} ms, recibidos ${(android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid()) - rx) / 1024} KB, enviados ${(android.net.TrafficStats.getUidTxBytes(android.os.Process.myUid()) - tx) / 1024} KB, memoria en reposo ${rest / 1024} MB, consultas ${runBlocking { dao.usage(t).first() }.sumOf { it.total }}, avisos ${notes.size}, notas ${graph.radar.state.value.notes}")
+        }
+        log("RADAR REAL retraso medido: ${runBlocking { graph.radar.latency() }?.div(1000)} s; base de datos ${context.getDatabasePath("nexus.db").length() / 1024} KB")
     }
 
     @Test fun r02_realOtrasFuentes() {
@@ -186,7 +195,7 @@ class RadarDeviceTest {
 
     @Test fun r03_realFichaDeUnaAplicacionConocida() = runBlocking {
         TestApp.fakeRadar = null; graph.secrets.clear()
-        val r = runCatching { graph.radar.fetch("https://github.com/HeliBoard/HeliBoard") }
+        val r = runCatching { graph.radar.fetch("https://github.com/HeliBorg/HeliBoard") }
         assumeTrue("GitHub limitó la dirección compartida: ${r.exceptionOrNull()?.message}", r.isSuccess)
         val v = graph.radarAnalyst.review(r.getOrThrow().id)
         v.data.facts.forEach { log("RADAR REAL ficha ${it.origin.mark} ${it.label}: ${it.value.take(140)}") }
@@ -219,7 +228,7 @@ class RadarDeviceTest {
         log("RADAR SIMULADO aviso: $text · ${n.actions.map { it.title }} · canal ${n.channelId}")
         for (x in listOf("ana/smart-keys", "Teclado con IA para Android", "4 ★", "Kotlin", "con APK", "GitHub", "/100", "minutos")) assertTrue("$x en $text", x in text)
         assertEquals(listOf("Abrir proyecto", "Analizar con IA", "Guardar"), n.actions.map { "${it.title}" })
-        device.openNotification(); shot("s01-aviso"); device.pressHome()
+        device.openNotification(); assertNotNull("se ve en el panel de avisos", device.wait(Until.findObject(By.textContains("smart-keys")), 15_000)); shot("s01-aviso"); device.pressHome()
         n.actions[2].actionIntent.send(); runBlocking { withTimeout(8_000) { while (dao.mark(dao.repo("GITHUB", "2")!!.id)?.favorite != true) delay(100) } }
         context.getSystemService(NotificationManager::class.java).cancelAll()
         repeat(2) { later(); sync(Trigger.PERIODIC) }
@@ -234,7 +243,7 @@ class RadarDeviceTest {
         later(); sync(Trigger.PERIODIC)
         log("RADAR SIMULADO 60 proyectos de golpe → ${notes.size} avisos: ${notes.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE) }}")
         assertTrue(notes.size in 2..4)
-        device.openNotification(); shot("s02-agrupados"); device.pressHome()
+        device.openNotification(); assertNotNull(device.wait(Until.findObject(By.textContains("proyectos más para ti")), 15_000)); shot("s02-agrupados"); device.pressHome()
     }
 
     @Test fun s03_versionesYApkDeLoQueSigues() = runBlocking {
@@ -394,7 +403,7 @@ class RadarDeviceTest {
         provider.answer = { "Te conviene probarlo: es un teclado sencillo." }
         assertTrue("Te conviene" in say("Analiza este repositorio y dime si me conviene")); assertEquals(1, provider.chats.size)
         say("Busca proyectos de IA publicados hoy"); assertTrue("1. " in say("Compara estos tres proyectos"))
-        assertNotNull(device.wait(Until.findObject(By.text("Ver en Radar")), 8_000)); shot("s12-ordenes")
+        shot("s12-ordenes"); seek("Ver en Radar").click(); assertNotNull(device.wait(Until.findObject(By.text("Ver todo el radar")), 8_000)); shot("s12-en-radar")
     }
 
     @Test fun s13_segundoPlanoConLaPantallaApagada() = runBlocking {
@@ -429,6 +438,17 @@ class RadarDeviceTest {
         graph.radarSettings.update { it.copy(digests = mapOf(DigestKind.MORNING to 480)) }; graph.radarSchedule.apply()
         val w = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("radar-resumen-MORNING").first { it.isNotEmpty() }.first(); assertEquals(WorkInfo.State.ENQUEUED, w.state)
         assertTrue(w.initialDelayMillis in 0..86_400_000L); graph.radarSettings.update { it.copy(digests = emptyMap()) }; graph.radarSchedule.apply()
+    }
+
+    @Test fun s19_copiaDeSeguridad() = runBlocking {
+        world.add(97, "a/fav", "AI keyboard for Android"); val id = graph.radar.fetch("a/fav").id
+        graph.radar.mark(id, Mark.FAVORITE); graph.radar.followProject(id); graph.radar.followUser("ana"); graph.secrets.setGithubToken("github_pat_secreto")
+        graph.radar.saveFilter(RadarFilter(name = "Mío", keywords = listOf("launcher")))
+        val file = android.net.Uri.fromFile(java.io.File(context.cacheDir, "copia-radar.json")); graph.backup.export(file)
+        val text = context.contentResolver.openInputStream(file)!!.use { it.readBytes().decodeToString() }; assertFalse("secreto" in text)
+        val db = graph.database.openHelper.writableDatabase; listOf("repositories", "filters", "subscriptions").forEach { db.execSQL("DELETE FROM radar_$it") }
+        log("RADAR copia: " + graph.backup.import(file)); graph.backup.import(file)
+        assertTrue(dao.mark(dao.repo("GITHUB", "97")!!.id)!!.favorite); assertEquals(2, dao.allSubscriptions().size); assertEquals(1, dao.allFilters().count { it.filter()!!.name == "Mío" })
     }
 
     @Test fun s16_aprendizajeSoloConPermiso() = runBlocking {

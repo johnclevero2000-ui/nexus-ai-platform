@@ -33,6 +33,7 @@ import com.nexus.os.files.FileStore
 import com.nexus.os.core.radar.Http
 import com.nexus.os.radar.Network
 import com.nexus.os.radar.RadarAnalyst
+import com.nexus.os.radar.RadarBackup
 import com.nexus.os.radar.RadarEngine
 import com.nexus.os.radar.RadarNotifier
 import com.nexus.os.radar.RadarSchedule
@@ -144,7 +145,7 @@ class AppGraph(
     private val summarizer = Summarizer(ai, settings)
     val pageReader = PageReader(screen, summarizer)
     val documents = DocumentReader(app, files, ocr)
-    val backup = Backup(app, dao, settings, routines, reminders) { LearningPolicy(screen.detector(), app.packageName) }
+    val backup: Backup = Backup(app, dao, settings, routines, reminders, { radarBackup }) { LearningPolicy(screen.detector(), app.packageName) }
     val diagnostics by lazy { Diagnostics(app, this) }
     val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, foreground = visible::get)
     private val notice = SessionNotice(app)
@@ -164,6 +165,7 @@ class AppGraph(
     val radar = RadarEngine(scope, radarDao, radarSettings, radarHttp, secrets::githubToken, network, radarNotifier, log, radarTranslator::spanish) { work -> database.withTransaction { work() } }
     val radarAnalyst = RadarAnalyst(radarDao, radar, ai, secrets::hasApiKey, log).also { a -> radar.after = a::automatic }
     val radarSchedule = RadarSchedule(app, radarSettings)
+    private val radarBackup = RadarBackup(radarDao, radarSettings)
     /** Qué debe mostrar la pantalla del radar al abrirse desde un aviso, la conversación o la voz. */
     val radarGo = MutableStateFlow<RadarGo?>(null)
     val radarTools = RadarTools(radarDao, radar, radarAnalyst, secrets::hasApiKey, appOnScreen = { NexusAccessibilityService.current.value?.activeApp()?.takeIf { it.first != app.packageName }?.second }) {
