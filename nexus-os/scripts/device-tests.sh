@@ -11,15 +11,21 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 # Termux auténtico, instalado después de NEXUS como lo haría cualquiera. Si no se puede descargar, su prueba se omite.
 if gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
   adb install -r -g "$(ls /tmp/termux/*.apk | head -1)"
-  adb shell am start -W -n com.termux/.app.TermuxActivity
-  for i in $(seq 1 120); do
-    adb shell run-as com.termux ls files/usr/bin/echo >/dev/null 2>&1 && break
-    # Si Android lo cerró a medias, se empieza de nuevo.
-    [ $((i % 40)) -eq 0 ] && adb shell am force-stop com.termux
-    [ $((i % 10)) -eq 0 ] && adb shell am start -n com.termux/.app.TermuxActivity
-    sleep 2
+  # «ls» da por bueno un enlace roto: se comprueba que detrás haya un programa de verdad.
+  termux_listo() { [ "$(adb shell run-as com.termux stat -L -c %F files/usr/bin/echo 2>/dev/null | tr -d '\r')" = "regular file" ]; }
+  for intento in 1 2 3; do
+    adb shell am start -W -n com.termux/.app.TermuxActivity
+    for i in $(seq 1 75); do
+      termux_listo && break
+      [ $((i % 10)) -eq 0 ] && adb shell am start -n com.termux/.app.TermuxActivity
+      sleep 2
+    done
+    # Después de desempaquetar, Termux configura sus paquetes. Cerrarlo a mitad lo deja estropeado.
+    sleep 25
+    termux_listo && break
+    echo "Termux no quedó listo (intento $intento): se empieza de nuevo"
+    adb shell pm clear com.termux
   done
-  sleep 5
   adb shell "run-as com.termux sh -c 'mkdir -p files/home/.termux; echo allow-external-apps=true > files/home/.termux/termux.properties'"
   adb shell run-as com.termux cat files/home/.termux/termux.properties
   adb shell am force-stop com.termux

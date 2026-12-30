@@ -129,6 +129,12 @@ class DemoRecorder(
         if (continues && previous.target?.let { it.viewId == node.viewId && it.hint == node.hint } == true) text(pkg, node, text)
     }
 
+    /** Un aviso que llegó tarde, cuando el campo ya no tenía el foco o no existía. Solo vale si añade letras a lo que se acababa de escribir. */
+    fun late(pkg: String, text: String) {
+        val previous = raws.lastOrNull()?.takeIf { it.kind == StepKind.TYPE && it.app == pkg && !it.hidden && now() - it.at < 60_000 } ?: return
+        if (accepts(pkg) && previous.value.isNotEmpty() && text.length > previous.value.length && text.startsWith(previous.value)) store(previous, text)
+    }
+
     private fun store(r: Raw, text: String) {
         val secret = Redactor.hasSecret(text)
         r.hidden = secret || PRIVATE_FIELD.containsMatchIn(r.field.fold()) && !SEARCH.containsMatchIn(r.field.fold())

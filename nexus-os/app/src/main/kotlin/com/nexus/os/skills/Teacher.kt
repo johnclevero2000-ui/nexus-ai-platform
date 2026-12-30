@@ -158,8 +158,10 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
                 touch()
                 // Un cambio de texto solo cuenta si el usuario está en ese campo; muchas aplicaciones los modifican solas.
-                val source = e.source ?: return
-                if (e.isPassword || source.isPassword || !source.isEditable || !source.isFocused) return
+                if (e.isPassword) return
+                val source = e.source
+                if (source == null || !source.isFocused) { if (source?.isPassword != true) r.late(pkg, e.text.joinToString("")); return }
+                if (source.isPassword || !source.isEditable) return
                 r.text(pkg, NodeReader().single(source), if (source.isShowingHintText) "" else e.text.joinToString("").ifEmpty { source.text?.toString().orEmpty() })
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> scrolled(e, r, pkg)
