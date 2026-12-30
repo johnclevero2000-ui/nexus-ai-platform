@@ -265,12 +265,16 @@ class SkillDeviceTest {
         startTeaching(); Thread.sleep(3_000)
         shot("k6-chrome-inicio")
         (device.findObject(By.res(CHROME, "search_box_text")) ?: find(By.res(CHROME, "url_bar"))).click(); Thread.sleep(1_500)
-        type("volcan misti"); shell("input keyevent 66"); Thread.sleep(7_000)
+        // Letra a letra: de golpe, el teclado del emulador a veces las desordena. Se compara con lo que de verdad quedó escrito.
+        for (c in "volcan misti") { shell("input text ${if (c == ' ') "%s" else c}"); Thread.sleep(150) }
+        Thread.sleep(1_500)
+        val written = find(By.res(CHROME, "url_bar")).text.lowercase()
+        shell("input keyevent 66"); Thread.sleep(7_000)
         shot("k6-chrome")
         val d = finishTeaching()
         val typed = d.skill.steps.single { it.kind == StepKind.TYPE }
         assertTrue("${d.skill}", typed.submit)
-        assertTrue("${d.skill.variables}", d.skill.variables.single().value.startsWith("volcan misti"))
+        assertTrue("${d.skill.variables} «$written»", d.skill.variables.single().value.lowercase().let { it.length >= 10 && written.startsWith(it) })
         val l = save(d, "Buscar en Chrome")
         val r = start(l, mapOf(l.skill.variables.single().name to "volcan ubinas")).get(150)
         shot("k6-chrome-repetido")

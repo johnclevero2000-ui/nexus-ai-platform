@@ -48,7 +48,7 @@ class DemoRecorder(
     val size: Int get() = raws.size
     /** Verdadero mientras el usuario está escribiendo en un campo. */
     val typing: Boolean get() = paused == null && raws.lastOrNull()?.let { it.kind == StepKind.TYPE && !it.submit } == true
-    fun lastStep(): String? = raws.lastOrNull()?.let { toStep(it, "").describe() }
+    fun lastStep(): String? = raws.lastOrNull()?.let { r -> if (r.kind == StepKind.TYPE) "Escribir en ${r.target?.name()}" + (if (r.submit) " y pulsar Intro" else "") else toStep(r, "").describe() }
     fun isAllowed(pkg: String) = pkg in allowed
 
     /** Autoriza una aplicación para esta demostración. Devuelve el motivo si no se puede. */

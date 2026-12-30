@@ -273,6 +273,7 @@ class SkillTest {
         assertEquals("sin escribir no se registra lo que hubiera", 1, r.size)
         r.text(SHOP, field, "volcan m"); r.refresh(SHOP, field, "volcan misti"); r.refresh(SHOP, field, "google.com/search?q=volcan+misti")
         r.late(SHOP, "volcan misti hoy"); r.late(SHOP, "otra cosa"); r.late(SHOP, "volcan")
+        assertEquals("Escribir en «Buscar producto»", r.lastStep())
         assertEquals("volcan misti hoy", r.finish().variables.single().value)
     }
 
