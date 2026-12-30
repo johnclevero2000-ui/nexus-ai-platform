@@ -30,7 +30,7 @@ object CodeOrders {
         if (all("(?:abre |ve a |ir a )?(?:nexus )?code")) return CodeOrder.Open
         if (all("(?:muestrame|ensename|ver|revisa|que) (?:los |mis )?(?:ultimos )?cambios(?: del (?:codigo|proyecto))?")) return CodeOrder.Changes
         if (all("(?:ejecuta|corre|lanza|pasa) (?:todas )?(?:las )?pruebas(?: del (?:codigo|proyecto))?")) return CodeOrder.Tests
-        if (all("(?:genera|crea|compila|hazme|prepara) (?:una |la |mi )?(?:nueva )?apk(?: de prueba)?(?: del proyecto)?") || all("compila(?: (?:el|mi) (?:proyecto|codigo|app|aplicacion))?")) return CodeOrder.Build
+        if (all("(?:genera|crea|compila|hazme|prepara) (?:una |la |mi )?(?:nueva )?apk(?: de prueba)?(?: del proyecto)?") || all("compila(?: (?:el|la|mi) (?:proyecto|codigo|app|aplicacion|programa))?")) return CodeOrder.Build
         if (all("(?:corrige|arregla|soluciona|repara) (?:el |los )?errore?s? de (?:la )?compilacion")) return CodeOrder.FixBuild
         if (all("(?:como va|estado de|en que va) (?:la |mi )?(?:compilacion|tarea de codigo|nexus code)")) return CodeOrder.Status
         if (all("(?:deshaz|revierte|restaura) (?:el |los )?(?:ultimos? )?cambios?(?: del codigo)?")) return CodeOrder.Undo

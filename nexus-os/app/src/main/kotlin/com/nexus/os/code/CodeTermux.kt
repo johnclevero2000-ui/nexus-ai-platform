@@ -39,7 +39,7 @@ class CodeTermux(private val termux: Termux) {
     }
 
     /** Ejecuta una orden ya revisada y aprobada, dentro de la copia del proyecto. */
-    suspend fun run(id: Long, c: Review.Accepted, timeout: Long = 10 * 60_000L): TerminalResult = termux.raw("bash", listOf("-c", "echo $$ > \"$0.pid\"; exec \"$@\"", folder(id), c.program) + c.args, folder(id), timeout = timeout, title = (listOf(c.program) + c.args).joinToString(" "))
+    suspend fun run(id: Long, c: Review.Accepted, timeout: Long = if (c.program in INSTALLERS) 40 * 60_000L else 10 * 60_000L): TerminalResult = termux.raw("bash", listOf("-c", (if (c.program in INSTALLERS) "export DEBIAN_FRONTEND=noninteractive; exec </dev/null; " else "") + "echo $$ > \"$0.pid\"; exec \"$@\"", folder(id), c.program) + c.args, folder(id), timeout = timeout, title = (listOf(c.program) + c.args).joinToString(" "))
     /** Pide a la orden en marcha, y a lo que ella lanzó, que terminen. */
     suspend fun cancel(id: Long) { runCatching { shell("p=$(cat \"$1.pid\") && pkill -TERM -P \"\$p\"; kill -TERM \"\$p\"; rm -f \"$1.pid\"", id) } }
 
@@ -68,5 +68,7 @@ class CodeTermux(private val termux: Termux) {
     private fun check(r: TerminalResult, what: String) { if (r.exitCode != 0) throw CodeException("No se pudo $what: ${r.output.take(200)}") }
 
     companion object { private const val MAX = 12L * 1_048_576; private const val CHUNK = 60_000
+        /** Descargan de internet: tardan, y sin esto podrían quedarse esperando una respuesta que nadie ve. */
+        private val INSTALLERS = setOf("pkg", "apt", "pip", "pip3", "npm")
         private val TOOLS = listOf("git" to "--version", "gh" to "--version", "python" to "--version", "node" to "--version", "java" to "-version", "gradle" to "--version", "clang" to "--version", "go" to "version", "rustc" to "--version") }
 }
