@@ -33,8 +33,10 @@ clave real · ⬜ pendiente
 - ✅ PAUSAR o «Enseñar el paso» para corregirla; la corrección queda propuesta, no aplicada
 - ✅ No registra contraseñas, códigos, tarjetas ni otras aplicaciones; mensajería y correo no se pueden enseñar
 - ✅ SEÑALAR para las aplicaciones que no informan de sus toques, con OCR local al repetir
-- ✅ Mis habilidades: crear a mano, editar, duplicar, categorías, historial, tokens, voz, exportar e importar con validación
-- 🧪 «Preguntar a la IA» por un elemento que cambió: una sola consulta, solo si la pides, y confirmas su respuesta
+- ✅ Mis habilidades: guardar, versiones, historial, tokens, límites por día, ejecutar por su nombre, exportar e importar con validación
+- 🟡 Crear a mano, duplicar, categorías y editar cada paso desde la pantalla: implementado, sin prueba automática
+- 🟡 «Preguntar a la IA» por un elemento que cambió: una sola consulta, solo si la pides, y confirmas su respuesta. Sin probar
+- 🟡 Ejecutarlas dictando: el reconocimiento de tu voz solo se puede probar en tu teléfono
 - 🟡 Aplicaciones reales de tu Samsung: cada una informa de sus toques a su manera
 - ⬜ Grabar gestos con dos dedos, arrastrar y pulsación larga
 
