@@ -132,11 +132,18 @@ class ContextEngine(private val index: CodeIndex, private val read: (String) -> 
         fun add(p: String, s: Double, w: String) { if (p !in byPath) return; score.merge(p, s, Double::plus); why.putIfAbsent(p, w) }
         focus.forEach { add(it, 1_000.0, "elegido por ti") }
         for (m in Regex("[\\w./-]+\\.[A-Za-z]{1,8}").findAll(goal)) files.filter { it.path.endsWith("/" + m.value.trimStart('/')) || it.path == m.value }.take(5).forEach { add(it.path, 200.0, "lo nombras") }
-        for (w in words) {
-            val hit = index.containing(w); if (hit.isEmpty()) continue
-            val idf = ln(1.0 + files.size.toDouble() / hit.size)
-            hit.forEach { p -> add(p, idf * (if (w in Words.of(Paths.name(p))) 3.0 else 1.0) * (if (byPath[p]?.test == true) 0.6 else 1.0) * (if (Lang.of(p) == Lang.MARKDOWN) 0.5 else 1.0), "habla de «$w»") }
+        // Vale más un archivo que habla de varias ideas de la petición que otro que repite una sola.
+        val ideas = HashMap<String, Int>(); val name = HashMap<String, Set<String>>()
+        for (group in Words.concepts(goal)) {
+            val best = HashMap<String, Pair<Double, String>>()
+            for ((n, w) in group.withIndex()) {
+                val hit = index.containing(w, 2_000); if (hit.isEmpty()) continue
+                val idf = ln(1.0 + files.size.toDouble() / hit.size) * (if (n == 0) 1.0 else 0.8)
+                for (p in hit) { val v = idf * (if (w in name.getOrPut(p) { Words.of(Paths.name(p)) }) 3.0 else 1.0); if (v > (best[p]?.first ?: 0.0)) best[p] = v to w }
+            }
+            best.forEach { (p, v) -> add(p, v.first * (if (byPath[p]?.test == true) 0.5 else 1.0) * (if (Lang.of(p) == Lang.MARKDOWN) 0.4 else 1.0), "habla de «${v.second}»"); ideas.merge(p, 1, Int::plus) }
         }
+        ideas.forEach { (p, n) -> if (n > 1) score.computeIfPresent(p) { _, v -> if (v < 200) v * (1 + 0.35 * (n - 1)) else v } }
         val named = Regex("[A-Za-z_][\\w]{2,}").findAll(goal).map { it.value }.filter { it.any(Char::isUpperCase) || '_' in it || "$it(" in goal }.toList()
         val symbolHits = (named + words.take(20)).flatMap { index.find(it, true, 10) }
         symbolHits.forEach { (p, s) -> add(p, if (s.name in named) 40.0 else 6.0, "define ${s.name}") }
@@ -149,7 +156,7 @@ class ContextEngine(private val index: CodeIndex, private val read: (String) -> 
         for ((p, _) in score.entries.sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key }).take(14)) {
             if (left < 120) break
             val text = clean(p, read(p) ?: continue).also { suspicious = suspicious || it.second }.first
-            for (f in cut(p, text, words + named, if (p in focus) left else minOf(left, maxOf(1_200, budget / 3)), why[p].orEmpty())) if (f.tokens <= left) { out += f; left -= f.tokens }
+            for (f in cut(p, text, words + named, if (p in focus) left else minOf(left, maxOf(1_000, budget / 4)), why[p].orEmpty())) if (f.tokens <= left) { out += f; left -= f.tokens }
         }
         return ContextPack(out, map, full, suspicious)
     }
@@ -165,10 +172,10 @@ class ContextEngine(private val index: CodeIndex, private val read: (String) -> 
         val picked = ArrayList<IntRange>(); var used = 0
         fun take(from: Int, to: Int) { val r = maxOf(1, from)..minOf(lines.size, to); if (picked.any { it.first <= r.first && it.last >= r.last }) return; val cost = Tokens.estimate(lines.subList(r.first - 1, r.last).joinToString("\n")) + 12; if (used + cost <= max) { picked += r; used += cost } }
         val head = lines.indexOfLast { Regex("^\\s*(import|from|#include|use|package|const .*require)\\b").containsMatchIn(it) }.let { if (it in 0..80) it + 1 else 0 }
-        if (head > 0) take(1, head)
+        if (head in 1..12) take(1, head)
         ranked.take(8).forEach { (s, _) -> take(s.line - 1, s.end) }
         if (ranked.isEmpty()) lines.withIndex().filter { (_, l) -> Words.of(l).any { it in set } }.take(3).forEach { take(it.index - 12, it.index + 25) }
-        if (picked.size <= 1) take(1, minOf(lines.size, 80))
+        if (picked.isEmpty() || picked.size == 1 && ranked.isEmpty()) take(1, minOf(lines.size, 60))
         val merged = ArrayList<IntRange>(); picked.sortedBy { it.first }.forEach { r -> val l = merged.lastOrNull(); if (l != null && r.first <= l.last + 3) merged[merged.size - 1] = l.first..maxOf(l.last, r.last) else merged += r }
         return merged.map { Fragment(path, it.first, it.last, lines.size, lines.subList(it.first - 1, it.last).joinToString("\n"), why) }
     }
