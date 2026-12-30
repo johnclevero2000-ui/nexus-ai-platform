@@ -188,7 +188,8 @@ class DeviceTest {
         // «input keyevent» se salta el filtro de teclas: esta vía entra por el mismo sitio que un botón físico.
         val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         val inject = UiAutomation::class.java.getMethod("injectInputEventToInputFilter", android.view.InputEvent::class.java)
-        for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) inject.invoke(automation, SystemClock.uptimeMillis().let { KeyEvent(it, it, a, KeyEvent.KEYCODE_VOLUME_DOWN, 0, 0, 0, 0, 0, InputDevice.SOURCE_KEYBOARD) })
+        // Android tarda un poco en empezar a filtrar teclas; en un emulador cargado, varios segundos.
+        for (i in 1..8) { if (r.isCompleted) break; for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) inject.invoke(automation, SystemClock.uptimeMillis().let { KeyEvent(it, it, a, KeyEvent.KEYCODE_VOLUME_DOWN, 0, 0, 0, 0, 0, InputDevice.SOURCE_KEYBOARD) }); Thread.sleep(1_000) }
         assertTrue((r.get(4) as AgentResult.Stopped).reason.contains("volumen"))
     }
 

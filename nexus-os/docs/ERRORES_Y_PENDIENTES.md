@@ -16,6 +16,7 @@
 | El script de firma podía sobrescribir una firma si GitHub no respondía, y su respaldo no iba cifrado | Revisión pedida por el usuario | Se detiene ante la duda; respaldo cifrado; 18 pruebas |
 | Una habilidad se paraba porque Chrome abría en otra página | Android emulado | Si el campo donde se escribe ya está a la vista, se salta el toque previo |
 | Los toques guiados por OCR caían algo más arriba de lo debido | Android emulado | La captura usa el tamaño real de la pantalla y se ajusta al girar |
+| Algunas capturas se quedaban sin imagen | Android emulado | Se vacían los fotogramas atrasados antes de pedir uno nuevo |
 | Un toque no comunicado se tomaba como parte del paso anterior | Android emulado | Se avisa durante la demostración y al revisarla |
 | El agente pedía permiso hasta para navegar por los ajustes | Android emulado | Solo pregunta en botones e interruptores |
 

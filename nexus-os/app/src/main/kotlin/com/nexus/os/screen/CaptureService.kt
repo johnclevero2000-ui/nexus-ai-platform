@@ -65,7 +65,7 @@ class CaptureService : Service() {
         projection = p
         p.registerCallback(object : MediaProjection.Callback() { override fun onStop() = stopSelf() }, Handler(Looper.getMainLooper()))
         val (w, h) = screenSize()
-        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         reader = r
         display = p.createVirtualDisplay("nexus", r.width, r.height, resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null)
     }
@@ -85,7 +85,7 @@ class CaptureService : Service() {
         val old = reader ?: return
         val (w, h) = screenSize()
         if (old.width == w && old.height == h) return
-        reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         display?.resize(w, h, resources.displayMetrics.densityDpi)
         old.close()
     }
@@ -96,6 +96,8 @@ class CaptureService : Service() {
         val r = reader ?: return null
         val d = display ?: return null
         withContext(Dispatchers.Main.immediate) {
+            // Al soltar la superficie todavía puede llegar algún fotograma. Si se quedan en la cola la llenan, y ya no entra ninguno nuevo.
+            drain(r)
             try {
                 withTimeoutOrNull(4_000) {
                     // Con la pantalla quieta, Android puede no dibujar nada nuevo y la imagen no llega nunca: se provoca un redibujo del panel.
@@ -120,10 +122,12 @@ class CaptureService : Service() {
             } finally {
                 d.surface = null
                 r.setOnImageAvailableListener(null, null)
-                generateSequence { runCatching { r.acquireNextImage() }.getOrNull() }.take(2).forEach { it.close() }
+                drain(r)
             }
         }
     }
+
+    private fun drain(r: ImageReader) = generateSequence { runCatching { r.acquireNextImage() }.getOrNull() }.take(4).forEach { it.close() }
 
     private fun uniform(b: Bitmap): Boolean {
         val first = b.getPixel(b.width / 2, b.height / 2)

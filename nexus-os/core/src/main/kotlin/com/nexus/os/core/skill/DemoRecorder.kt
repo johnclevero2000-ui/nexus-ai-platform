@@ -7,6 +7,7 @@ import com.nexus.os.core.safety.Redactor
 import com.nexus.os.core.safety.SensitiveDetector
 import com.nexus.os.core.util.clip
 import com.nexus.os.core.util.fold
+import com.nexus.os.core.util.words
 
 /** Lo aprendido, todavía sin guardar: el usuario lo revisa antes. */
 data class Recording(val steps: List<SkillStep>, val variables: List<Variable>, val apps: List<AppRef>, val notes: List<String>)
@@ -219,7 +220,12 @@ class DemoRecorder(
             .filter { (t, _) -> t.length in 3..60 && t != InjectionGuard.REMOVED && !Redactor.hasSecret(t) && !InjectionGuard.suspicious(t) }
             .filter { (t, _) -> Template.names(t).let { v -> v.fold(t) { a, n -> a.replace("{$n}", "") } }.none(Char::isDigit) }
         options.firstOrNull { Template.names(it.first).isNotEmpty() }?.let { return it.first }
-        if (typed) return options.firstOrNull { it.second && it.first !in r.clicked }?.first.orEmpty()
+        if (typed) {
+            // Tras enviar una búsqueda, hasta los botones cambian según el resultado («Más opciones para Misti»).
+            if (r.kind == StepKind.TYPE) return ""
+            val said = all.values.flatMap { it.words() }.filter { it.length > 3 }.toSet()
+            return options.firstOrNull { o -> o.second && o.first !in r.clicked && o.first.words().none { it in said } }?.first.orEmpty()
+        }
         return (options.firstOrNull { !it.second } ?: options.firstOrNull())?.first.orEmpty()
     }
 
