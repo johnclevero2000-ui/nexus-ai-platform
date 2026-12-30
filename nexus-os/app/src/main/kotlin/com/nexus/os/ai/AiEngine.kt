@@ -31,7 +31,7 @@ import java.util.Locale
 data class Purse(val name: String, val label: String, val dailyUsd: Double, val monthlyUsd: Double, val model: String? = null)
 data class Estimate(val model: String, val promptTokens: Int, val maxTokens: Int, val worstUsd: Double)
 
-class AiAnswer(val text: String, val model: String, val fromCache: Boolean, val truncated: Boolean, val tokens: Int = 0, val costUsd: Double = 0.0)
+class AiAnswer(val text: String, val model: String, val fromCache: Boolean, val truncated: Boolean, val tokens: Int = 0, val costUsd: Double = 0.0, val promptTokens: Int = 0)
 
 /** Único punto por el que se gasta: elige modelo, respeta el presupuesto, usa la caché y anota el consumo. */
 class AiEngine(
@@ -75,7 +75,7 @@ class AiEngine(
             val cost = record(model, purse?.name ?: role.name, r)
             if (r.text.isEmpty()) throw AiException(502, "empty", "El modelo devolvió una respuesta vacía")
             if (key != null && !r.truncated) dao.insert(CacheEntry(key, r.text, model.id, System.currentTimeMillis()))
-            return AiAnswer(r.text, model.id, fromCache = false, truncated = r.truncated, tokens = r.promptTokens + r.completionTokens, costUsd = cost)
+            return AiAnswer(r.text, model.id, fromCache = false, truncated = r.truncated, tokens = r.promptTokens + r.completionTokens, costUsd = cost, promptTokens = r.promptTokens)
         } catch (e: Exception) {
             // Si la petición pudo llegar a procesarse se anota una estimación: el límite nunca se queda corto.
             val rejected = e is AiException && (e.status in 300..499 || e.code == "empty")

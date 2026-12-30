@@ -40,6 +40,11 @@ class SecretStore(context: Context) {
     fun setGithubToken(value: String?) = if (value.isNullOrBlank()) prefs.edit { remove(GITHUB) } else write(GITHUB, value)
     fun hasGithubToken(): Boolean = prefs.contains(GITHUB)
 
+    /** Permiso de NEXUS CODE para trabajar en los repositorios que elijas. Va aparte del que usa el radar, que solo lee. */
+    fun codeToken(): String? = read(GITHUB_CODE)
+    fun setCodeToken(value: String?) = if (value.isNullOrBlank()) prefs.edit { remove(GITHUB_CODE) } else write(GITHUB_CODE, value)
+    fun hasCodeToken(): Boolean = prefs.contains(GITHUB_CODE)
+
     private fun write(name: String, value: String) {
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -68,6 +73,7 @@ class SecretStore(context: Context) {
         const val ALIAS = "nexus_api_key"
         const val API_KEY = "openuncensored"
         const val GITHUB = "github"
+        const val GITHUB_CODE = "github_code"
         const val TRANSFORM = "AES/GCM/NoPadding"
         const val IV = 12
     }

@@ -23,11 +23,12 @@ class MainActivity : ComponentActivity() {
 
     /** Abre el radar desde un aviso. Solo muestra: cualquier gasto o cambio se confirma en la pantalla. */
     private fun radar(i: Intent) {
+        if (i.getBooleanExtra(CODE, false)) { graph.codeGo.value = com.nexus.os.code.CodeGo(com.nexus.os.code.CodeSection.AGENT); i.removeExtra(CODE) }
         if (!i.hasExtra(RADAR)) return
         val id = i.getLongExtra(RADAR, 0)
         graph.radarGo.value = RadarGo(if (id > 0) listOf(id) else emptyList(), i.getBooleanExtra(ANALYZE, false))
         i.removeExtra(RADAR)
     }
 
-    companion object { const val RADAR = "radar"; const val ANALYZE = "analizar" }
+    companion object { const val RADAR = "radar"; const val ANALYZE = "analizar"; const val CODE = "codigo" }
 }

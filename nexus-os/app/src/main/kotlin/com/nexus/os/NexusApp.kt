@@ -19,6 +19,17 @@ import com.nexus.os.automation.Reminders
 import com.nexus.os.automation.Routines
 import com.nexus.os.core.ai.OpenUncensoredClient
 import com.nexus.os.core.skill.LearningPolicy
+import com.nexus.os.code.CodeDocs
+import com.nexus.os.code.CodeEngine
+import com.nexus.os.code.CodeGo
+import com.nexus.os.code.CodeService
+import com.nexus.os.code.CodeSettingsStore
+import com.nexus.os.code.CodeTermux
+import com.nexus.os.code.CodeTools
+import com.nexus.os.code.JsSandbox
+import com.nexus.os.code.Projects
+import com.nexus.os.core.code.UrlWeb
+import com.nexus.os.core.code.Web
 import com.nexus.os.data.Backup
 import com.nexus.os.data.EventLog
 import com.nexus.os.data.NexusDatabase
@@ -124,6 +135,7 @@ class AppGraph(
     localPages: Boolean = false,
     search: SearchProvider = WebSearch(),
     radarHttp: Http = UrlHttp(),
+    codeWeb: Web = UrlWeb(),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val visible = VisibleActivity()
@@ -184,7 +196,21 @@ class AppGraph(
         radarGo.value = RadarGo()
         if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
-    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, radarTools, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
+
+    // NEXUS CODE
+    val codeDao = database.code()
+    val codeSettings = CodeSettingsStore(app)
+    val projects = Projects(app, codeDao, log, codeSettings)
+    private val codeDocs = CodeDocs(WebReader(app, localPages), search)
+    val code: CodeEngine = CodeEngine(scope, codeDao, projects, codeSettings, ai, catalog, secrets, log, CodeTermux(termux), JsSandbox(app), codeWeb, codeDocs::find) { on -> CodeService.keepAlive(app, on) }
+    /** Qué debe mostrar la pantalla CODE al abrirse desde la voz, el radar o un aviso. */
+    val codeGo = MutableStateFlow<CodeGo?>(null)
+    val codeTools = CodeTools(code, codeDao, radarDao, secrets::hasApiKey) { g ->
+        codeGo.value = g
+        if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, radarTools, codeTools, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
     /** Reprograma una rutina cuando su ejecución actual ya terminó. */
     fun scheduleLater(r: Routine) { scope.launch { delay(3_000); dao.routine(r.id)?.let(routines::schedule) } }

@@ -254,11 +254,13 @@ interface NexusDao {
 @Database(
     entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class, Report::class, SkillRecord::class, SkillVersion::class, SkillRun::class,
         RadarRepository::class, RadarSource::class, RadarFilterRow::class, RadarSubscription::class, RadarRelease::class, RadarAsset::class, RadarSnapshot::class, RadarNotification::class, RadarFavorite::class,
-        RadarAnalysis::class, RadarPreference::class, RadarSyncState::class, RadarUsage::class, RadarModel::class, RadarApk::class, RadarTop::class],
-    version = 6,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+        RadarAnalysis::class, RadarPreference::class, RadarSyncState::class, RadarUsage::class, RadarModel::class, RadarApk::class, RadarTop::class,
+        CodeProject::class, CodeTask::class, CodeNote::class, CodePoint::class, CodeRun::class],
+    version = 7,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 abstract class NexusDatabase : RoomDatabase() {
     abstract fun dao(): NexusDao
     abstract fun radar(): RadarDao
+    abstract fun code(): CodeDao
 }

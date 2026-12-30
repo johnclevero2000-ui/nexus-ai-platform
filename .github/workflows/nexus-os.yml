@@ -2,7 +2,7 @@ name: NEXUS OS
 
 on:
   push:
-    branches: [main, nexus-os]
+    branches: [main, nexus-os, nexus-code]
     paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
   pull_request:
     paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
@@ -148,7 +148,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           GH_TOKEN: ${{ github.token }}
-          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || '' }}
+          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -172,7 +172,7 @@ jobs:
     name: Publicar Release
     # Solo si se pide con [release] y todas las pruebas, incluidas las del dispositivo, terminaron bien.
     needs: [apk, dispositivo]
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]') && !contains(github.event.head_commit.message, '[code]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -186,7 +186,7 @@ jobs:
           PERMANENTE: ${{ needs.apk.outputs.permanente }}
           HUELLA: ${{ needs.apk.outputs.huella }}
         run: |
-          version=0.6.${{ github.run_number }}; tag=nexus-os-v$version
+          version=0.7.${{ github.run_number }}; tag=nexus-os-v$version
           (cd dist && sha256sum -c SHA256.txt)
           {
             if [ "$PERMANENTE" = true ]; then echo "Firma **permanente**. Se instala encima de otra versión con esta misma firma, sin perder datos."

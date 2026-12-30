@@ -44,6 +44,10 @@ enum class Lang(
         keywords = "if then else elif fi for while until do done case esac function in select return exit break continue local export readonly declare set unset shift trap source eval exec", types = "echo cd ls cat grep sed awk printf test read mkdir rm cp mv curl"),
     TEXT("Texto", setOf("txt", "gradle", "properties", "toml", "ini", "cfg", "conf", "gitignore", "csv", "log", "pro", "env"), setOf(RunWhere.NONE), CheckLevel.NONE, false, listOf("#"), null, quotes = "\"", braces = false);
 
+    /** Los bloques se marcan con llaves. */
+    val hasBraces get() = braces
+    /** Palabras propias del lenguaje, para el autocompletado. */
+    val words get() = keywordSet + typeSet
     internal val keywordSet = keywords.split(' ').filter(String::isNotEmpty).toSet()
     internal val typeSet = types.split(' ').filter(String::isNotEmpty).toSet()
 

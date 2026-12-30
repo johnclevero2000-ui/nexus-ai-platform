@@ -26,7 +26,13 @@ class Termux(private val context: Context, private val log: EventLog) {
     fun installed() = runCatching { context.packageManager.getPackageInfo(PACKAGE, 0) }.isSuccess
     fun permitted() = ContextCompat.checkSelfPermission(context, PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-    suspend fun run(command: Review.Accepted, workDir: String): TerminalResult {
+    suspend fun run(command: Review.Accepted, workDir: String): TerminalResult = raw(command.program, command.args.map(::expand), workDir, title = (listOf(command.program) + command.args).joinToString(" "))
+
+    /**
+     * Lanza un programa de Termux con sus argumentos separados. Solo lo llaman las órdenes que aprobaste y las copias de archivos de NEXUS CODE, que son
+     * fijas. [title] es lo que queda en el registro; null para los pasos internos.
+     */
+    internal suspend fun raw(program: String, args: List<String>, workDir: String, stdin: String? = null, timeout: Long = TIMEOUT, title: String? = null): TerminalResult {
         check(installed()) { "Termux no está instalado" }
         check(permitted()) { "Falta el permiso para usar Termux" }
         val id = ids.incrementAndGet()
@@ -35,24 +41,25 @@ class Termux(private val context: Context, private val log: EventLog) {
         val reply = PendingIntent.getBroadcast(
             context, id, Intent(context, TermuxReceiver::class.java).putExtra(ID, id), PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_MUTABLE,
         )
-        val line = (listOf(command.program) + command.args).joinToString(" ")
-        log.add(EventLog.TERMINAL, "Ejecutado: $line")
+        title?.let { log.add(EventLog.TERMINAL, "Ejecutado: $it") }
         try {
             ContextCompat.startForegroundService(
                 context,
                 Intent().setClassName(PACKAGE, "com.termux.app.RunCommandService").setAction("com.termux.RUN_COMMAND")
-                    .putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/${command.program}")
-                    .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", command.args.map(::expand).toTypedArray())
+                    .putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/$program")
+                    .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", args.toTypedArray())
                     .putExtra("com.termux.RUN_COMMAND_WORKDIR", expand(workDir.ifBlank { "~" }))
                     .putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-                    .putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", reply),
+                    .putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", reply)
+                    .apply { if (stdin != null) putExtra("com.termux.RUN_COMMAND_STDIN", stdin) },
             )
-            val b = withTimeoutOrNull(TIMEOUT) { done.await() }
-                ?: return TerminalResult(null, "Termux no respondió en ${TIMEOUT / 60_000} minutos. La orden puede seguir en marcha. Comprueba que allow-external-apps=true esté en ~/.termux/termux.properties")
+            val b = withTimeoutOrNull(timeout) { done.await() }
+                ?: return TerminalResult(null, "Termux no respondió en ${maxOf(1, timeout / 60_000)} minutos. La orden puede seguir en marcha. Comprueba que allow-external-apps=true esté en ~/.termux/termux.properties")
             val text = listOf(b.getString("stdout"), b.getString("stderr"), b.getString("errmsg")).filterNot { it.isNullOrBlank() }.joinToString("\n").trim()
             val code = b.getInt("exitCode", -1)
-            log.add(EventLog.TERMINAL, "Terminó ($code): $line")
-            return TerminalResult(code, Redactor.redact(text.takeLast(20_000)).ifEmpty { "(sin salida)" })
+            title?.let { log.add(EventLog.TERMINAL, "Terminó ($code): $it") }
+            // Los pasos internos comparan huellas: ahí el texto tiene que llegar intacto.
+            return TerminalResult(code, if (title == null) text else Redactor.redact(text.takeLast(20_000)).ifEmpty { "(sin salida)" })
         } finally {
             waiting.remove(id)
         }

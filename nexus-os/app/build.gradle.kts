@@ -19,10 +19,11 @@ android {
         minSdk = 34
         targetSdk = 35
         versionCode = build
-        versionName = "0.6.$build"
+        versionName = "0.7.$build"
         // Verdadero solo si la APK se firma con la clave guardada en los Secrets del repositorio.
         buildConfigField("boolean", "PERMANENT_SIGNATURE", (System.getenv("NEXUS_PERMANENT") == "true").toString())
         testInstrumentationRunner = "com.nexus.os.NexusTestRunner"
+        manifestPlaceholders["nexusLabel"] = "@string/app_name"
     }
 
     signingConfigs {
@@ -35,6 +36,8 @@ android {
     }
 
     buildTypes {
+        // APK de prueba de «Self Development»: se instala junto a la oficial, sin tocar sus datos ni usar su firma.
+        if (findProperty("nexusPrueba") == "true") debug { applicationIdSuffix = ".prueba"; versionNameSuffix = "-prueba"; manifestPlaceholders["nexusLabel"] = "NEXUS prueba" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -74,7 +77,8 @@ dependencies {
     implementation(libs.mlkit.text)
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.language)
-
+    // Editor de código. LGPL 2.1: ver docs/ARQUITECTURA_CODE.md
+    implementation(libs.sora.editor)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)

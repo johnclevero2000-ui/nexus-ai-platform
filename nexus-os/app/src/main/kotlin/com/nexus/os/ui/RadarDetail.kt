@@ -160,6 +160,24 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
                 }
             }
         }
+        if (r.source == "GITHUB") item { NexusCard {
+            Text("En NEXUS CODE", fontWeight = FontWeight.SemiBold); Hint("Se descarga una copia para leerla. Nada de lo que traiga se ejecuta sin preguntarte.")
+            fun go(section: com.nexus.os.code.CodeSection, goal: String = "", mode: com.nexus.os.core.code.CodeMode? = null) = work("Abriendo ${r.fullName} en CODE…") {
+                val known = graph.codeDao.allProjects().firstOrNull { it.repo.equals(r.fullName, true) }
+                if (known != null) graph.projects.activate(known.id) else graph.code.import(r.fullName)
+                graph.codeGo.value = com.nexus.os.code.CodeGo(section, goal, mode)
+            }
+            fun own(goal: String) { graph.codeGo.value = com.nexus.os.code.CodeGo(com.nexus.os.code.CodeSection.SELF, goal) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = busy.isEmpty(), onClick = { go(com.nexus.os.code.CodeSection.HOME) }) { Text("Abrir en NEXUS CODE") }; OutlinedButton(enabled = busy.isEmpty(), onClick = { go(com.nexus.os.code.CodeSection.AGENT, "Explica la arquitectura de este proyecto, sus partes principales y sus puntos débiles", com.nexus.os.core.code.CodeMode.REVIEW) }) { Text("Analizar arquitectura") }
+                OutlinedButton(enabled = busy.isEmpty(), onClick = { go(com.nexus.os.code.CodeSection.FILES) }) { Text("Explorar código") }; OutlinedButton(onClick = { graph.codeGo.value = com.nexus.os.code.CodeGo(com.nexus.os.code.CodeSection.GITHUB, repo = r.fullName) }) { Text("Revisar licencia") }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Comparando sin gastar…") { message = compareWithActive(graph, r) } }) { Text("Comparar con mi proyecto") }; OutlinedButton(onClick = { own(improvement(r)) }) { Text("Evaluar integración") }
+                OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Comprobando la licencia…") { val why = com.nexus.os.core.radar.License.of(r.license); if (!why.open) error("${why.advice}. No creo una copia para modificar"); val base = graph.codeDao.allProjects().firstOrNull { it.repo.equals(r.fullName, true) } ?: graph.code.import(r.fullName).first; val copy = graph.projects.duplicate(base); graph.projects.note(copy, com.nexus.os.core.code.NoteKind.CONVENTION, "Derivado de ${r.fullName}, licencia ${r.license}. ${why.advice}. Conservar su LICENSE y la atribución"); graph.codeGo.value = com.nexus.os.code.CodeGo(com.nexus.os.code.CodeSection.HOME) } }) { Text("Crear proyecto derivado") }
+                OutlinedButton(onClick = { own("Prepara una propuesta de mejora de NEXUS OS inspirada en ${r.fullName}, para ${r.nexusPart.ifEmpty { "lo que mejor encaje" }}, sin copiar su código.") }) { Text("Preparar propuesta de mejora") }
+            }
+        } }
         item { SectionTitle("Por qué ${r.score} puntos") }
         item { NexusCard { score?.let { x -> ScoreLines(x); x.parts.forEach { d -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Text(d.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(progress = { (d.value ?: 0) / 100f }, Modifier.weight(1f).height(5.dp)); Text(d.value?.toString() ?: "?", Modifier.width(30.dp), style = MaterialTheme.typography.bodySmall, color = if (d.known) Turquoise else Mist) } } } } }
         item { SectionTitle("En tu teléfono") }

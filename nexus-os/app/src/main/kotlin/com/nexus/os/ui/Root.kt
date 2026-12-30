@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Radar
@@ -33,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +46,7 @@ import com.nexus.os.AppGraph
 enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     ASSISTANT("NEXUS", "NEXUS", Icons.Rounded.AutoAwesome),
     RADAR("Radar", "NEXUS Radar", Icons.Rounded.Radar),
+    CODE("CODE", "NEXUS CODE", Icons.Rounded.Code),
     HISTORY("Historial", "Historial", Icons.Rounded.History),
     AUTOMATION("Rutinas", "Automatizaciones", Icons.Rounded.Bolt),
     USAGE("Consumo", "Consumo", Icons.Rounded.DataUsage),
@@ -61,6 +65,9 @@ fun NexusRoot(graph: AppGraph) {
     LaunchedEffect(goTo) { goTo?.let { page = it; tab = Tab.AUTOMATION; graph.goTo.value = null } }
     val radarGo by graph.radarGo.collectAsStateWithLifecycle()
     LaunchedEffect(radarGo) { if (radarGo != null) { page = null; tab = Tab.RADAR } }
+    val codeGo by graph.codeGo.collectAsStateWithLifecycle()
+    LaunchedEffect(codeGo) { if (codeGo != null) { page = null; tab = Tab.CODE } }
+    val scope = rememberCoroutineScope(); val code = remember { CodeUi(graph, scope) }
     BackHandler(enabled = page != null || tab != Tab.ASSISTANT) { if (page != null) page = null else tab = Tab.ASSISTANT }
 
     Scaffold(
@@ -77,7 +84,7 @@ fun NexusRoot(graph: AppGraph) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = t == tab, onClick = { tab = t; page = null; report = null },
-                        icon = { Icon(t.icon, null) }, label = { Text(t.label, maxLines = 1) },
+                        icon = { Icon(t.icon, null) }, label = { Text(t.label, maxLines = 1, softWrap = false, style = androidx.compose.material3.MaterialTheme.typography.labelSmall) },
                     )
                 }
             }
@@ -98,6 +105,7 @@ fun NexusRoot(graph: AppGraph) {
                     null -> when (t) {
                         Tab.ASSISTANT -> AssistantScreen(graph, onReport = { report = it; page = Page.RESEARCH }) { tab = Tab.SETTINGS }
                         Tab.RADAR -> RadarScreen(graph)
+                        Tab.CODE -> CodeScreen(code)
                         Tab.HISTORY -> HistoryScreen(graph) { graph.assistant.open(it); tab = Tab.ASSISTANT }
                         Tab.AUTOMATION -> AutomationScreen(graph) { page = it }
                         Tab.USAGE -> UsageScreen(graph)
