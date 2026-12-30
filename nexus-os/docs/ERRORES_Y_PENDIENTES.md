@@ -22,6 +22,8 @@
 | Un proyecto de 31 horas mostraba «7 días: +64» sin tener mediciones | Lo vio el usuario en su Samsung | Cada periodo exige una medición propia; lo ganado desde la creación va aparte |
 | «0 APK nuevas» con más de mil proyectos | Lo vio el usuario | Solo contaban las de proyectos seguidos. Ahora se revisan más publicaciones y se separan las nuevas de las ya publicadas |
 | Si GitHub no respondía, el radar se daba por desconectado y no preguntaba a las demás fuentes | Android emulado | Un servicio caído ya no detiene al resto |
+| «Encuentra modelos para celulares con 8 GB» no respondía nada: buscaba también la palabra «encuentra» | Android emulado | Se ignoran los verbos de la orden, y si lo guardado no basta se consulta Hugging Face |
+| Un tokenizador suelto hacía que un modelo pareciera caber | Modelos reales de Hugging Face | Si no se sabe cuánto mide el modelo entero, el semáforo no pasa de amarillo |
 | Uno de cada cuatro repositorios nuevos salía como «vacío» | 1.466 proyectos reales | GitHub calcula el tamaño con días de retraso: ahora se exige además que nadie haya subido nada |
 
 ## Lo que Android no deja observar al aprender
