@@ -1,0 +1,48 @@
+:root {
+  --fondo: #0b1020;
+  --tarjeta: #151d35;
+  --texto: #eaf1ff;
+  --acento: #1fe5d0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 24px;
+  background: var(--fondo);
+  color: var(--texto);
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+button {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--acento);
+  color: #05080f;
+  font-size: 1rem;
+}
+
+input {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #34466b;
+  background: var(--tarjeta);
+  color: var(--texto);
+}
+
+li {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+}

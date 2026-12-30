@@ -1,0 +1,37 @@
+# Compilación de prueba creada por NEXUS CODE. Sin secretos y con permiso de solo lectura: no firma ni publica.
+name: Página o aplicación web
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Comprobar el JavaScript
+        run: find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -r -n1 node --check
+      - name: Probar
+        run: if ls *.test.js tests/*.test.js >/dev/null 2>&1; then node --test; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sitio
+          path: |
+            .
+            !.git
+            !.github
+          if-no-files-found: error
+          retention-days: 7
