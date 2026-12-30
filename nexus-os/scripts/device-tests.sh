@@ -33,11 +33,19 @@ fi
 # Chrome sin su pantalla de bienvenida, para poder probar una habilidad en él desde el principio.
 adb shell "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"
 adb shell am set-debug-app --persistent com.android.chrome
+# Un aviso de «no responde» abierto durante el arranque sigue ahí y tapa las pantallas de prueba. Solo se cierran los de otras aplicaciones.
+for i in $(seq 1 10); do
+  p=$(adb shell dumpsys window windows | grep -oE 'Application Not Responding: [A-Za-z0-9._]+' | head -1 | awk '{print $NF}')
+  [ -z "$p" ] || [ "$p" = com.nexus.os ] && break
+  echo "Aviso de «no responde» de $p: se cierra"; adb shell am force-stop "$p"; sleep 4
+done
 adb logcat -c
 adb shell am instrument --no-hidden-api-checks -w -r com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 # Se guarda ahora: el reinicio del final borra el registro.
 adb logcat -d > "$out/logcat.txt"
 grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
+# Con los avisos ocultos, un bloqueo de NEXUS pasaría sin verse: aquí cuenta como fallo.
+if grep -E 'ANR in com\.nexus\.os( |$)' "$out/logcat.txt"; then echo "BLOQUEO de NEXUS durante las pruebas"; bloqueo=1; fi
 
 # La misma APK optimizada que se entrega: R8 puede romper cosas que la variante de pruebas no muestra.
 adb uninstall com.nexus.os.test; adb uninstall com.nexus.os
@@ -62,4 +70,4 @@ adb pull /sdcard/nexus-shots "$out/" || true
 python3 -m pip install -q pillow 2>/dev/null || python3 -m pip install -q --break-system-packages pillow || true
 python3 scripts/print-shots.py "$out/nexus-shots" || true
 # «am instrument» termina con 0 aunque falle una prueba: se mira el resumen.
-grep -q '^OK (' "$out/resultado.txt" && grep -q '^FINAL OK' "$out/version-final.txt" && grep -q '^REINICIO OK' "$out/reinicio.txt"
+[ -z "${bloqueo:-}" ] && grep -q '^OK (' "$out/resultado.txt" && grep -q '^FINAL OK' "$out/version-final.txt" && grep -q '^REINICIO OK' "$out/reinicio.txt"

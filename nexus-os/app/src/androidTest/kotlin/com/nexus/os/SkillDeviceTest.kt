@@ -350,8 +350,11 @@ class SkillDeviceTest {
         }
         val again = current("Importada")
         assertTrue(runBlocking { graph.skills.run(again, emptyMap()) }!!.contains("producto"))
+        // La habilidad entera dura unos tres segundos: sin esta espera de la herramienta de pruebas, da tiempo a pulsar.
+        val idle = Configurator.getInstance().waitForIdleTimeout; Configurator.getInstance().waitForIdleTimeout = 0
         val r = start(again, mapOf("producto" to "gorras"))
-        press("PAUSAR"); find(By.text("En pausa")); shot("k9-pausa"); press("Seguir")
+        try { press("PAUSAR") } finally { Configurator.getInstance().waitForIdleTimeout = idle }
+        find(By.text("En pausa")); shot("k9-pausa"); press("Seguir")
         assertTrue(r.get() is AgentResult.Completed)
         assertTrue(runBlocking { graph.skills.run(again, mapOf("producto" to "gorras")) }!!.contains("límite"))
         graph.skills.revoke(SHOP)
