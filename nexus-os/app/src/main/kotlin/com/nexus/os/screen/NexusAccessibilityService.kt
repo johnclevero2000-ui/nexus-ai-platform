@@ -138,18 +138,23 @@ class NexusAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Zona de la ventana activa si no ocupa toda la pantalla (un aviso, pantalla dividida); null si la ocupa. Android no informa de lo que
+     * Zona de la ventana activa. Si ocupa toda la pantalla, sin la barra de estado: su reloj y, desde Android 15, el contador de la captura
+     * cambian solos y harían parecer distinta una pantalla igual. Null si no hay nada que recortar. Android no informa de lo que
      * se ve detrás de un aviso, así que la captura se recorta a esta zona para no leer ni enviar nada ajeno.
      */
-    fun partialArea(): Rect? {
+    fun captureArea(): Rect? {
         val window = windows.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION } ?: return null
         val b = Rect().also(window::getBoundsInScreen)
         val m = getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
-        if (b.width() >= m.width() * 0.98 && b.height() >= m.height() * 0.85) return null
+        if (b.width() >= m.width() * 0.98 && b.height() >= m.height() * 0.85) return statusBar(m)?.let { Rect(m.left, it, m.right, m.bottom) }
         // El borde transparente de un aviso también deja ver lo de atrás.
         val margin = (16 * resources.displayMetrics.density).toInt()
         return b.apply { inset(margin, margin); intersect(m) }
     }
+
+    /** Borde inferior de la barra de estado, si está a la vista. */
+    private fun statusBar(screen: Rect): Int? = windows.filter { it.type == AccessibilityWindowInfo.TYPE_SYSTEM }.map { w -> Rect().also(w::getBoundsInScreen) }
+        .firstOrNull { it.top == screen.top && it.width() >= screen.width() * 0.9 && it.height() in 1..screen.height() / 10 }?.bottom
 
     /** Todas las ventanas de aplicaciones a la vista: con pantalla dividida o un aviso encima, la captura las incluye a todas. */
     suspend fun allVisible(): List<ScreenSnapshot> = withContext(Dispatchers.Default) {

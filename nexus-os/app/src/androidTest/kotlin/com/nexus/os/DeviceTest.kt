@@ -485,6 +485,8 @@ class DeviceTest {
         graph.screen.newTask()
         val first = runBlocking { graph.screen.observe() }!!
         assertTrue(first.fromOcr); assertNotNull(first.imageJpegBase64)
+        assertTrue("sin el reloj ni el contador de la barra de estado: ${first.nodes.map { it.label }}", first.nodes.none { Regex("\\d{1,2}:\\d{2}").containsMatchIn(it.label) })
+        Thread.sleep(3_000)
         val reused = graph.screen.ocrReused
         assertNotNull("mirar no es enviar", runBlocking { graph.screen.observe() }!!.imageJpegBase64)
         graph.screen.imageSent()
