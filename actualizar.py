@@ -30,6 +30,7 @@ say("recuerdame%sregar%sen%s5%shoras", "~^Te recordaré"); say("que%shora%ses", 
 print("ACTUALIZA", adb("install", "-r", "nueva.apk").strip()); print("DESPUES", ver())
 adb("logcat", "-c"); adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity"); find("CODE", 60)
 tap("Historial"); print("HISTORIAL", find("~(?i)regar")[1]); tap("Rutinas"); print("RECORDATORIO", find("~(?i)regar")[1]); tap("CODE"); print("CODE", find("Crear o importar un proyecto")[1])
+tap("NEXUS"); tap("~^ ?Agentes$"); print("AGENTS", find("Especialistas")[1]); tap("Especialistas"); print("AGENTS", find("~de 42$")[1])
 print("ALARMA", adb("shell", "dumpsys", "alarm").count("automation.ReminderReceiver"))
 if "com.nexus.os" in adb("logcat", "-d", "-b", "crash"): sys.exit("ACTUALIZAR FALLO: se cerró")
 print("ACTUALIZAR OK")
