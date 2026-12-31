@@ -71,7 +71,7 @@ private fun end(status: String) = when (status) {
 }
 
 /** Una lista agrupada por día, de lo más reciente a lo más antiguo. */
-private fun <T> LazyListScope.byDay(all: List<T>, at: (T) -> Long, key: (T) -> Any, row: @Composable (T) -> Unit) = all.groupBy { day(at(it)) }.forEach { (d, l) -> item(key = "dia-$d") { SectionTitle(d) }; items(l, key = { key(it) }) { row(it) } }
+private fun <T> LazyListScope.byDay(all: List<T>, at: (T) -> Long, key: (T) -> Any, row: @Composable (T) -> Unit) = all.sortedByDescending(at).groupBy { day(at(it)) }.forEach { (d, l) -> item(key = "dia-$d") { SectionTitle(d) }; items(l, key = { key(it) }) { row(it) } }
 
 @Composable
 fun HistoryScreen(graph: AppGraph, onBack: () -> Unit, onOpen: (Long) -> Unit) {

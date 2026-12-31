@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -73,6 +75,7 @@ fun FilesScreen(graph: AppGraph) {
             val here = path.lastOrNull()
             if (here == null) {
                 Hint("NEXUS solo ve las carpetas que elijas aquí.")
+                Spacer(Modifier.height(10.dp))
                 Button(onClick = { pick.launch(null) }) { Text("Autorizar una carpeta") }
             } else {
                 Hint(path.joinToString(" / ") { it.name })

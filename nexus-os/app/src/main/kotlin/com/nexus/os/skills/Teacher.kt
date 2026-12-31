@@ -121,6 +121,8 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
         val r = recorder ?: return
         service.pointer.pick { x, y ->
             scope.launch(Dispatchers.Main) {
+                // El velo de color ya se quitó, pero la captura puede tardar un momento en enterarse.
+                delay(300)
                 screen.newTask()
                 var s = screen.observe()
                 // Donde la accesibilidad no ve nada hace falta el OCR, y la primera captura puede no estar lista.

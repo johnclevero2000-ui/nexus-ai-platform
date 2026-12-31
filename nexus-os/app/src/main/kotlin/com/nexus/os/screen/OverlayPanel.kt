@@ -150,7 +150,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
     }
 
     /** Pregunta con varias salidas. La última fila siempre permite detener la tarea. */
-    fun choose(title: String, text: String, options: List<Pair<String, () -> Unit>>) = show(Mode.CHOICE) {
+    fun choose(title: String, text: String, options: List<Pair<String, () -> Unit>>) = showOrStop(Mode.CHOICE) {
         header(title, dot = false)
         body(text)
         options.chunked(2).forEach { pair -> row(*pair.map { (label, action) -> button(label, if (label == options[0].first) ACCENT else IDLE) { action() } }.toTypedArray()) }
@@ -159,7 +159,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
 
     fun working(state: AgentState) {
         background?.cancel()
-        show(Mode.WORKING) {
+        showOrStop(Mode.WORKING) {
             if (small) {
                 val line = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
                 line.addView(dot())
@@ -195,7 +195,10 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
         detail?.text = now
     }
 
-    fun confirm(description: String, reason: String, answer: (Boolean) -> Unit) = show(Mode.CONFIRM) {
+    /** Si no se puede preguntar, la respuesta es no. */
+    fun confirm(description: String, reason: String, answer: (Boolean) -> Unit) { if (!askConfirm(description, reason, answer)) answer(false) }
+
+    private fun askConfirm(description: String, reason: String, answer: (Boolean) -> Unit) = tryShow(Mode.CONFIRM) {
         header("¿Lo autorizas?", dot = false)
         body(description).apply { typeface = Typeface.DEFAULT_BOLD }
         addView(text("Motivo: $reason", 13f, MIST).apply { setPadding(0, 0, 0, dp(6)) })
@@ -226,7 +229,13 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
 
     // --- Construcción de la vista ---
 
-    private fun show(next: Mode, content: LinearLayout.() -> Unit) {
+    private fun show(next: Mode, content: LinearLayout.() -> Unit) { tryShow(next, content) }
+
+    /** Una tarea solo sigue si su botón DETENER está a la vista. */
+    private fun showOrStop(next: Mode, content: LinearLayout.() -> Unit) { if (!tryShow(next, content)) graph.agent.stop("No se pudo mostrar el botón DETENER") }
+
+    /** Falso si no se pudo mostrar. */
+    private fun tryShow(next: Mode, content: LinearLayout.() -> Unit): Boolean {
         val animate = mode != next
         remove()
         mode = next
@@ -247,12 +256,14 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
         ).apply { gravity = if (wide) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP or Gravity.END; y = this@OverlayPanel.y; title = "NEXUS" }
         makeDraggable(view, params)
-        wm.addView(view, params)
+        // Si Android está desconectando el servicio, ya no admite ventanas: no se muestra nada y la app sigue.
+        if (runCatching { wm.addView(view, params) }.isFailure) { remove(); return false }
         root = view
         if (animate && ValueAnimator.areAnimatorsEnabled()) {
             view.alpha = 0f; view.scaleX = 0.94f; view.scaleY = 0.94f
             view.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
         }
+        return true
     }
 
     @SuppressLint("ClickableViewAccessibility")

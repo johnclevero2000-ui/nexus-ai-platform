@@ -27,7 +27,7 @@ class PointerOverlay(private val service: NexusAccessibilityService) {
 
     fun target(b: Box) {
         main.removeCallbacksAndMessages(null)
-        val v = view ?: PointerView(service).also { view = it; wm.addView(it, params(touchable = false)) }
+        val v = view ?: PointerView(service).also { if (runCatching { wm.addView(it, params(touchable = false)) }.isFailure) return; view = it }
         v.box = RectF(b.left - 4 * density, b.top - 4 * density, b.right + 4 * density, b.bottom + 4 * density)
         v.x0 = b.centerX.toFloat(); v.y0 = b.centerY.toFloat(); v.marking = false
         v.invalidate()
@@ -68,8 +68,7 @@ class PointerOverlay(private val service: NexusAccessibilityService) {
             if (e.actionMasked == MotionEvent.ACTION_UP) { cancelPick(); onPick(e.rawX.toInt(), e.rawY.toInt()) }
             true
         }
-        picker = v
-        wm.addView(v, params(touchable = true))
+        if (runCatching { wm.addView(v, params(touchable = true)) }.isSuccess) picker = v
     }
 
     fun cancelPick() { picker?.let { runCatching { wm.removeViewImmediate(it) } }; picker = null }

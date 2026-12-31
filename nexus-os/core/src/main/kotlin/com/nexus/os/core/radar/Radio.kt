@@ -46,6 +46,9 @@ class Gate(private val http: Http, private val memory: RadarMemory, private val 
     private val turn = Mutex()
     private val last = mutableMapOf<Service, Long>()
 
+    /** Consultas contestadas bien desde que se abrió la app. */
+    @Volatile var answers = 0L; private set
+
     suspend fun quota(s: Service): Quota = QuotaCodec.decode(memory.load(s.key).orEmpty())
 
     /** [reserve]: consultas que se dejan libres para el usuario. [patience]: cuánto se acepta esperar aquí mismo. */
@@ -73,6 +76,7 @@ class Gate(private val http: Http, private val memory: RadarMemory, private val 
         last[s] = now()
         q = QuotaPolicy.after(q, r, now())
         memory.save(s.key, QuotaCodec.encode(q)); memory.used(s, r.status, now() - start)
+        if (r.status in 200..299 || r.status == 304) answers++
         when (r.status) {
             in 200..299 -> Fetched.Fresh(r.body, r.headers) { if (etag) r.header("etag")?.let { memory.save("etag:$url", it) } }
             304 -> Fetched.Same

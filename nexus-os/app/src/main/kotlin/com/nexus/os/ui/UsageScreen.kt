@@ -58,7 +58,7 @@ fun UsageScreen(graph: AppGraph, onPage: (Page) -> Unit) {
             0 -> {
                 item { HeroCard { Meter("Este mes", month, s.monthlyUsd) } }
                 item { NexusCard { Meter("Hoy", today, s.dailyUsd) } }
-                if (review.isNotEmpty()) item { Notice("${review.size} consultas de Agentes sin coste conocido. Cuentan hasta ${AiEngine.exact(review.sumOf { it.maxMicros } / 1e6)} hasta que las revises.", true, action = { TextButton(onClick = { onPage(Page.AGENTS) }) { Text("Revisar") } }) }
+                if (review.isNotEmpty()) item { Notice("${queries(review.size)} de Agentes sin coste conocido. Se cuenta hasta ${AiEngine.exact(review.sumOf { it.maxMicros } / 1e6)} hasta que las revises.", true, action = { TextButton(onClick = { onPage(Page.AGENTS) }) { Text("Revisar") } }) }
                 item { SectionTitle("En qué se fue") }
                 item { NexusCard {
                     // El resto es lo que no es de los tres módulos: así las partes suman el total y nada se cuenta dos veces.
@@ -73,7 +73,7 @@ fun UsageScreen(graph: AppGraph, onPage: (Page) -> Unit) {
             }
             1 -> {
                 if (models.isEmpty()) item { Hint("Todavía no hay consumo este mes.") }
-                items(models, key = { it.model }) { m -> NexusCard { Text(ModelNames.short(m.model), fontWeight = FontWeight.Bold); if (ModelNames.short(m.model) != m.model) Text(m.model, style = MaterialTheme.typography.bodySmall, color = Neutral); Bar(m.costUsd, month.costUsd); Hint("${AiEngine.exact(m.costUsd)} · ${m.tokens} tokens · ${m.requests} consultas") } }
+                items(models, key = { it.model }) { m -> NexusCard { Text(ModelNames.short(m.model), fontWeight = FontWeight.Bold); if (ModelNames.short(m.model) != m.model) Text(m.model, style = MaterialTheme.typography.bodySmall, color = Neutral); Bar(m.costUsd, month.costUsd); Hint("${AiEngine.exact(m.costUsd)} · ${m.tokens} tokens · ${queries(m.requests)}") } }
             }
             else -> {
                 item { NexusCard(highlight = s.saver) { SwitchRow("Ahorro extremo", "Usa siempre el modelo más barato que sirva, envía menos contexto, pide respuestas cortas y lee la pantalla en el teléfono antes que con visión", s.saver) { v -> graph.settings.update { it.copy(saver = v) } } } }
@@ -103,7 +103,7 @@ private fun Bar(part: Double, total: Double, color: androidx.compose.ui.graphics
 @Composable
 private fun Part(name: String, cost: Double, total: Double, limit: Double?, requests: Int) = Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row { Text(name, Modifier.weight(1f)); Text(AiEngine.exact(cost), fontWeight = FontWeight.Bold) }
-    Bar(cost, total); Hint("$requests consultas" + (limit?.let { " · tope ${AiEngine.usd(it)}" } ?: ""))
+    Bar(cost, total); Hint(queries(requests) + (limit?.let { " · tope ${AiEngine.usd(it)}" } ?: ""))
 }
 
 @Composable
@@ -111,6 +111,8 @@ private fun Meter(title: String, u: UsageTotal, limit: Double) {
     val part = if (limit > 0) u.costUsd / limit else 1.0
     Text(title, color = Mist); Text(AiEngine.exact(u.costUsd), style = MaterialTheme.typography.headlineMedium)
     if (limit > 0) { Bar(u.costUsd, limit, if (part > 0.85) Warn else Accent); Hint("Límite: ${AiEngine.usd(limit)} · ${percent(part)} usado" + if (part > 0.85) ". Cerca del tope" else "") } else Hint("Límite en cero: no se envía ninguna consulta de pago", Warn)
-    Hint("${u.promptTokens} tokens leídos · ${u.completionTokens} escritos · ${u.requests} consultas")
+    Hint("${u.promptTokens} tokens leídos · ${u.completionTokens} escritos · ${queries(u.requests)}")
 }
 private fun percent(p: Double) = if (p <= 0) "0 %" else if (p < 0.0001) "menos de 0,01 %" else "%.${if (p < 0.01) 2 else if (p < 0.1) 1 else 0}f %%".format(java.util.Locale("es", "ES"), p * 100)
+
+private fun queries(n: Number) = if (n.toLong() == 1L) "1 consulta" else "$n consultas"
