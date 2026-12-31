@@ -82,7 +82,8 @@ class CodeEngine(
     fun pause() { if (_live.value.running) { paused.value = true; _live.value = _live.value.copy(paused = true) } }
     fun unpause() { paused.value = false; _live.value = _live.value.copy(paused = false) }
     fun cancel() { val p = _live.value.projectId; job?.cancel(); builds.values.forEach { it.cancel() }; if (_live.value.running && _live.value.status in setOf(TaskStatus.RUNNING, TaskStatus.TESTING)) scope.launch { if (termux.ready() == null) termux.cancel(p) } }
-    fun answer(d: Decision) { _pending.value?.let { it.answer.complete(d); _pending.value = null } }
+    /** Primero se retira la pregunta y después se contesta: al revés, borraría la siguiente si el agente la hace enseguida, y esperaría para siempre. */
+    fun answer(d: Decision) { val x = _pending.value ?: return; if (_pending.compareAndSet(x, null)) x.answer.complete(d) }
 
     private suspend fun store(id: Long, s: TaskState) = dao.saveTask(id, s.status.name, TaskCodec.encode(s), System.currentTimeMillis(), s.tokensIn, s.tokensOut, s.costUsd, s.saved?.let { (it * 100).toInt() })
 

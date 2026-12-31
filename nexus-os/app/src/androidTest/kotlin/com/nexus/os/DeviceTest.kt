@@ -95,6 +95,8 @@ class DeviceTest {
         shell("pm grant com.nexus.os android.permission.POST_NOTIFICATIONS")
         shell("pm grant com.nexus.os android.permission.RECORD_AUDIO")
         if (NexusAccessibilityService.current.value == null) {
+            // Al repetir una prueba el ajuste ya está puesto y Android no volvería a conectar el servicio: hay que quitarlo antes.
+            shell("settings delete secure enabled_accessibility_services"); Thread.sleep(800)
             shell("settings put secure enabled_accessibility_services com.nexus.os/com.nexus.os.screen.NexusAccessibilityService")
             shell("settings put secure accessibility_enabled 1")
         }

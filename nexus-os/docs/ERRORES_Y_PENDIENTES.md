@@ -4,6 +4,8 @@
 
 | Error | Cómo se detectó | Solución |
 |---|---|---|
+| El agente de CODE podía quedarse esperando si pedía dos permisos seguidos | Android emulado | La pregunta se retira antes de contestarla |
+| CODE se quedaba con «analiza este repositorio», que es una orden del Radar | Android emulado | Lo que dice «este repositorio» o «me conviene» vuelve al Radar |
 | «Los mejores proyectos de hoy» salía vacío de madrugada | Android emulado, pasada la medianoche | «Hoy» incluye las últimas seis horas |
 | CODE no abría la sección pedida por voz o desde el Radar | Android emulado | La orden se atiende fuera del efecto que la vaciaba |
 | Instalar un paquete en Termux podía esperar para siempre una respuesta invisible | Termux auténtico | Se instala sin preguntas y conservando la configuración |
