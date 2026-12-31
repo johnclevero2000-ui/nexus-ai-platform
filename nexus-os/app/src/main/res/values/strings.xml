@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">NEXUS OS</string>
-    <string name="accessibility_label">NEXUS OS: control por asistente</string>
-    <string name="accessibility_description">Permite que NEXUS lea la pantalla y pulse, escriba o se desplace cuando tú le pides una tarea. Mientras trabaja verás un panel con el botón DETENER. No lee contraseñas, aplicaciones bancarias ni códigos de verificación, y solo consulta la pantalla cuando se lo ordenas. Si activas ENSEÑAR, registra qué controles usas en las aplicaciones que autorices, con un indicador siempre visible, hasta que pulses FINALIZAR. Con una tarea en marcha, el texto visible se envía a OpenUncensored para decidir el siguiente paso.</string>
-    <string name="notification_listener_label">NEXUS OS: leer notificaciones</string>
-</resources>
