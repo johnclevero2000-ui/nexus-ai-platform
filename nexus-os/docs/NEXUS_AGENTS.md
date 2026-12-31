@@ -1,0 +1,59 @@
+# NEXUS AGENTS 1.0
+
+42 perfiles: 41 especialistas y un director. Todos usan el mismo modelo de OpenUncensored; lo que cambia es la instrucción, el método y los límites de cada uno. No son 42 inteligencias distintas.
+
+## Usarlo
+
+1. En NEXUS, toca **Agentes** arriba. También está en Rutinas, en la ficha de un proyecto del Radar y en el Agente de CODE.
+2. Escribe qué necesitas. El director elige en el teléfono, sin gastar. Puedes cambiarlo.
+3. Elige el modo:
+
+| Modo | Quién participa | Respuesta |
+|---|---|---|
+| Local | Solo dice quién encaja. Sin IA ni internet | — |
+| Eco (de fábrica) | Un especialista | Hasta 512 tokens |
+| Equipo | Hasta dos, uno detrás del otro | Hasta 900 cada uno |
+| Auditoría | Hasta dos y un verificador | Hasta 900 cada uno |
+
+4. Añade material si quieres: un documento, archivos de CODE, proyectos del Radar, fuentes de internet, tu consumo o las herramientas de Termux. Solo aparece lo que esos especialistas pueden usar.
+5. **Continuar** enseña el texto exacto que saldría, a quién y el coste máximo. Nada se envía hasta **Autorizar y consultar**.
+6. Entre un especialista y otro ves el borrador y decides si pasa.
+
+Por voz o por texto: «qué especialista necesito para revisar planos», «pregunta al especialista de Excel: suma por fechas», «equipo de agentes: mejora mi tienda», «auditoría de agentes: prepara el IPERC». Dejan la consulta preparada; no la envían.
+
+## Memoria
+
+- Solo se guarda lo que escribes o decides guardar de una respuesta. El modelo no guarda nada por su cuenta.
+- Cada recuerdo es de un especialista y de un proyecto. Para que lo vea otro, lo compartes tú, uno a uno, y solo dentro del mismo proyecto.
+- Se puede corregir, fijar, dejar fuera de una consulta y borrar. Entra en la copia de seguridad; lo compartido vuelve como privado.
+
+## Gasto
+
+- De fábrica: US$0.02 por consulta completa y US$0.50 al mes, dentro del límite general de NEXUS. Se aplica el más bajo.
+- Antes de cada petición se reserva su coste máximo. La reserva se guarda en la base de datos: sobrevive a un cierre y el chat también la tiene en cuenta.
+- Si no se sabe si se cobró (corte a medias, error del servidor, DETENER con la petición en camino), queda **Por revisar** y sigue contando por su máximo. Lo cierras tú en Ajustes. Nunca se repite sola.
+- Un modelo sin precio conocido no se usa.
+
+## Seguridad
+
+- Se ocultan claves, códigos, correos, celulares del Perú, DNI y RUC antes de enviar o guardar. Es por patrones: puede tapar un número de nueve cifras que no sea un celular, o no reconocer un dato raro. Por eso ves el texto antes.
+- Documentos, páginas, recuerdos y borradores viajan como datos, separados de las instrucciones, y sin las frases que intentan dar órdenes.
+- Para usar un recurso hacen falta dos permisos: el del perfil y el del proyecto. De fábrica están apagados ejecutar órdenes y controlar la pantalla.
+- Una respuesta nunca ejecuta nada. Las órdenes que proponga pasan por la lista del terminal, se explican y se confirman una por una; la confirmación sirve una vez y caduca en dos minutos.
+- El control de pantalla recibe la tarea que escribiste tú, no el texto del modelo, y usa el agente visual de siempre: panel visible, permisos en cada paso delicado y bloqueo en bancos, Yape, contraseñas y códigos.
+- En temas de salud, obra, seguridad, dinero o trabajo la respuesta es orientación y lo dice.
+
+## Cómo está hecho
+
+- `core/src/main/java/pe/nexus/agents/`: las dos clases del paquete, sin cambios. Los perfiles editables están en `agents/profiles/`; `python3 agents/rebuild.py` regenera el catálogo.
+- `core/…/core/agents/`: filtro, mensajes, estados de las reservas, recursos y órdenes.
+- `app/…/agents/`: `AgentEngine` (autorizaciones, reservas, memoria), `AgentTools` (conexión con CODE, Radar, Termux, documentos, internet y pantalla) y sus ajustes.
+- Base de datos de la versión 7 a la 8, solo añade tablas: `agent_projects`, `agent_tasks`, `agent_charges`, `agent_memories`, `agent_shares`.
+
+## Limitaciones
+
+- La selección automática compara palabras. Una frase ambigua puede ir al especialista equivocado: revisa el nombre antes de continuar.
+- El material tiene un máximo de 4.000 caracteres por especialista. Un documento largo se recorta y se avisa.
+- Sin fuentes añadidas, lo que diga sobre normas o precios actuales no está comprobado.
+- Los especialistas no leen la pantalla por su cuenta: eso lo hace el agente visual cuando le pasas la tarea.
+- No generan imágenes, audio, planos ni archivos de Excel: responden con texto.

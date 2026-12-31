@@ -1,9 +1,13 @@
 # Hoja de ruta
 
-Estado al 30 de diciembre de 2026, versión 0.7.
+Estado al 30 de diciembre de 2026, versión 0.8.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
+
+## NEXUS AGENTS
+
+- Qué funciona, qué se probó y qué falta: [docs/NEXUS_AGENTS.md](docs/NEXUS_AGENTS.md)
 
 ## NEXUS CODE
 

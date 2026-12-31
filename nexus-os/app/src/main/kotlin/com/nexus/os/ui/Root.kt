@@ -82,11 +82,14 @@ fun NexusRoot(graph: AppGraph) {
             )
         },
         bottomBar = {
+            // Son siete: con la letra del sistema muy grande, los nombres se cortarían.
+            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale; val base = androidx.compose.material3.MaterialTheme.typography.labelSmall
+            val small = if (scale > 1.05f) base.copy(fontSize = base.fontSize * (1.05f / scale), letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified) else base
             NavigationBar(containerColor = Panel) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = t == tab, onClick = { tab = t; page = null; report = null },
-                        icon = { Icon(t.icon, null) }, label = { Text(t.label, maxLines = 1, softWrap = false, style = androidx.compose.material3.MaterialTheme.typography.labelSmall) },
+                        icon = { Icon(t.icon, null) }, label = { Text(t.label, maxLines = 1, softWrap = false, style = small) },
                     )
                 }
             }

@@ -53,6 +53,12 @@ class AgentsTest {
         assertEquals(ChargeStatus.RELEASED, ChargeStatus.recovered(ChargeStatus.RESERVED)); assertEquals(ChargeStatus.REVIEW, ChargeStatus.recovered(ChargeStatus.SENT)); assertEquals(ChargeStatus.SETTLED, ChargeStatus.recovered(ChargeStatus.SETTLED)); assertTrue(ChargeStatus.REVIEW.holds && !ChargeStatus.SETTLED.holds)
     }
 
+    @Test fun sinConexionNoSeEnvioNada() {
+        val client = com.nexus.os.core.ai.OpenUncensoredClient({ "ou-prueba" }, "http://127.0.0.1:1/v1")
+        val e = assertThrows(AiException::class.java) { kotlinx.coroutines.runBlocking { client.chat(com.nexus.os.core.ai.ChatRequest("m", listOf(com.nexus.os.core.ai.ChatMessage("user", "x")), 10, 0.3)) } }
+        assertEquals("unreached", e.code); assertEquals(ChargeStatus.RELEASED, ChargeStatus.after(e))
+    }
+
     @Test fun recursosConDobleLlave() {
         val d = AgentResource.DEFAULT; assertFalse(AgentResource.COMMAND in d || AgentResource.PHONE in d); assertFalse(AgentResource.allowed("operador", AgentResource.PHONE, d)); assertTrue(AgentResource.allowed("operador", AgentResource.PHONE, d + AgentResource.PHONE)); assertFalse(AgentResource.allowed("sst", AgentResource.PHONE, d + AgentResource.PHONE)); assertFalse(AgentResource.allowed("software", AgentResource.COMMAND, AgentResource.entries.toSet()))
         assertEquals(d, AgentResource.decode("")); assertEquals(emptySet<AgentResource>(), AgentResource.decode(AgentResource.encode(emptySet()))); assertEquals(setOf(AgentResource.WEB), AgentResource.decode("WEB,INVENTADO"))
