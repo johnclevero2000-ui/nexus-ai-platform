@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -130,7 +130,9 @@ private fun AskPane(ui: AgentsUi, p: AgentProject, s: AgentSettings) {
     val context = LocalContext.current
     val document = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) ui.work("Leyendo el documento en el teléfono…") { ui.tools.document(u, displayName(context, u)) } }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Una pregunta nueva o el final de la tarea quedan arriba: si estabas más abajo, no los verías.
+    val list = rememberLazyListState(); LaunchedEffect(ask, live.running) { if (live.taskId != 0L) list.animateScrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (live.taskId != 0L) item(key = "estado") { LiveCard(ui, live) }
         ask?.let { a -> item(key = "permiso") { when (a) { is AgentAsk.Start -> StartCard(ui, a); is AgentAsk.Transfer -> TransferCard(ui, a) } } }
         if (live.taskId != 0L && !live.running) item(key = "respuesta") { val t by produceState<AgentTask?>(null, live) { value = ui.engine.dao.task(live.taskId) }; t?.let { ResultCard(ui, it, live.draft.takeIf { d -> d.isNotEmpty() && live.status !in setOf(AgentStatus.DONE, AgentStatus.LOCAL) }, live.draftFrom) { q -> ui.engine.clear(); ui.engine.form.value = AgentForm(q) } } }
