@@ -59,34 +59,39 @@ Por voz o por texto: «qué especialista necesito para revisar planos», «pregu
 - Los especialistas no leen la pantalla por su cuenta: eso lo hace el agente visual cuando le pasas la tarea.
 - No generan imágenes, audio, planos ni archivos de Excel: responden con texto.
 
-## Resultados de las pruebas (31 de diciembre de 2026, versión 0.8.91)
+## Resultados de las pruebas (31 de diciembre de 2026, versión 0.8.93)
 
 | Prueba | Resultado |
 |---|---|
 | Paquete original, `Checks.java` | 138 comprobaciones bien |
-| Núcleo, sin teléfono | 170 de 170 |
-| Android 14 y Android 16, emulados | 118 de 118 en cada uno, 13 son de Agents |
-| Android 15, emulado | 113 bien, 5 omitidas y ninguna fallada. Las omitidas son de CODE y del Radar: ese servidor no llegó a GitHub |
+| Núcleo, sin teléfono | 171 de 171 |
+| Android 14, 15 y 16, emulados | 118 de 118 en cada uno, 13 son de Agents |
 | APK firmada: abrirla, recorrerla y reiniciar | Bien en las tres versiones |
-| Actualizar 0.7.83 a 0.8.91 encima, en Android 15 | Conserva historial, recordatorio y alarma; Agents abre con sus 42 perfiles |
+| Actualizar encima, 0.7.83 a 0.8.91 y 0.8.91 a 0.8.93, en Android 15 | Conserva historial, recordatorio y alarma; Agents abre con sus 42 perfiles |
 | Firma | La permanente: `5A:CC:84:E3:…:5F:50:88` |
 
 **Probado de verdad:** catálogo, director, permisos, reservas, memoria, base de datos, pantallas y una orden de lectura (`uname -a`) ejecutada en Termux.
 
 **Probado con un proveedor simulado:** toda respuesta de un especialista. La auditoría de ejemplo llamó a Seguridad, Eléctrica y Verificación, en ese orden, por US$0.0015 ficticios.
 
-**Coste real de las pruebas:** US$0. No se usó ninguna clave ni saldo.
+**Probado por el usuario en su Samsung, con la 0.8.91:** la selección Local y una consulta real de Excel en modo Eco. La conexión funcionó; la fórmula tenía errores. Falta anotar el modelo y lo que cobró.
+
+**Coste de las pruebas automáticas:** US$0. No usan claves ni saldo.
 
 ### Incidencias corregidas
 
+- **Fuente inventada:** la primera respuesta real citó documentación de Microsoft que nadie le dio. Ahora se le dice que no tiene fuentes, y NEXUS avisa si aun así las nombra.
+- **«Comprobado:» y «Pendiente:» vacíos:** los pedía NEXUS. Ya no los pide y quita los apartados sin contenido.
+- **Fórmula con un nombre sin definir y un día de más:** el perfil de Excel pide ahora rangos concretos y el límite correcto del mes. Reduce el error; no lo impide.
+- «También podría empezar otro» repetía a los ya elegidos.
 - Con letra grande, la pregunta siguiente o el aviso de «Detenido» quedaban fuera de la vista. Ahora la pantalla sube sola.
 - En teléfonos estrechos, el nombre «Consumo» se cortaba en la barra inferior.
 - La prueba con letra grande tocaba el «Ajustes» general en lugar del de Agents. Era un fallo de la prueba, no de la aplicación.
 
-## Pendiente antes de publicar
+## Pendiente
 
-- **Respuestas reales de OpenUncensored.** Falta medir su calidad en español, cuánto tardan y cuánto cobran. Los perfiles no convierten a un modelo barato en experto.
-- **Un Samsung real.** Todo se probó en emuladores.
+- **Respuestas reales de OpenUncensored.** Solo hay una, y de antes de estas correcciones. Falta medir su calidad en español, cuánto tardan y cuánto cobran. Los perfiles no convierten a un modelo barato en experto.
+- **Un Samsung real.** Solo se han visto dos consultas; el resto se probó en emuladores.
 - **Pasar una tarea al control de pantalla.** Se comprobaron el permiso y que recibe tu tarea; no el recorrido completo en otra aplicación desde Agents.
 - **Fuentes de internet dentro de Agents.** El buscador ya tenía sus pruebas; añadir sus fuentes a una consulta de Agents no tiene una propia.
 - **Documentos reales** largos, escaneados o con tablas. Se probó un texto corto.

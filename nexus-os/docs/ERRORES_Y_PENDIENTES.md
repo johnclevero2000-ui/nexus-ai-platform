@@ -69,6 +69,7 @@
 
 ## Límites conocidos
 
+- **Una habilidad que se quedó esperando ayuda:** pasó una vez en Android 15 emulado, al crear y buscar una nota. No se encontró la causa. Después el mismo paso salió bien 18 veces seguidas, y la prueba ya guarda el motivo si vuelve a ocurrir.
 - **Habilidades importadas:** la suma de control detecta archivos dañados, no quién los hizo. Por eso se validan y las apruebas tú, paso a paso.
 - **Habilidades y horario:** no se lanzan solas a una hora; necesitan que estés delante.
 - **Informes:** NEXUS comprueba citas y cifras, no la interpretación. Un informe puede estar bien citado y aun así equivocarse; revisa lo importante
