@@ -33,6 +33,7 @@
 | «Encuentra modelos para celulares con 8 GB» no respondía nada: buscaba también la palabra «encuentra» | Android emulado | Se ignoran los verbos de la orden, y si lo guardado no basta se consulta Hugging Face |
 | Un tokenizador suelto hacía que un modelo pareciera caber | Modelos reales de Hugging Face | Si no se sabe cuánto mide el modelo entero, el semáforo no pasa de amarillo |
 | Uno de cada cuatro repositorios nuevos salía como «vacío» | 1.466 proyectos reales | GitHub calcula el tamaño con días de retraso: ahora se exige además que nadie haya subido nada |
+- **Agents, letra grande:** los avisos quedaban fuera de la vista y «Consumo» se cortaba en la barra. Detalle en [NEXUS_AGENTS.md](NEXUS_AGENTS.md).
 
 ## Lo que Android no deja observar al aprender
 
