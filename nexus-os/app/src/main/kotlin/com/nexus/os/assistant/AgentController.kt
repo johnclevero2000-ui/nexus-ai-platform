@@ -51,6 +51,10 @@ data class AgentState(
     val alert: Boolean = false,
     /** Una habilidad se puede pausar para corregirla; el agente, no. */
     val pausable: Boolean = false,
+    /** Está tocando, escribiendo o abriendo algo en este momento. Mientras decide o pide permiso, no. */
+    val acting: Boolean = false,
+    /** Conversación que la pidió, si fue una. */
+    val chat: Long? = null,
 )
 
 /** Une el bucle del agente con el teléfono real. Solo hay una tarea a la vez y siempre con el panel visible. */
@@ -73,14 +77,14 @@ class AgentController(
     private var stopReason: String? = null
 
     /** Motivo por el que no puede empezar, o null si empezó. [onFinish] recibe siempre el resultado real. */
-    fun start(task: String, onFinish: suspend (AgentResult) -> Unit): String? {
+    fun start(task: String, chat: Long? = null, onFinish: suspend (AgentResult) -> Unit): String? {
         if (_state.value.running) return BUSY
         if (NexusAccessibilityService.current.value == null) return NEEDS_ACCESS
         val remote = if (hasKey()) aiPlanner() else null
         val local = LocalPlanner.forTask(task, remote)
         val planner = local ?: remote
             ?: return "Esa tarea necesita la IA y falta tu clave de OpenUncensored. Sin clave puedo hacer tareas como «abre YouTube y busca huaynos»."
-        return session(AgentState(running = true, task = task, plan = local?.plan.orEmpty(), stage = if (local != null) 1 else 0), onFinish) { execute(task, planner, it) }
+        return session(AgentState(running = true, task = task, chat = chat, plan = local?.plan.orEmpty(), stage = if (local != null) 1 else 0), onFinish) { execute(task, planner, it) }
     }
 
     /**
@@ -97,6 +101,7 @@ class AgentController(
         job = scope.launch(Dispatchers.Main.immediate) {
             val started = System.currentTimeMillis()
             val charge = power.chargeMah()
+            var broken = false
             val result = try {
                 screen.newTask()
                 session.show(task)
@@ -107,18 +112,18 @@ class AgentController(
             } catch (e: CancellationException) {
                 AgentResult.Stopped(stopReason ?: "Tarea cancelada")
             } catch (e: Exception) {
-                log.error("Agente", e)
+                broken = true; log.error("Agente", e)
                 AgentResult.Stopped(if (e is AiException) e.message!! else "Error inesperado: ${e.message ?: e.javaClass.simpleName}")
             }
             withContext(NonCancellable) {
                 val steps = _state.value.steps
-                _state.update { it.copy(running = false) }
+                _state.update { it.copy(running = false, acting = false) }
                 session.hide()
                 runCatching { service.setEmergencyKey(false); service.pointer.remove(); service.overlay.finished(result) }
                 log.add(EventLog.AGENT, "Resultado: $result")
                 dao.insert(
                     TaskRecord(
-                        at = started, task = task, status = status(result), result = text(result), steps = steps.joinToString("\n"),
+                        at = started, task = task, status = if (broken) "error" else status(result), result = text(result), steps = steps.joinToString("\n"),
                         seconds = ((System.currentTimeMillis() - started) / 1000).toInt(), tokens = dao.tokensSince(started), costUsd = dao.costSince(started),
                         batteryMah = power.usedSince(charge),
                     ),
@@ -182,6 +187,8 @@ class AgentController(
 
         override suspend fun perform(action: AgentAction, on: ScreenSnapshot): String? = withContext(Dispatchers.Main) {
             fun result(ok: Boolean, error: String) = if (ok) null else error
+            _state.update { it.copy(acting = action != AgentAction.Wait) }
+            try {
             val target = when (action) { is AgentAction.Tap -> on.node(action.id); is AgentAction.TypeText -> on.node(action.id); else -> null }
             if (target != null) { service.pointer.target(target.box); delay(350) }
             when (action) {
@@ -197,6 +204,7 @@ class AgentController(
                 is AgentAction.OpenApp, is AgentAction.WebSearch, is AgentAction.OpenUrl -> open(action, service)
                 is AgentAction.Done, is AgentAction.Ask -> null
             }.also { if (target != null) service.pointer.pressed() }
+            } finally { _state.update { it.copy(acting = false) } }
         }
     }
 

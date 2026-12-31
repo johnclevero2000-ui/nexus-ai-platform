@@ -42,7 +42,7 @@ import java.time.LocalDateTime
 
 enum class Mode { AUTO, CHAT, TASK }
 
-data class TurnState(val busy: Boolean = false, val streaming: String = "")
+data class TurnState(val busy: Boolean = false, val streaming: String = "", /** Conversación que espera la respuesta. */ val chat: Long? = null)
 
 /** Decide cómo atender cada mensaje, de lo más barato a lo más caro: orden local → caché → conversación o agente. */
 class AssistantEngine(
@@ -95,6 +95,7 @@ class AssistantEngine(
             _turn.value = TurnState(busy = true)
             try {
                 val id = _conversation.value ?: dao.insert(Conversation(title = safe.clip(48), updatedAt = now())).also { _conversation.value = it }
+                _turn.value = _turn.value.copy(chat = id)
                 val userMessage = dao.add(Message(conversationId = id, role = "user", text = safe, createdAt = now()))
                 when {
                     stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
@@ -152,7 +153,7 @@ class AssistantEngine(
     }
 
     private suspend fun task(id: Long, text: String, spoken: Boolean) {
-        val error = agent.start(text) { result ->
+        val error = agent.start(text, id) { result ->
             reply(id, AgentController.text(result), "agente", spoken)
         }
         reply(id, error ?: "Empiezo. Verás cada paso en el panel flotante; puedes pararme con DETENER o bajando el volumen.", if (error == null) "agente" else "error", false)

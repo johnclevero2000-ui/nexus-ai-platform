@@ -16,7 +16,13 @@ import com.nexus.os.research.SearchProvider
 import com.nexus.os.research.WebReader
 import kotlinx.coroutines.CancellationException
 
-enum class CodeSection(val label: String) { HOME("Inicio"), PROJECTS("Proyectos"), FILES("Explorador"), EDITOR("Editor"), AGENT("Agente"), CHANGES("Cambios"), PREVIEW("Vista previa"), TERMINAL("Terminal"), GITHUB("GitHub"), TESTS("Pruebas"), BUILDS("Compilaciones"), HISTORY("Historial"), SELF("Self Development"), DIAGNOSTICS("Diagnóstico"), SETTINGS("Configuración") }
+/** [detail] solo lo llevan las que se abren desde «Herramientas». */
+enum class CodeSection(val label: String, val detail: String = "") { HOME("Resumen"), PROJECTS("Proyectos"), EDITOR("Editor"), TOOLS("Herramientas"),
+    AGENT("Agente", "Pídele cambios; los apruebas tú"), FILES("Explorador", "Archivos y búsqueda en el proyecto"), CHANGES("Cambios", "Revisar, publicar o descartar"), PREVIEW("Vista previa", "Ver la web o la imagen"), TERMINAL("Terminal", "Órdenes de Termux en el proyecto"), GITHUB("GitHub", "Cuenta, repositorios y ramas"),
+    TESTS("Pruebas", "Ejecutarlas y ver el resultado"), BUILDS("Compilaciones", "APK compiladas en GitHub"), HISTORY("Historial", "Puntos de restauración"), SELF("Self Development", "Mejorar NEXUS en una rama aparte"), DIAGNOSTICS("Diagnóstico", "Qué funciona en este teléfono"), SETTINGS("Configuración", "Modelo, gasto y permisos");
+
+    val tool get() = detail.isNotEmpty()
+}
 
 /** Qué debe enseñar la pantalla CODE. Nada de esto ejecuta ni gasta: solo la deja preparada. */
 data class CodeGo(val section: CodeSection, val goal: String = "", val mode: CodeMode? = null, val selected: List<String> = emptyList(), val file: String = "", val line: Int = 0, val repo: String = "", val query: String = "")

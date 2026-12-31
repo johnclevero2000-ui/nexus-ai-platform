@@ -32,14 +32,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -130,7 +128,7 @@ private fun OpenFile(ui: CodeUi, p: CodeProject, s: CodeSettings, path: String) 
         IconButton(enabled = dirty, onClick = { ui.work("Guardando…") { save() } }) { Icon(Icons.Rounded.Save, "Guardar") }
         IconButton(onClick = { editor?.undo() }) { Icon(Icons.AutoMirrored.Rounded.Undo, "Deshacer") }; IconButton(onClick = { editor?.redo() }) { Icon(Icons.AutoMirrored.Rounded.Redo, "Rehacer") }
         IconButton(onClick = { searching = !searching; if (!searching) editor?.searcher?.stopSearch() }) { Icon(Icons.Rounded.Search, "Buscar y reemplazar") }
-        if (lang.run != setOf(RunWhere.NONE)) IconButton(onClick = ::runIt) { Icon(Icons.Rounded.PlayArrow, "Ejecutar archivo", tint = Turquoise) }
+        if (lang.run != setOf(RunWhere.NONE)) IconButton(onClick = ::runIt) { Icon(Icons.Rounded.PlayArrow, "Ejecutar archivo", tint = Accent) }
         Box { IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Más del editor") }
             DropdownMenu(menu, { menu = false }) {
                 fun item(t: String, f: () -> Unit): Pair<String, () -> Unit> = t to f
@@ -145,10 +143,10 @@ private fun OpenFile(ui: CodeUi, p: CodeProject, s: CodeSettings, path: String) 
                     item(if (s.wordWrap) "No ajustar líneas" else "Ajustar líneas") { ui.graph.codeSettings.update { it.copy(wordWrap = !it.wordWrap) } }, item(if (s.minimap) "Quitar minimapa" else "Ver minimapa") { ui.graph.codeSettings.update { it.copy(minimap = !it.minimap) } }, item("Letra más grande") { ui.graph.codeSettings.update { it.copy(textSize = it.textSize + 1) } }, item("Letra más pequeña") { ui.graph.codeSettings.update { it.copy(textSize = it.textSize - 1) } },
                 ).forEach { (t, f) -> DropdownMenuItem({ Text(t) }, { menu = false; f() }) }
             } }
-        Text(if (dirty) "Sin guardar" else "Guardado", color = if (dirty) Color(0xFFFFC66D) else Mist, style = MaterialTheme.typography.bodySmall)
+        Text(if (dirty) "Sin guardar" else "Guardado", color = if (dirty) Warn else Mist, style = MaterialTheme.typography.bodySmall)
     }
     problem?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Alert, style = MaterialTheme.typography.bodySmall) }
-    recovered?.takeIf { it.isNotEmpty() }?.let { d -> Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text("Hay un borrador sin guardar de la última vez", Modifier.weight(1f), color = Color(0xFFFFC66D), style = MaterialTheme.typography.bodySmall); TextButton(onClick = { editor?.setText(d); dirty = true; edits++; recovered = "" }) { Text("Recuperar") }; TextButton(onClick = { recovered = ""; ui.scope.launch { ui.projects.keepDraft(p.id, path, null) } }) { Text("Descartar") } } }
+    recovered?.takeIf { it.isNotEmpty() }?.let { d -> Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text("Hay un borrador sin guardar de la última vez", Modifier.weight(1f), color = Warn, style = MaterialTheme.typography.bodySmall); TextButton(onClick = { editor?.setText(d); dirty = true; edits++; recovered = "" }) { Text("Recuperar") }; TextButton(onClick = { recovered = ""; ui.scope.launch { ui.projects.keepDraft(p.id, path, null) } }) { Text("Descartar") } } }
     if (searching) SearchBar(editor)
     Row(Modifier.fillMaxWidth().weight(1f)) {
         AndroidView(modifier = Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "Editor de ${Paths.name(path)}" }, factory = { c -> NexusLanguage.editor(c).also { e -> e.setEditorLanguage(NexusLanguage(lang, path) { names }); e.tabWidth = lang.indent
@@ -168,7 +166,7 @@ private fun OpenFile(ui: CodeUi, p: CodeProject, s: CodeSettings, path: String) 
 @Composable
 private fun HitList(title: String, rows: List<Pair<String, Int>>, close: () -> Unit, pick: (Int) -> Unit) = AlertDialog(onDismissRequest = close, title = { Text(title) }, text = { if (rows.isEmpty()) Hint("No reconocí funciones ni clases.") else LazyColumn(Modifier.heightIn(max = 460.dp)) { items(rows) { (t, l) -> Text(t, Modifier.fillMaxWidth().clickable { pick(l) }.padding(vertical = 8.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } } }, confirmButton = { TextButton(onClick = close) { Text("Cerrar") } })
 @Composable
-private fun HitOpen(title: String, rows: List<com.nexus.os.code.CodeEngine.Hit>, close: () -> Unit, pick: (com.nexus.os.code.CodeEngine.Hit) -> Unit) = AlertDialog(onDismissRequest = close, title = { Text(title) }, text = { if (rows.isEmpty()) Hint("Nada por aquí.") else LazyColumn(Modifier.heightIn(max = 460.dp)) { items(rows) { h -> Column(Modifier.fillMaxWidth().clickable { pick(h) }.padding(vertical = 6.dp)) { Text("${h.path}:${h.line}", color = Turquoise, style = MaterialTheme.typography.bodySmall); Text(h.text.trim().take(160), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } } } }, confirmButton = { TextButton(onClick = close) { Text("Cerrar") } })
+private fun HitOpen(title: String, rows: List<com.nexus.os.code.CodeEngine.Hit>, close: () -> Unit, pick: (com.nexus.os.code.CodeEngine.Hit) -> Unit) = AlertDialog(onDismissRequest = close, title = { Text(title) }, text = { if (rows.isEmpty()) Hint("Nada por aquí.") else LazyColumn(Modifier.heightIn(max = 460.dp)) { items(rows) { h -> Column(Modifier.fillMaxWidth().clickable { pick(h) }.padding(vertical = 6.dp)) { Text("${h.path}:${h.line}", color = Accent, style = MaterialTheme.typography.bodySmall); Text(h.text.trim().take(160), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } } } }, confirmButton = { TextButton(onClick = close) { Text("Cerrar") } })
 
 @Composable
 private fun SearchBar(editor: CodeEditor?) {
@@ -188,7 +186,7 @@ private fun Minimap(text: String, line: Int, go: (Int) -> Unit) {
     val shape = remember(text) { text.split('\n').take(6_000).map { l -> l.takeWhile { it == ' ' || it == '\t' }.length.coerceAtMost(60) to l.trim().length.coerceAtMost(80) } }; val n = shape.size.coerceAtLeast(1)
     Canvas(Modifier.width(46.dp).fillMaxHeight().padding(start = 2.dp).semantics { contentDescription = "Minimapa" }.pointerInput(n) { detectTapGestures { go((it.y / size.height * n).toInt()) } }.pointerInput(n) { detectVerticalDragGestures { c, _ -> go((c.position.y / size.height * n).toInt()) } }) {
         val h = minOf(size.height / n, 4f); val used = if (h * n < size.height) h else size.height / n
-        shape.forEachIndexed { i, (a, b) -> if (b > 0) drawRect(if (i + 1 == line) Turquoise else Electric.copy(alpha = 0.45f), Offset(a / 100f * size.width, i * used), Size(b / 100f * size.width, maxOf(1f, used * 0.7f))) }
+        shape.forEachIndexed { i, (a, b) -> if (b > 0) drawRect(if (i + 1 == line) Accent else Rose.copy(alpha = 0.45f), Offset(a / 100f * size.width, i * used), Size(b / 100f * size.width, maxOf(1f, used * 0.7f))) }
     }
 }
 
@@ -204,7 +202,7 @@ internal fun PreviewPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
     DisposableEffect(Unit) { onDispose { web?.let { it.stopLoading(); it.destroy() } } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { picking = true }) { Text(Paths.name(path).ifEmpty { "Elegir" }) }; OutlinedButton(onClick = { lines.clear(); web?.reload() }) { Text("Recargar") }; FilterChip(showConsole, { showConsole = !showConsole }, { Text("Consola (${lines.size})") }); FilterChip(s.previewNet, { ui.graph.codeSettings.update { it.copy(previewNet = !it.previewNet) }; web?.reload() }, { Text("Internet") }) }
-        blocked?.let { Text("Se bloqueó una conexión a $it. Actívala con «Internet» si confías en este proyecto.", Modifier.padding(horizontal = 12.dp), color = Color(0xFFFFC66D), style = MaterialTheme.typography.bodySmall) }
+        blocked?.let { Text("Se bloqueó una conexión a $it. Actívala con «Internet» si confías en este proyecto.", Modifier.padding(horizontal = 12.dp), color = Warn, style = MaterialTheme.typography.bodySmall) }
         AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { c -> Preview.create(c, Preview.files(ui.projects.of(p.id).workspace), { net.value }, { l -> ui.scope.launch(Dispatchers.Main) { if (lines.size < 300) lines += l; if (l.level == "ERROR") showConsole = true } }, { h -> ui.scope.launch(Dispatchers.Main) { blocked = h } }).also { web = it } })
         if (showConsole) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), contentPadding = PaddingValues(12.dp)) { if (lines.isEmpty()) item { Hint("La consola está vacía.") }; items(lines) { l -> Text((if (l.level == "LOG") "" else "${l.level}: ") + l.text + if (l.line > 0) "  (${l.source.substringAfterLast('/')}:${l.line})" else "", Modifier.clickable { val f = l.source.substringBefore('?'); if (Paths.ok(f) && ui.projects.of(p.id).workspace.exists(f)) ui.open(f, l.line) }, color = if (l.level == "ERROR") Alert else Mist, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } }
     }

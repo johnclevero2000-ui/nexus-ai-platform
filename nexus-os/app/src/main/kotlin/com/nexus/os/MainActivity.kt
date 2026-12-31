@@ -6,6 +6,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.enableEdgeToEdge
 import com.nexus.os.ui.NexusRoot
 import com.nexus.os.ui.NexusTheme
@@ -16,7 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Al girar la pantalla Android repite el mismo Intent: solo cuenta la primera vez.
         if (savedInstanceState == null) radar(intent)
-        setContent { NexusTheme { NexusRoot(graph) } }
+        setContent { val s by graph.settings.flow.collectAsStateWithLifecycle(); NexusTheme(s.calm) { NexusRoot(graph) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); radar(intent) }

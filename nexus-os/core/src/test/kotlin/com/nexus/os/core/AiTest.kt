@@ -11,6 +11,7 @@ import com.nexus.os.core.ai.Compressor
 import com.nexus.os.core.ai.ContextBuilder
 import com.nexus.os.core.ai.ModelCatalog
 import com.nexus.os.core.ai.ModelInfo
+import com.nexus.os.core.ai.ModelNames
 import com.nexus.os.core.ai.ModelSelector
 import com.nexus.os.core.ai.OpenUncensoredClient
 import com.nexus.os.core.ai.Role
@@ -77,6 +78,11 @@ class AiTest {
         val scores = ModelCatalog.quality("""{"weights":{"x":1},"models":[{"id":"flash","score":60.9,"intelligence":52.9},{"id":"mini","score":56},{"id":"raro","intelligence":900},{"intelligence":3}]}"""); assertEquals(mapOf("flash" to 52.9), scores); assertEquals(52.9, ModelCatalog.rated(models, scores).first().quality!!, 0.0)
         // Lo que costaría de verdad: una consulta Eco y una auditoría entera.
         assertTrue(Budget.cost(big, 1_500, 512) < 0.0013); assertTrue(3 * Budget.cost(big, 3_500, 900) < 0.008)
+    }
+
+    @Test fun nombresCortosSoloSiSonFiables() {
+        for ((id, name) in listOf("glm-5.3-flash-uncensored" to "GLM 5.3 Flash", "deepseek-v4.1-flash-1214-uncensored" to "DeepSeek V4.1 Flash 1214", "deepseek-v4.1-flash-1214-uncensored-thinking" to "DeepSeek V4.1 Flash 1214 (razona)", "qwen3.8-27b-uncensored" to "Qwen 3.8 27B", "kimi-k3.1-pro-uncensored" to "kimi-k3.1-pro-uncensored")) assertEquals(name, ModelNames.short(id))
+        for (id in listOf("olafangensan-glm-4.7-flash-heretic", "l3-lunaris-8b", "gemma-4-26b-a4b-it-chimeraxheretic", "barato", "")) assertEquals(id, ModelNames.short(id))
     }
 
     @Test fun presupuesto() {

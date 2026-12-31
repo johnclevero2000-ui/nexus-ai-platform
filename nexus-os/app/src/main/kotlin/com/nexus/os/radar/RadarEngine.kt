@@ -143,6 +143,7 @@ class RadarEngine(
 
     private suspend fun run(trigger: Trigger): Boolean {
         seed()
+        dao.save(com.nexus.os.data.RadarSyncState(TRY, trigger.name, now()))
         val x = session()
         if (!network.online()) { _state.update { it.copy(offline = true, notes = listOf("Sin conexión. Seguiré cuando vuelva")) }; return false }
         if (trigger != Trigger.MANUAL && x.s.wifiOnly && network.metered()) { _state.update { it.copy(offline = false, notes = listOf("Esperando una red Wi-Fi")) }; return false }
@@ -150,7 +151,7 @@ class RadarEngine(
         gate.online()
         val previous = dao.state(LAST)?.at
         val enabled = dao.allSources().filter { it.enabled }
-        var connected = true; var silent = 0
+        var connected = true; var silent = 0; var good = 0
         /** Un servicio que falla o pide esperar no detiene a los demás. Sin conexión, se para todo. */
         suspend fun step(source: String, what: String, f: suspend () -> Unit) {
             if (!connected) return
@@ -161,7 +162,7 @@ class RadarEngine(
                 // Que un servicio no conteste no significa que no haya internet: se prueba con los demás antes de rendirse.
                 if (network.online() && ++silent < 3) "${e.service?.source?.label ?: what} no respondió" else { connected = false; e.message!! }
             } catch (e: RadarWait) { e.message!! } catch (e: BadResponse) { e.message!! } catch (e: Exception) { log.error("Radar: $what", e); "No pude leer la respuesta" }
-            if (error.isEmpty()) silent = 0 else x.notes += error
+            if (error.isEmpty()) { silent = 0; good++ } else x.notes += error
             dao.sourceRan(source, now(), error, x.added - before)
         }
 
@@ -182,7 +183,8 @@ class RadarEngine(
         phase("Guardando")
         tell(x, previous, trigger)
         if (connected && dao.state(FIRST) == null) memory.save(FIRST, "1")
-        if (connected) dao.save(com.nexus.os.data.RadarSyncState(LAST, "${x.added}", now()))
+        // Si no respondió ninguna fuente, la última actualización correcta sigue siendo la anterior.
+        if (connected && good > 0) dao.save(com.nexus.os.data.RadarSyncState(LAST, "${x.added}", now()))
         clean(x.s)
         _state.update { it.copy(running = false, notes = x.notes.toList(), offline = !connected, found = x.added) }
         return connected
@@ -680,7 +682,7 @@ class RadarEngine(
     companion object {
         /** Fila de prueba, con la misma forma que las que guarda una búsqueda. */
         @androidx.annotation.VisibleForTesting fun testRow(p: Project, at: Long): RadarRepository = p.row(null, at).copy(score = 40 + (p.externalId.hashCode() and 63))
-        const val USER = "USER"; const val REPO = "REPO"; const val LAST = "sync:last"; const val FIRST = "sync:first"; const val CLEANED = "sync:clean"
+        const val USER = "USER"; const val REPO = "REPO"; const val LAST = "sync:last"; /** Último intento, saliera bien o no. */ const val TRY = "sync:try"; const val FIRST = "sync:first"; const val CLEANED = "sync:clean"
         /** De las 60 consultas por hora sin cuenta, las que el trabajo en segundo plano no toca. */
         const val RESERVE = 20
         const val AWAY = 6 * 3_600_000L

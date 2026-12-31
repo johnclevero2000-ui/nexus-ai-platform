@@ -25,7 +25,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,11 +37,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -122,38 +119,38 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
     val sheet = review?.data ?: remember(stored) { stored?.let { ReviewCodec.decode(it.text) } }
     val now = System.currentTimeMillis()
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { TextButton(onClick = onBack) { Text("Volver al radar") } }
         item {
             NexusCard(highlight = r.score >= settings.bands.top) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(Modifier.size(64.dp).border(3.dp, bandColor(r.score, settings.bands), CircleShape), contentAlignment = Alignment.Center) { Text("${r.score}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = bandColor(r.score, settings.bands)) }
-                    Column { Text(r.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold); Hint(r.owner); Hint(settings.bands.label(r.score), bandColor(r.score, settings.bands)) }
+                    Column { Text(r.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Hint(r.owner); Hint(settings.bands.label(r.score), bandColor(r.score, settings.bands)) }
                 }
-                Text(Blurb.of(r.project(), r.hasApk == true), color = Turquoise)
+                Text(Blurb.of(r.project(), r.hasApk == true), color = Accent)
                 if (r.description.isNotEmpty()) SelectionContainer { Text(if (original) r.description else r.shown()) }
                 // El botón solo aparece si lo que se lee es una traducción.
                 if (r.spanish.isNotEmpty() && r.spanish != r.description) TextButton(onClick = { original = !original }) { Text(if (original) "Ver en español" else "Ver texto original (${com.nexus.os.core.radar.Tongue.NAMES[r.lang] ?: "otro idioma"})") }
                 Hint(listOfNotNull(if (r.isNew) "Recién publicado" else "Ya existía: recién descubierto", r.createdAt?.let { "creado hace ${Ago.text(now - it)}" }, r.stars?.let { "$it ★" }, r.forks?.let { "$it copias (forks)" }, r.language.takeIf { it.isNotEmpty() }, r.license.takeIf { it.isNotEmpty() }).joinToString(" · "))
                 Hint("Fuente: ${r.sourceId.label}" + (if (r.alsoIn.isEmpty()) "" else " y otras") + " · detectado hace ${Ago.text(now - r.firstSeen)}" + (r.latency()?.let { ", con ${Ago.text(it)} de retraso desde su creación" } ?: ""))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wrap {
                     Button(onClick = { web(r.url) }) { Text("Abrir proyecto") }
                     if (r.source == "GITHUB") OutlinedButton(onClick = { web("${r.url}/releases") }) { Text("Ver versiones") }
                     if (r.homepage.isNotEmpty()) OutlinedButton(onClick = { web(r.homepage) }) { Text("Su página") }
                     if (r.spanish.isEmpty() && r.description.isNotEmpty() && settings.translate) OutlinedButton(onClick = { work("Traduciendo en el teléfono…") { val lang = r.lang.ifEmpty { graph.radarTranslator.detect(r.description) }; if (!graph.radarTranslations.fetch(lang, now = true)) error(graph.radarTranslations.state.value.note.ifEmpty { "No pude descargar el traductor" }); graph.radarTranslations.run(listOf(id)); if (dao.repo(id)?.spanish.isNullOrEmpty()) error("No pude traducirlo") } }) { Text("Traducir") }
                 }
-                if (busy.isNotEmpty()) { LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp)); Hint(busy, Turquoise) }
+                if (busy.isNotEmpty()) { LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp)); Hint(busy, Accent) }
                 message?.let { Hint(it, Alert) }
             }
         }
         item {
             NexusCard {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wrap {
                     fun toggle(m: Mark, on: Boolean) = scope.launch { graph.radar.mark(id, m, on) }.let { }
                     FilterChip(p.favorite == true, { toggle(Mark.FAVORITE, p.favorite != true) }, { Text("Favorito") }); FilterChip(p.later == true, { toggle(Mark.LATER, p.later != true) }, { Text("Analizar después") }); FilterChip(p.interest == 1, { toggle(Mark.LIKE, p.interest != 1) }, { Text("Me interesa") })
                     FilterChip(p.interest == -1, { toggle(Mark.DISLIKE, p.interest != -1) }, { Text("No me interesa") }); FilterChip(p.nexus == true, { toggle(Mark.NEXUS, p.nexus != true) }, { Text("Candidato para NEXUS") }); FilterChip(p.muted == true, { toggle(Mark.MUTE, p.muted != true) }, { Text("No volver a mostrar") })
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wrap {
                     OutlinedButton(onClick = { work("Un momento…") { val s = dao.following(id); if (s != null) { graph.radar.unfollow(s.id); message = "Ya no lo sigues" } else message = graph.radar.followProject(id) } }) { Text(if (p.followed) "Dejar de seguir" else "Seguir actualizaciones") }
                     if (r.source == "GITHUB") OutlinedButton(onClick = { work("Comprobando…") { message = graph.radar.followUser(r.owner) } }) { Text("Seguir a ${r.owner}") }
                     OutlinedButton(onClick = { scope.launch { if (!settings.learning) message = "Activa «Aprender de mis marcas» en la configuración para que esto cambie las recomendaciones" else { graph.radar.mark(id, Mark.MORE); message = "Mostraré más como este" } } }) { Text("Mostrar más como este") }
@@ -161,30 +158,30 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
             }
         }
         if (graph.agentSettings.value.enabled) item { NexusCard {
-            Text("Consultar a un especialista", fontWeight = FontWeight.SemiBold); Hint("Prepara la consulta con estos datos: fechas, APK y crecimiento medido. No envía nada hasta que lo autorices.")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { for ((id, label, ask) in listOf(Triple("radar", "Explorador de proyectos", "¿Para qué me serviría ${r.fullName} y qué debería comprobar antes de usarlo?"), Triple("seguridad", "Seguridad", "¿Qué riesgos debería revisar antes de usar ${r.fullName}?")))
+            Text("Consultar a un especialista", fontWeight = FontWeight.Bold); Hint("Prepara la consulta con estos datos: fechas, APK y crecimiento medido. No envía nada hasta que lo autorices.")
+            Wrap { for ((id, label, ask) in listOf(Triple("radar", "Explorador de proyectos", "¿Para qué me serviría ${r.fullName} y qué debería comprobar antes de usarlo?"), Triple("seguridad", "Seguridad", "¿Qué riesgos debería revisar antes de usar ${r.fullName}?")))
                 OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Preparando…") { graph.agents.form.value = com.nexus.os.agents.AgentForm(ask, id); if (id == "radar") graph.agentTools.projects(listOf(r.id)); graph.openAgents() } }) { Text(label) } }
         } }
         if (r.source == "GITHUB") item { NexusCard {
-            Text("En NEXUS CODE", fontWeight = FontWeight.SemiBold); Hint("Se descarga una copia para leerla. Nada de lo que traiga se ejecuta sin preguntarte.")
+            Text("En NEXUS CODE", fontWeight = FontWeight.Bold); Hint("Se descarga una copia para leerla. Nada de lo que traiga se ejecuta sin preguntarte.")
             fun go(section: com.nexus.os.code.CodeSection, goal: String = "", mode: com.nexus.os.core.code.CodeMode? = null) = work("Abriendo ${r.fullName} en CODE…") {
                 val known = graph.codeDao.allProjects().firstOrNull { it.repo.equals(r.fullName, true) }
                 if (known != null) graph.projects.activate(known.id) else graph.code.import(r.fullName)
                 graph.codeGo.value = com.nexus.os.code.CodeGo(section, goal, mode)
             }
             fun own(goal: String) { graph.codeGo.value = com.nexus.os.code.CodeGo(com.nexus.os.code.CodeSection.SELF, goal) }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Wrap {
                 Button(enabled = busy.isEmpty(), onClick = { go(com.nexus.os.code.CodeSection.HOME) }) { Text("Abrir en NEXUS CODE") }; OutlinedButton(enabled = busy.isEmpty(), onClick = { go(com.nexus.os.code.CodeSection.AGENT, "Explica la arquitectura de este proyecto, sus partes principales y sus puntos débiles", com.nexus.os.core.code.CodeMode.REVIEW) }) { Text("Analizar arquitectura") }
                 OutlinedButton(enabled = busy.isEmpty(), onClick = { go(com.nexus.os.code.CodeSection.FILES) }) { Text("Explorar código") }; OutlinedButton(onClick = { graph.codeGo.value = com.nexus.os.code.CodeGo(com.nexus.os.code.CodeSection.GITHUB, repo = r.fullName) }) { Text("Revisar licencia") }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Wrap {
                 OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Comparando sin gastar…") { message = compareWithActive(graph, r) } }) { Text("Comparar con mi proyecto") }; OutlinedButton(onClick = { own(improvement(r)) }) { Text("Evaluar integración") }
                 OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Comprobando la licencia…") { val why = com.nexus.os.core.radar.License.of(r.license); if (!why.open) error("${why.advice}. No creo una copia para modificar"); val base = graph.codeDao.allProjects().firstOrNull { it.repo.equals(r.fullName, true) } ?: graph.code.import(r.fullName).first; val copy = graph.projects.duplicate(base); graph.projects.note(copy, com.nexus.os.core.code.NoteKind.CONVENTION, "Derivado de ${r.fullName}, licencia ${r.license}. ${why.advice}. Conservar su LICENSE y la atribución"); graph.codeGo.value = com.nexus.os.code.CodeGo(com.nexus.os.code.CodeSection.HOME) } }) { Text("Crear proyecto derivado") }
                 OutlinedButton(onClick = { own("Prepara una propuesta de mejora de NEXUS OS inspirada en ${r.fullName}, para ${r.nexusPart.ifEmpty { "lo que mejor encaje" }}, sin copiar su código.") }) { Text("Preparar propuesta de mejora") }
             }
         } }
         item { SectionTitle("Por qué ${r.score} puntos") }
-        item { NexusCard { score?.let { x -> ScoreLines(x); x.parts.forEach { d -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Text(d.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(progress = { (d.value ?: 0) / 100f }, Modifier.weight(1f).height(5.dp)); Text(d.value?.toString() ?: "?", Modifier.width(30.dp), style = MaterialTheme.typography.bodySmall, color = if (d.known) Turquoise else Mist) } } } } }
+        item { NexusCard { score?.let { x -> ScoreLines(x); x.parts.forEach { d -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Text(d.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(progress = { (d.value ?: 0) / 100f }, Modifier.weight(1f).height(5.dp)); Text(d.value?.toString() ?: "?", Modifier.width(30.dp), style = MaterialTheme.typography.bodySmall, color = if (d.known) Accent else Mist) } } } } }
         item { SectionTitle("En tu teléfono") }
         fit?.let { (file, f) -> item { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (model != null && file != null) { Hint("Con el archivo ${file.name.substringAfterLast('/')}. Contexto, en tokens:"); Chips { listOf(2_048, 4_096, 8_192, 16_384, 32_768).forEach { n -> FilterChip(context_ == n, { context_ = n }, { Text("$n") }) } } }
@@ -193,12 +190,12 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
         model?.let { m -> val i = m.info(r.fullName)
             item { SectionTitle("Archivos del modelo") }
             item { NexusCard {
-                Text(i.lineage.label, color = Turquoise, fontWeight = FontWeight.SemiBold); if (i.base.isNotEmpty()) Hint("Sale de ${i.base}")
+                Text(i.lineage.label, color = Accent, fontWeight = FontWeight.Bold); if (i.base.isNotEmpty()) Hint("Sale de ${i.base}")
                 Hint(listOfNotNull(i.paramsText?.let { "$it de parámetros" + if (i.paramsMeasured) "" else ", según su nombre" }, i.architecture.takeIf { it.isNotEmpty() }?.let { "arquitectura $it" }, i.context?.let { "contexto máximo $it" }, if (i.gated) "hay que aceptar sus condiciones para descargarlo" else "descarga abierta").joinToString(" · "))
                 if (m.filesAt == null) OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Consultando los archivos…") { graph.radar.size(id) } }) { Text("Consultar tamaños reales") }
                 val phone = remember { graph.probe.profile() }
                 i.files.forEach { x -> val l = if (x.projector) null else com.nexus.os.core.radar.ModelFit.of(phone, i, x, context_).light
-                    Row(Modifier.fillMaxWidth().clickable { web("${r.url}/blob/main/${x.name}") }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.size(9.dp).background(lightColor(l), CircleShape)); Column(Modifier.weight(1f)) { Text(x.name.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall); Hint(listOf(x.quant, x.format, if (x.parts > 1) "${x.parts} partes" else "", if (x.projector) "pieza para ver imágenes" else "").filter { it.isNotEmpty() }.joinToString(" · ")) }; Text(x.size?.let(::gb) ?: "sin dato", style = MaterialTheme.typography.bodySmall, color = Turquoise) } }
+                    Row(Modifier.fillMaxWidth().clickable { web("${r.url}/blob/main/${x.name}") }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.size(9.dp).background(lightColor(l), CircleShape)); Column(Modifier.weight(1f)) { Text(x.name.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall); Hint(listOf(x.quant, x.format, if (x.parts > 1) "${x.parts} partes" else "", if (x.projector) "pieza para ver imágenes" else "").filter { it.isNotEmpty() }.joinToString(" · ")) }; Text(x.size?.let(::gb) ?: "sin dato", style = MaterialTheme.typography.bodySmall, color = Accent) } }
                 if (i.files.isEmpty()) Hint("No publica archivos de modelo conocidos.")
                 Hint("NEXUS no descarga modelos. Toca un archivo para verlo en Hugging Face.")
             } }
@@ -214,10 +211,10 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
         if (r.source == "GITHUB" || releases.isNotEmpty()) {
             item { SectionTitle("Versiones y APK") }
             item { NexusCard {
-                Hint(com.nexus.os.core.radar.ApkState.entries.firstOrNull { it.name == r.apkState }?.label ?: "Publicaciones sin revisar", if (r.hasApk == true) Turquoise else Mist)
+                Hint(com.nexus.os.core.radar.ApkState.entries.firstOrNull { it.name == r.apkState }?.label ?: "Publicaciones sin revisar", if (r.hasApk == true) Accent else Mist)
                 releases.take(4).forEach { v -> Column(Modifier.clickable { web(v.url) }) { Text(v.tag + (if (v.prerelease) " (preliminar)" else "") + (v.publishedAt?.let { " · hace ${Ago.text(now - it)}" } ?: ""))
                     assets.filter { it.releaseId == v.id && it.apk }.take(3).forEach { a -> Hint("APK: ${a.name}, ${gb(a.size)}" + if (a.digest.isNotEmpty()) "\n${a.digest.clip(90)}" else "") } } }
-                apks.firstOrNull()?.info()?.let { x -> Text("Leído de la propia APK", fontWeight = FontWeight.SemiBold); Fact("Paquete", x.packageName); Fact("Versión", x.versionName); Fact("Android mínimo", x.minSdk?.let { "Android ${com.nexus.os.core.radar.Facts.version(it)}" }); Fact("Arquitectura", x.abis.joinToString(", ").ifEmpty { "Todas" }); Fact("Firmante", listOf(x.signerName, x.scheme).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Sin datos" }); SelectionContainer { Hint("Huella del certificado: ${x.signerText.ifEmpty { "no disponible" }}") }; Hint("El certificado identifica a quien firmó. No demuestra que la aplicación sea segura.") }
+                apks.firstOrNull()?.info()?.let { x -> Text("Leído de la propia APK", fontWeight = FontWeight.Bold); Fact("Paquete", x.packageName); Fact("Versión", x.versionName); Fact("Android mínimo", x.minSdk?.let { "Android ${com.nexus.os.core.radar.Facts.version(it)}" }); Fact("Arquitectura", x.abis.joinToString(", ").ifEmpty { "Todas" }); Fact("Firmante", listOf(x.signerName, x.scheme).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Sin datos" }); SelectionContainer { Hint("Huella del certificado: ${x.signerText.ifEmpty { "no disponible" }}") }; Hint("El certificado identifica a quien firmó. No demuestra que la aplicación sea segura.") }
                 val dates = releases.mapNotNull { it.publishedAt }.sorted()
                 if (dates.size > 2) Hint("Publica cada ${Ago.text((dates.last() - dates.first()) / (dates.size - 1))}, de media")
                 Chips { if (r.source == "GITHUB") OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Mirando sus publicaciones…") { graph.radar.releases(id) } }) { Text("Revisar ahora") }; if (r.hasApk == true) OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Leyendo la APK por partes…") { graph.radar.probe(id).let { message = "Leí ${gb(it.read)} de ${gb(it.size)}" } } }) { Text("Analizar APK") } }
@@ -228,14 +225,14 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
         if (sheet == null) item { NexusCard { Hint("Lee su README, licencia, permisos y versiones. No gasta tokens."); Button(enabled = busy.isEmpty(), onClick = { work("Leyendo el proyecto…") { review = graph.radarAnalyst.review(id) } }) { Text("Hacer la ficha") } } }
         else {
             item { NexusCard {
-                sheet.facts.forEach { f -> Column(Modifier.fillMaxWidth().then(if (f.source.isNotEmpty()) Modifier.clickable { web(f.source) } else Modifier)) { Text("${f.origin.mark} ${f.label}", fontWeight = FontWeight.SemiBold); Hint(f.value, if (f.origin == Origin.MISSING) Mist.copy(alpha = 0.6f) else Mist) } }
+                sheet.facts.forEach { f -> Column(Modifier.fillMaxWidth().then(if (f.source.isNotEmpty()) Modifier.clickable { web(f.source) } else Modifier)) { Text("${f.origin.mark} ${f.label}", fontWeight = FontWeight.Bold); Hint(f.value, if (f.origin == Origin.MISSING) Mist.copy(alpha = 0.6f) else Mist) } }
                 stored?.let { Hint("Leída hace ${Ago.text(now - it.at)}") }
                 TextButton(enabled = busy.isEmpty(), onClick = { work("Leyendo el proyecto…") { review = graph.radarAnalyst.review(id, fresh = true) } }) { Text("Volver a leer") }
-                Hint(Origin.entries.joinToString("   ") { "${it.mark} ${it.label}" }, Electric)
+                Hint(Origin.entries.joinToString("   ") { "${it.mark} ${it.label}" }, Rose)
             } }
             item { SectionTitle("Revisión de riesgos") }
             item { NexusCard(highlight = false) {
-                Text(sheet.risk.level.label, fontWeight = FontWeight.SemiBold, color = when (sheet.risk.level) { RiskLevel.HIGH -> Alert; RiskLevel.REVIEW -> Electric; RiskLevel.NONE -> Turquoise; RiskLevel.INSUFFICIENT -> Mist })
+                Text(sheet.risk.level.label, fontWeight = FontWeight.Bold, color = when (sheet.risk.level) { RiskLevel.HIGH -> Alert; RiskLevel.REVIEW -> Rose; RiskLevel.NONE -> Accent; RiskLevel.INSUFFICIENT -> Mist })
                 sheet.risk.signals.forEach { Hint("• $it") }
                 Hint("Revisado: ${sheet.risk.reviewed.joinToString(", ").lowercase()}"); Hint("Sin revisar: ${sheet.risk.pending.joinToString(", ").lowercase()}"); Hint(sheet.risk.note)
             } }
@@ -246,7 +243,7 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(enabled = busy.isEmpty(), onClick = { prepare(false) }) { Text("Resumen rápido") }; OutlinedButton(enabled = busy.isEmpty(), onClick = { prepare(true) }) { Text("Análisis completo") } }
         } }
         items(analyses.filter { it.kind != RadarAnalyst.SHEET }, key = { "an${it.id}" }) { a ->
-            NexusCard { Text(when (a.kind) { RadarAnalyst.QUICK -> "Resumen rápido"; RadarAnalyst.FULL -> "Análisis completo"; else -> "Qué cambió" }, color = Turquoise); SelectionContainer { Text(a.text.replace(Regex("(?m)^#+ *"), "").replace("**", "")) }
+            NexusCard { Text(when (a.kind) { RadarAnalyst.QUICK -> "Resumen rápido"; RadarAnalyst.FULL -> "Análisis completo"; else -> "Qué cambió" }, color = Accent); SelectionContainer { Text(a.text.replace(Regex("(?m)^#+ *"), "").replace("**", "")) }
                 Hint("${dateTime(a.at)} · ${a.model} · ${a.tokens} tokens · ${AiEngine.usd(a.costUsd)}${if (a.version.length == 40) " · versión ${a.version.take(7)}" else ""}"); TextButton(onClick = { web(r.url) }) { Text("Ver la fuente original") } }
         }
         if (r.nexusPart.isNotEmpty() || p.nexus == true) {
@@ -272,15 +269,15 @@ internal fun GrowthChart(points: List<com.nexus.os.core.radar.Snapshot>) {
     val first = points.first().at; val span = (points.last().at - first).coerceAtLeast(1); val low = points.minOf { it.stars }; val high = points.maxOf { it.stars }.coerceAtLeast(low + 1)
     fun nearest(x: Float, width: Int) { val t = first + (x / width).coerceIn(0f, 1f).toDouble() * span; at = points.indices.minBy { kotlin.math.abs(points[it].at - t) } }
     val p = points[at.coerceIn(points.indices)]
-    Text("${p.stars} ★ · ${dateTime(p.at)}", color = Turquoise, fontWeight = FontWeight.SemiBold)
+    Text("${p.stars} ★ · ${dateTime(p.at)}", color = Accent, fontWeight = FontWeight.Bold)
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = "Gráfico de estrellas: de ${points.first().stars} a ${points.last().stars} en ${Ago.text(span)}" }
         .pointerInput(points.size) { detectTapGestures { nearest(it.x, size.width) } }.pointerInput(points.size) { detectHorizontalDragGestures { c, _ -> c.consume(); nearest(c.position.x, size.width) } }) {
         fun x(t: Long) = ((t - first).toDouble() / span * size.width).toFloat()
         fun y(v: Int) = (size.height - 8.dp.toPx()) * (1 - (v - low).toFloat() / (high - low)) + 4.dp.toPx()
         for (i in 0..2) drawLine(Mist.copy(alpha = 0.15f), Offset(0f, y(low + (high - low) * i / 2)), Offset(size.width, y(low + (high - low) * i / 2)))
         val line = Path().apply { points.forEachIndexed { i, s -> if (i == 0) moveTo(x(s.at), y(s.stars)) else lineTo(x(s.at), y(s.stars)) } }
-        drawPath(line, Turquoise, style = Stroke(2.dp.toPx())); if (points.size < 60) points.forEach { drawCircle(Turquoise, 2.5.dp.toPx(), Offset(x(it.at), y(it.stars))) }
-        drawLine(Electric, Offset(x(p.at), 0f), Offset(x(p.at), size.height)); drawCircle(Electric, 5.dp.toPx(), Offset(x(p.at), y(p.stars)))
+        drawPath(line, Accent, style = Stroke(2.dp.toPx())); if (points.size < 60) points.forEach { drawCircle(Accent, 2.5.dp.toPx(), Offset(x(it.at), y(it.stars))) }
+        drawLine(Rose, Offset(x(p.at), 0f), Offset(x(p.at), size.height)); drawCircle(Rose, 5.dp.toPx(), Offset(x(p.at), y(p.stars)))
     }
     Row { Hint(dateTime(points.first().at)); Box(Modifier.weight(1f)); Hint("$low a $high ★") }
 }

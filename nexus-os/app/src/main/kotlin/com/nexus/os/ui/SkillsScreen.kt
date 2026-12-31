@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,12 +24,10 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,12 +94,12 @@ fun SkillsScreen(graph: AppGraph) {
     }
 
     val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { scope.launch { message = try { m.import(it) } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: "No se pudo leer el archivo" } } } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             NexusCard(highlight = true) {
                 Text("Enséñame una tarea")
                 Hint("Hazla una vez mientras observo. Después la repito igual, o cambiando lo que escribes, sin gastar tokens.")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wrap {
                     Button(onClick = { picking = true }) { Text("Enseñar tarea") }
                     OutlinedButton(onClick = { m.edit(Draft(Skill(""))) }) { Text("Crear a mano") }
                     OutlinedButton(onClick = { load.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) { Text("Importar") }
@@ -112,7 +109,7 @@ fun SkillsScreen(graph: AppGraph) {
         }
         val groups = all.map { it.skill.category }.filter { it.isNotBlank() }.distinct().sorted()
         if (groups.isNotEmpty()) item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Wrap {
                 FilterChip(category.isEmpty(), { category = "" }, { Text("Todas") })
                 groups.forEach { g -> FilterChip(g == category, { category = if (g == category) "" else g }, { Text(g) }) }
             }
@@ -122,14 +119,14 @@ fun SkillsScreen(graph: AppGraph) {
             NexusCard(Modifier.clickable { message = null; open = l.id }, highlight = l.record.proposal != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(l.skill.name, fontWeight = FontWeight.SemiBold)
+                        Text(l.skill.name, fontWeight = FontWeight.Bold)
                         Hint(when {
                             !l.record.approved -> "Sin aprobar: revísala antes de usarla"
                             l.record.proposal != null -> "Tiene un cambio por aprobar"
                             else -> summary(runs.filter { it.skillId == l.id })
-                        }, if (!l.record.approved || l.record.proposal != null) Turquoise else Mist)
+                        }, if (!l.record.approved || l.record.proposal != null) Accent else Mist)
                     }
-                    if (l.record.approved) IconButton(onClick = { start(l) }) { Icon(Icons.Rounded.PlayArrow, "Ejecutar ${l.skill.name}", tint = Turquoise) }
+                    if (l.record.approved) IconButton(onClick = { start(l) }) { Icon(Icons.Rounded.PlayArrow, "Ejecutar ${l.skill.name}", tint = Accent) }
                 }
             }
         }
@@ -210,27 +207,27 @@ private fun SkillDetail(graph: AppGraph, l: Learned, runs: List<SkillRun>, messa
     var restoring by remember { mutableStateOf<SkillVersion?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { scope.launch { note = runCatching { m.export(l, it); "Exportada sin tus datos: quien la reciba tendrá que revisarla y aprobarla." }.getOrElse { it.message } } } }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             NexusCard(highlight = l.record.proposal == null) {
                 Text(s.name, style = MaterialTheme.typography.titleLarge)
                 if (s.description.isNotBlank()) Hint(s.description)
                 Hint("Versión ${l.record.version}" + (if (s.category.isNotBlank()) " · ${s.category}" else "") + " · ${s.apps.joinToString(", ") { it.label }}")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wrap {
                     if (l.record.approved) Button(onClick = { onRun(l) }) { Text("Ejecutar") }
                     OutlinedButton(onClick = { m.edit(Draft(s, recordId = l.id)) }) { Text(if (l.record.approved) "Editar" else "Revisar") }
                     OutlinedButton(onClick = { m.duplicate(l) }) { Text("Duplicar") }
                     OutlinedButton(onClick = { save.launch("${Template.slug(s.name)}.json") }) { Text("Exportar") }
                     OutlinedButton(onClick = { deleting = true }) { Text("Eliminar") }
                 }
-                (note ?: message)?.let { Hint(it, Turquoise) }
+                (note ?: message)?.let { Hint(it, Accent) }
             }
         }
         l.record.proposal?.let { p ->
             item {
                 val fixed = remember(p) { runCatching { SkillCodec.decode(p) }.getOrNull() }
                 NexusCard(highlight = true) {
-                    Text("Cambio por aprobar", color = Turquoise)
+                    Text("Cambio por aprobar", color = Accent)
                     Hint(l.record.proposalNote.orEmpty())
                     fixed?.steps?.forEachIndexed { i, st -> if (st !in s.steps) { Text("Paso ${i + 1}: ${st.describe()}"); s.steps.getOrNull(i)?.takeIf { it !in fixed.steps }?.let { Hint("Antes: ${it.describe()}") } } }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -291,9 +288,9 @@ private fun SkillReview(graph: AppGraph, d: Draft, apps: List<InstalledApp>) {
     var leaving by remember(d) { mutableStateOf(false) }
     BackHandler { leaving = true }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle(if (d.recordId == 0L) "Revisa antes de guardar" else "Editar habilidad") }
-        d.notes.forEach { n -> item { Hint("⚠ $n", Turquoise) } }
+        d.notes.forEach { n -> item { Hint("⚠ $n", Accent) } }
         item { OutlinedTextField(s.name, { s = s.copy(name = it.take(60)) }, Modifier.fillMaxWidth(), label = { Text("Nombre") }, placeholder = { Text("Buscar producto") }, singleLine = true) }
         item { OutlinedTextField(s.description, { s = s.copy(description = it.take(600)) }, Modifier.fillMaxWidth(), label = { Text("Descripción") }) }
         item { OutlinedTextField(s.category, { s = s.copy(category = it.take(30)) }, Modifier.fillMaxWidth(), label = { Text("Categoría") }, singleLine = true) }

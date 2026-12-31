@@ -2,7 +2,7 @@ name: NEXUS OS
 
 on:
   push:
-    branches: [main, nexus-os, nexus-code, nexus-agents]
+    branches: [main, nexus-os, nexus-code, nexus-agents, nexus-rojo]
     paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
   pull_request:
     paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
@@ -151,7 +151,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           GH_TOKEN: ${{ github.token }}
-          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || '' }}
+          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.LookDeviceTest' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -175,7 +175,7 @@ jobs:
     name: Publicar Release
     # Solo si se pide con [release] y todas las pruebas, incluidas las del dispositivo, terminaron bien.
     needs: [apk, dispositivo]
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]') && !contains(github.event.head_commit.message, '[code]') && !contains(github.event.head_commit.message, '[agents]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]') && !contains(github.event.head_commit.message, '[code]') && !contains(github.event.head_commit.message, '[agents]') && !contains(github.event.head_commit.message, '[rojo]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -190,7 +190,7 @@ jobs:
           FINAL: ${{ contains(github.event.head_commit.message, '[final]') }}
           HUELLA: ${{ needs.apk.outputs.huella }}
         run: |
-          version=0.8.${{ github.run_number }}; tag=nexus-os-v$version
+          version=0.9.${{ github.run_number }}; tag=nexus-os-v$version
           (cd dist && sha256sum -c SHA256.txt)
           {
             if [ "$PERMANENTE" = true ]; then echo "Firma **permanente**. Se instala encima de otra versión con esta misma firma, sin perder datos."
@@ -200,6 +200,6 @@ jobs:
           } > notas.md
           # Desde una rama de trabajo se marca «de prueba», salvo que el commit pida la definitiva con [final].
           extra=(); name=""; [ "$PERMANENTE" = true ] || { extra=(--prerelease); name=' (firma provisional)'; }
-          if [ "$GITHUB_REF_NAME" = nexus-agents ] && [ "$FINAL" != true ]; then extra=(--prerelease); name="$name (de prueba)"; fi
+          if [[ "$GITHUB_REF_NAME" == nexus-agents || "$GITHUB_REF_NAME" == nexus-rojo ]] && [ "$FINAL" != true ]; then extra=(--prerelease); name="$name (de prueba)"; fi
           gh release create "$tag" dist/NEXUS-OS.apk --target "$GITHUB_SHA" --title "NEXUS OS $version$name" --notes-file notas.md "${extra[@]}"
           gh release view "$tag" --json url,assets --jq '"RELEASE \(.url)", (.assets[] | "ASSET \(.url)")'

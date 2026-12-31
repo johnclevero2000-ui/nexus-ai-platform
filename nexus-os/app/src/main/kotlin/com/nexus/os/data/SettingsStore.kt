@@ -32,6 +32,8 @@ data class Settings(
     val learnApps: Set<String> = emptySet(),
     /** Botón ENSEÑAR junto a la burbuja. */
     val teachButton: Boolean = true,
+    /** Reducir movimiento, aparte de lo que diga Android. */
+    val calm: Boolean = false,
 ) {
     val profile: Profile get() = Profile.of(saver)
 }
@@ -60,6 +62,7 @@ class SettingsStore(context: Context) {
             autoMemory = prefs.getBoolean("autoMemory", d.autoMemory),
             learnApps = prefs.getStringSet("learnApps", null)?.toSet() ?: d.learnApps,
             teachButton = prefs.getBoolean("teachButton", d.teachButton),
+            calm = prefs.getBoolean("calm", d.calm),
         )
     }
 
@@ -83,6 +86,7 @@ class SettingsStore(context: Context) {
             putBoolean("autoMemory", s.autoMemory)
             putStringSet("learnApps", s.learnApps)
             putBoolean("teachButton", s.teachButton)
+            putBoolean("calm", s.calm)
         }
         state.value = s
     }

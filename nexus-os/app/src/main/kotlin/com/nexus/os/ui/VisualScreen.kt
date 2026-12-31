@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,9 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,11 +48,11 @@ fun VisualScreen(graph: AppGraph) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { open(it) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) open(shot) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { NexusCard {
             Hint("Elige una imagen o haz una foto con tu cámara. NEXUS no pide permiso de cámara ni guarda la foto.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(enabled = busy.isEmpty(), onClick = { shot = graph.visual.target(); runCatching { camera.launch(shot!!) }.onFailure { result = "No encontré una aplicación de cámara" } }) { Text("Hacer foto") }; OutlinedButton(enabled = busy.isEmpty(), onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Elegir imagen") } }
-            if (busy.isNotEmpty()) { LinearProgressIndicator(Modifier.fillMaxWidth()); Hint(busy, Turquoise) }
+            if (busy.isNotEmpty()) { LinearProgressIndicator(Modifier.fillMaxWidth()); Hint(busy, Accent) }
         } }
         picture?.let { p ->
             item { Image(p.bitmap.asImageBitmap(), "Imagen elegida", Modifier.fillMaxWidth().heightIn(max = 260.dp)) }

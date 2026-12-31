@@ -55,9 +55,9 @@ class PointerOverlay(private val service: NexusAccessibilityService) {
         cancelPick()
         val v = object : View(service) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 18 * density; textAlign = Paint.Align.CENTER }
-            private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2070B16") }
+            private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2050505") }
             override fun onDraw(c: Canvas) {
-                c.drawColor(Color.parseColor("#331FE5D0"))
+                c.drawColor(Color.parseColor("#33FF5361"))
                 val y = height - 90 * density
                 c.drawRoundRect(RectF(width / 2f - 165 * density, y - 30 * density, width / 2f + 165 * density, y + 18 * density), 24 * density, 24 * density, back)
                 c.drawText("Toca el elemento que quieres usar", width / 2f, y, paint)
@@ -89,8 +89,8 @@ class PointerOverlay(private val service: NexusAccessibilityService) {
         var marking = false
         private val d = resources.displayMetrics.density
         private val place = IntArray(2)
-        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * d; color = Color.parseColor("#1FE5D0") }
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#331FE5D0") }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * d; color = Color.parseColor("#FF5361") }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#33FF5361") }
         private val core = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
         init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }

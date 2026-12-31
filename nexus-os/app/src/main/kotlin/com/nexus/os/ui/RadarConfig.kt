@@ -5,7 +5,6 @@ import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,11 +25,9 @@ import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -93,10 +90,10 @@ fun FilterEditor(start: RadarFilter, onSave: (RadarFilter) -> Unit, onDelete: ()
     var error by remember { mutableStateOf<String?>(null) }
     var sure by remember { mutableStateOf(false) }
     @Composable fun Field(label: String, v: String, number: Boolean = false, lines: Int = 1, set: (String) -> Unit) = OutlinedTextField(v, set, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = lines == 1, minLines = lines, keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { TextButton(onClick = onBack) { Text("Volver sin guardar") } }
         item { Field("Nombre", f.name) { f = f.copy(name = it.take(40)) } }
-        item { Row(Modifier.horizontalScroll(rememberScrollState())) { icons.forEach { (k, i) -> IconButton(onClick = { f = f.copy(icon = k) }) { Icon(i, "Icono $k", tint = if (f.icon == k) Turquoise else Mist) } } } }
+        item { Row(Modifier.horizontalScroll(rememberScrollState())) { icons.forEach { (k, i) -> IconButton(onClick = { f = f.copy(icon = k) }) { Icon(i, "Icono $k", tint = if (f.icon == k) Accent else Mist) } } } }
         item { Field("Palabras clave, separadas por comas", words, lines = 2) { words = it } }
         item { Hint("En inglés se encuentra mucho más. Basta con que coincida una.") }
         item { Field("Palabras excluidas", excluded) { excluded = it } }
@@ -143,7 +140,7 @@ fun RadarConfig(graph: AppGraph, s: RadarSettings) {
     val phone = remember { graph.probe.profile() }
     var themes by remember(s.interests) { mutableStateOf(Tier.entries.associateWith { t -> s.interests.filter { it.tier == t }.joinToString(", ") { it.phrase } }) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Cada cuánto busca") }
         item { NexusCard {
             Choice(RadarMode.entries.map { it to it.label }, s.mode) { m -> reschedule { it.copy(mode = m) } }; Hint(s.mode.detail)
@@ -219,7 +216,7 @@ fun RadarConfig(graph: AppGraph, s: RadarSettings) {
             val have by produceState(emptySet<String>(), translation) { value = graph.radarTranslator.languages() }
             SwitchRow("Traducir las descripciones al español", "Gratis y sin conexión, sin gastar tokens. Cada idioma se descarga una vez, unos 30 MB, por Wi-Fi", s.translate) { v -> set { it.copy(translate = v) }; if (v) scope.launch { graph.radarTranslations.recent(200) } }
             Fact("Idiomas en el teléfono", have.filter { it != "es" }.joinToString(", ") { com.nexus.os.core.radar.Tongue.NAMES[it] ?: it }.ifEmpty { "Ninguno todavía" })
-            if (translation.downloading.isNotEmpty()) Hint("Descargando ${com.nexus.os.core.radar.Tongue.NAMES[translation.downloading] ?: translation.downloading}…", Turquoise) else if (translation.note.isNotEmpty()) Hint(translation.note)
+            if (translation.downloading.isNotEmpty()) Hint("Descargando ${com.nexus.os.core.radar.Tongue.NAMES[translation.downloading] ?: translation.downloading}…", Accent) else if (translation.note.isNotEmpty()) Hint(translation.note)
             (translation.need + (if ("en" in have) emptySet() else setOf("en"))).forEach { l -> OutlinedButton(enabled = translation.downloading.isEmpty(), onClick = { scope.launch { if (graph.radarTranslations.fetch(l, now = true)) graph.radarTranslations.recent(200) } }) { Text("Descargar ${com.nexus.os.core.radar.Tongue.NAMES[l] ?: l} ahora") } }
         } }
         item { SectionTitle("Tu teléfono") }
@@ -251,7 +248,7 @@ fun RadarConfig(graph: AppGraph, s: RadarSettings) {
 private fun Number(label: String, value: Int, range: ClosedFloatingPointRange<Float>, step: Int = 1, set: (Int) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value.toFloat()) }
     fun round() = (v / step).roundToInt() * step
-    Column { Row { Text(label, Modifier.weight(1f)); Text("${round()}", color = Turquoise, fontWeight = FontWeight.SemiBold) }; Slider(v, { v = it }, valueRange = range, onValueChangeFinished = { set(round()) }) }
+    Column { Row { Text(label, Modifier.weight(1f)); Text("${round()}", color = Accent, fontWeight = FontWeight.Bold) }; Slider(v, { v = it }, valueRange = range, onValueChangeFinished = { set(round()) }) }
 }
 
 @Composable

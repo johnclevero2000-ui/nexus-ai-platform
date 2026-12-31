@@ -30,9 +30,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexus.os.graph
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import kotlinx.coroutines.flow.map
 import com.nexus.os.ui.NexusTheme
-import com.nexus.os.ui.Orb
-import com.nexus.os.ui.OrbState
+import com.nexus.os.core.motion.Pulse
+import com.nexus.os.ui.NexusCore
 import com.nexus.os.ui.Panel
 
 /** Dictado sobre la aplicación que estés usando: al terminar se cierra y la orden actúa ahí mismo. */
@@ -42,14 +45,14 @@ class VoiceActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            NexusTheme {
+            NexusTheme(graph.settings.value.calm) {
                 val voice by graph.listener.flow.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(remember { MutableInteractionSource() }, null) { finish() }, contentAlignment = Alignment.BottomCenter) {
                     Column(
                         Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).navigationBarsPadding().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Orb(if (voice.listening) OrbState.LISTENING else OrbState.IDLE, voice.level, 120.dp)
+                        NexusCore(if (voice.error != null) Pulse.ERROR else if (voice.listening) Pulse.LISTENING else Pulse.IDLE, Modifier.width(180.dp).height(150.dp), level = remember { graph.listener.flow.map { it.level } })
                         Text(voice.error ?: voice.partial.ifEmpty { if (voice.listening) "Te escucho" else "Preparando el micrófono…" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                         Row {
                             if (voice.error != null) TextButton(onClick = ::listen) { Text("Reintentar") }

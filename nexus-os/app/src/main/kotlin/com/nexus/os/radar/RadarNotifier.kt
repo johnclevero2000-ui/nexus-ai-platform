@@ -65,7 +65,7 @@ class RadarNotifier(private val context: Context) {
 
     fun dismiss(id: Long) = manager.cancel(TAG, id.toInt())
 
-    private fun base(c: Channel) = Notification.Builder(context, c.id).setSmallIcon(R.drawable.ic_logo).setAutoCancel(true).setCategory(Notification.CATEGORY_RECOMMENDATION).setColor(0xFF1FE5D0.toInt())
+    private fun base(c: Channel) = Notification.Builder(context, c.id).setSmallIcon(R.drawable.ic_logo).setAutoCancel(true).setCategory(Notification.CATEGORY_RECOMMENDATION).setColor(0xFFFF5361.toInt())
     private fun action(label: String, intent: PendingIntent) = Notification.Action.Builder(null, label, intent).build()
     private fun app() = Intent(context, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     private fun radar() = PendingIntent.getActivity(context, 40, app().putExtra(MainActivity.RADAR, 0L), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

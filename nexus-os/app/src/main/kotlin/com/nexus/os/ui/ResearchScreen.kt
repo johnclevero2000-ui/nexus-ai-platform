@@ -10,23 +10,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,12 +69,12 @@ fun ResearchScreen(graph: AppGraph, open: Long?, onOpen: (Long?) -> Unit) {
     BackHandler(enabled = open != null) { onOpen(null) }
     if (open != null) { reports.firstOrNull { it.id == open }?.let { ReportView(graph, it) }; return }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!state.running) item {
             NexusCard(highlight = true) {
                 Text("¿Sobre qué quieres un informe?")
                 OutlinedTextField(topic, { topic = it }, Modifier.fillMaxWidth(), placeholder = { Text("El volcán Huaynaputina") }, maxLines = 4)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Wrap {
                     Depth.entries.forEach { d -> FilterChip(d == depth, { depth = d }, { Text("${d.label} · ${d.sources} fuentes") }) }
                 }
                 Button(enabled = topic.isNotBlank(), onClick = { message = graph.research.start(topic, depth); if (message == null) topic = "" }) { Text("Investigar") }
@@ -106,11 +104,11 @@ fun ResearchScreen(graph: AppGraph, open: Long?, onOpen: (Long?) -> Unit) {
 @Composable
 private fun Progress(graph: AppGraph, s: ResearchState) = NexusCard(Modifier.animateContentSize(), highlight = true) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Orb(OrbState.THINKING, size = 56.dp)
-        Column { Text(s.topic, fontWeight = FontWeight.SemiBold); Hint(s.stage, Turquoise) }
+        NexusCore(com.nexus.os.core.motion.Pulse.THINKING, Modifier.size(56.dp), compact = true)
+        Column { Text(s.topic, fontWeight = FontWeight.Bold); Hint(s.stage, Accent) }
     }
     s.visits.takeLast(8).forEach { v ->
-        val (mark, color) = when (v.status) { ResearchEngine.READ -> "✓" to Turquoise; ResearchEngine.READING -> "…" to Mist; else -> "–" to Mist }
+        val (mark, color) = when (v.status) { ResearchEngine.READ -> "✓" to Good; ResearchEngine.READING -> "…" to Mist; else -> "–" to Mist }
         Hint("$mark ${v.domain}" + if (v.status == ResearchEngine.READ || v.status == ResearchEngine.READING) "" else ": ${v.status}", color)
     }
     OutlinedButton(onClick = { graph.research.cancel() }) { Text("Cancelar") }
@@ -127,9 +125,9 @@ private fun ReportView(graph: AppGraph, r: Report) {
     fun work(block: suspend () -> Unit) { scope.launch { runCatching { block() }.onFailure { message = it.message ?: "No se pudo crear el PDF" } } }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> uri?.let { work { graph.reportPdf.save(r, it); message = "PDF guardado" } } }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Wrap {
                 Button(onClick = { work {
                     val uri = graph.reportPdf.share(r)
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, r.title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Compartir informe"))
@@ -143,8 +141,8 @@ private fun ReportView(graph: AppGraph, r: Report) {
         items(blocks.size) { i ->
             SelectionContainer {
                 when (val b = blocks[i]) {
-                    is Block.Heading -> Text(b.text, Modifier.padding(top = if (i == 0) 4.dp else 12.dp), style = if (b.level == 1) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (b.level == 1) MaterialTheme.colorScheme.onSurface else Turquoise)
-                    is Block.Bullet -> Row { Text("•  ", color = Turquoise); Rich(b.text) }
+                    is Block.Heading -> Text(b.text, Modifier.padding(top = if (i == 0) 4.dp else 12.dp), style = if (b.level == 1) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (b.level == 1) MaterialTheme.colorScheme.onSurface else Accent)
+                    is Block.Bullet -> Row { Text("•  ", color = Accent); Rich(b.text) }
                     is Block.Paragraph -> Rich(b.text)
                 }
             }
@@ -158,7 +156,7 @@ private fun ReportView(graph: AppGraph, r: Report) {
         }
         item { SectionTitle("Fuentes") }
         items(sources, key = { "f${it.number}" }) { s ->
-            NexusCard(Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.url))) } }) { Text("[${s.number}] ${s.title}"); Hint(WebSafety.domain(s.url), Electric) }
+            NexusCard(Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.url))) } }) { Text("[${s.number}] ${s.title}"); Hint(WebSafety.domain(s.url), Rose) }
         }
         item { Hint((if (r.model.isEmpty()) "Sin IA" else "Redactado por ${r.model}") + " · ${r.engines} · ${r.seconds} s · ${r.tokens} tokens · ${AiEngine.usd(r.costUsd)}") }
     }
@@ -172,7 +170,7 @@ private fun Rich(text: String) = Text(buildAnnotatedString {
         fun plain(s: String) = if (bold) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(s) } else append(s)
         Regex("(\\[\\d{1,2}])+|⚠").findAll(part).forEach { m ->
             plain(part.substring(at, m.range.first))
-            withStyle(SpanStyle(color = if (m.value == "⚠") Alert else Electric, fontWeight = FontWeight.SemiBold)) { append(m.value) }
+            withStyle(SpanStyle(color = if (m.value == "⚠") Alert else Rose, fontWeight = FontWeight.Bold)) { append(m.value) }
             at = m.range.last + 1
         }
         plain(part.substring(at))

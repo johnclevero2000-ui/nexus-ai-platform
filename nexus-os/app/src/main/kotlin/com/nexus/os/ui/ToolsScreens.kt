@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +68,7 @@ fun FilesScreen(graph: AppGraph) {
 
     editing?.let { (file, text) -> TextEditor(file.name, text, { editing = null }) { new -> run { graph.files.writeText(file.uri, new); editing = null } }; return }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             val here = path.lastOrNull()
             if (here == null) {
@@ -89,7 +87,7 @@ fun FilesScreen(graph: AppGraph) {
         if (items.isEmpty() && path.isNotEmpty()) item { Hint("La carpeta está vacía.") }
         items(items, key = { it.uri.toString() }) { f ->
             Row(Modifier.fillMaxWidth().clickable { if (f.folder) path = path + f else run { editing = f to graph.files.readText(f.uri) } }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(if (f.folder) Icons.Rounded.Folder else Icons.Rounded.Description, null, tint = if (f.folder) Turquoise else Mist)
+                Icon(if (f.folder) Icons.Rounded.Folder else Icons.Rounded.Description, null, tint = if (f.folder) Accent else Mist)
                 Column(Modifier.weight(1f)) { Text(f.name); if (!f.folder) Hint(size(f.size)) }
                 if (path.isEmpty()) TextButton(onClick = { run { graph.files.revoke(f.uri) } }) { Text("Quitar acceso") }
                 else {
@@ -137,7 +135,7 @@ fun TerminalScreen(graph: AppGraph) {
     fun work(label: String, block: suspend () -> Unit) { busy = label; scope.launch { try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { output = e.message ?: "Falló" } finally { busy = null } } }
     fun execute(r: Review.Accepted) = work("Ejecutando en Termux…") { val t = graph.termux.run(r, folder); output = (t.exitCode?.let { if (it == 0) "Terminó bien\n\n" else "Terminó con error $it\n\n" } ?: "") + t.output }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             if (!graph.termux.installed()) NexusCard(highlight = true) { Text("Termux no está instalado"); Hint("Instálalo desde F-Droid o su página de GitHub (la versión de Play Store no siempre admite esta función). Los pasos están en el manual de instalación.") }
             else if (!graph.termux.permitted()) NexusCard(highlight = true) { Text("Falta el permiso"); Hint("Actívalo en Ajustes → Permisos → Usar Termux, y pon allow-external-apps=true en ~/.termux/termux.properties.") }
@@ -158,7 +156,7 @@ fun TerminalScreen(graph: AppGraph) {
                 when (review) {
                     is Review.Rejected -> Hint("No se puede ejecutar: ${review.reason}", Alert)
                     is Review.Accepted -> {
-                        Hint("Riesgo ${review.risk.label.lowercase()}: ${review.explanation}", if (review.risk == Risk.HIGH) Alert else Turquoise)
+                        Hint("Riesgo ${review.risk.label.lowercase()}: ${review.explanation}", if (review.risk == Risk.HIGH) Alert else Accent)
                         Button(enabled = busy == null && graph.termux.installed() && graph.termux.permitted(), onClick = { if (review.risk == Risk.HIGH) confirming = review else execute(review) }) { Text("Ejecutar") }
                     }
                     null -> Hint("Nada se ejecuta hasta que pulses Ejecutar.")

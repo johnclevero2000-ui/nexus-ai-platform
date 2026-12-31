@@ -160,6 +160,8 @@ class AiEngine(
         private const val CACHE_AGE = 7 * 24 * 3_600_000L
         fun startOfDay(): Long = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         fun startOfMonth(): Long = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        fun usd(v: Double): String = String.format(Locale.US, if (v != 0.0 && v < 0.01) "US$%.5f" else "US$%.2f", v)
+        fun usd(v: Double): String = String.format(Locale.US, if (v == 0.0 || v >= 0.01) "US$%.2f" else if (v >= 0.00001) "US$%.5f" else "US$%.8f", v)
+        /** Sin redondear a cero ni perder los céntimos pequeños. */
+        fun exact(v: Double): String = if (v == 0.0) "US$0" else "US$" + java.math.BigDecimal(v).round(java.math.MathContext(4)).stripTrailingZeros().toPlainString()
     }
 }

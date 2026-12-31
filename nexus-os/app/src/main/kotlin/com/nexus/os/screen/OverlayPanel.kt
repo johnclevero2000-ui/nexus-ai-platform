@@ -81,7 +81,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
                 setOnClickListener { menu() }
             })
-            if (graph.settings.value.teachButton) addView(text("ENSEÑAR", 10f, ACCENT).apply {
+            if (graph.settings.value.teachButton) addView(text("ENSEÑAR", 10f, TITLE).apply {
                 gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD; isClickable = true
                 setOnClickListener { graph.skills.offerTeaching(service) }
             }, LinearLayout.LayoutParams(dp(56), dp(40)))
@@ -234,9 +234,9 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
         val view = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(if (wide) 16 else 4), dp(if (wide) 12 else 4), dp(if (wide) 16 else 4), dp(if (wide) 12 else 4))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#F20B1730"), Color.parseColor("#F2070B16"))).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#F2180F11"), Color.parseColor("#F2050505"))).apply {
                 cornerRadius = dp(if (wide) 24 else 28).toFloat()
-                setStroke(dp(1), if (next == Mode.CONFIRM || next == Mode.CHOICE) WARNING else if (next == Mode.TEACH) DANGER else Color.parseColor("#802F7BFF"))
+                setStroke(dp(1), if (next == Mode.CONFIRM || next == Mode.CHOICE) WARNING else if (next == Mode.TEACH) DANGER else Color.parseColor("#80FF5361"))
             }
             elevation = dp(8).toFloat()
             content()
@@ -284,7 +284,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
     private fun LinearLayout.header(title: String, dot: Boolean) = addView(LinearLayout(service).apply {
         gravity = Gravity.CENTER_VERTICAL
         if (dot) addView(dot())
-        addView(text(title, 13f, ACCENT).apply { typeface = Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(text(title, 13f, TITLE).apply { typeface = Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     })
 
     /** Punto que late mientras hay actividad. */
@@ -306,7 +306,7 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
         buttons.forEach { addView(it, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }) }
     })
 
-    private fun button(label: String, color: Int = IDLE, onClick: () -> Unit) = text(label, 14f, if (color == ACCENT) Color.parseColor("#05080F") else Color.WHITE).apply {
+    private fun button(label: String, color: Int = IDLE, onClick: () -> Unit) = text(label, 14f, Color.WHITE).apply {
         gravity = Gravity.CENTER
         typeface = Typeface.DEFAULT_BOLD
         background = GradientDrawable().apply { setColor(color); cornerRadius = dp(16).toFloat() }
@@ -315,10 +315,11 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
     }
 
     private companion object {
-        val ACCENT = Color.parseColor("#1FE5D0")
-        val IDLE = Color.parseColor("#1B2A44")
-        val DANGER = Color.parseColor("#D92D4A")
-        val WARNING = Color.parseColor("#FFB454")
-        val MIST = Color.parseColor("#A9B8D3")
+        val ACCENT = Color.parseColor("#D81630")
+        val TITLE = Color.parseColor("#FF5361")
+        val IDLE = Color.parseColor("#2A2A2E")
+        val DANGER = Color.parseColor("#D81630")
+        val WARNING = Color.parseColor("#FFC66D")
+        val MIST = Color.parseColor("#B5B5BC")
     }
 }

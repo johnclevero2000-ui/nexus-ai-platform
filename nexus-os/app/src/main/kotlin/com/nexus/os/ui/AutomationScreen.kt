@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -33,6 +31,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,25 +54,37 @@ import kotlinx.coroutines.launch
 private const val WEEK = "LMXJVSD"
 
 @Composable
-fun AutomationScreen(graph: AppGraph, onPage: (Page) -> Unit) {
+fun AutomationScreen(graph: AppGraph, create: Boolean, onCreated: () -> Unit, onPage: (Page) -> Unit) {
     val scope = rememberCoroutineScope()
     val reminders by remember { graph.dao.pendingReminders() }.collectAsStateWithLifecycle(emptyList())
     val routines by remember { graph.dao.routines() }.collectAsStateWithLifecycle(emptyList())
+    val agents by graph.agentSettings.flow.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Routine?>(null) }
     var deleting by remember { mutableStateOf<Routine?>(null) }
+    val fresh = { editing = Routine(name = "", minuteOfDay = 7 * 60, days = 127, commands = "") }
+    LaunchedEffect(create) { if (create) { fresh(); onCreated() } }
+    // Lo próximo de verdad: el primer recordatorio o la primera rutina encendida.
+    val next = remember(routines, reminders) { val zone = java.time.ZoneId.systemDefault()
+        (routines.filter { it.enabled }.mapNotNull { r -> Routines.next(r, java.time.LocalDateTime.now())?.let { r.name to it.atZone(zone).toInstant().toEpochMilli() } } + reminders.map { it.text to it.at }).minByOrNull { it.second } }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NexusCard(Modifier.weight(1f).clickable { onPage(Page.FILES) }) { Icon(Icons.Rounded.Folder, null, tint = Turquoise); Text("Archivos") }
-                NexusCard(Modifier.weight(1f).clickable { onPage(Page.TERMINAL) }) { Icon(Icons.Rounded.Terminal, null, tint = Turquoise); Text("Terminal") }
-            }
-        }
-        item { NexusCard(Modifier.clickable { onPage(Page.RESEARCH) }, highlight = true) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.TravelExplore, null, tint = Turquoise); Column { Text("Investigar"); Hint("Busca en internet y prepara un informe con fuentes") } } } }
-        item { NexusCard(Modifier.clickable { onPage(Page.SKILLS) }, highlight = true) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.School, null, tint = Turquoise); Column { Text("Mis habilidades"); Hint("Enséñame una tarea una vez y la repito sin gastar") } } } }
-        item { NexusCard(Modifier.clickable { onPage(Page.VISUAL) }) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.PhotoCamera, null, tint = Turquoise); Column { Text("Asistente visual"); Hint("Lee, traduce o pregunta sobre una foto") } } } }
-        item { NexusCard(Modifier.clickable { onPage(Page.AGENTS) }) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.Groups, null, tint = Turquoise); Column { Text("NEXUS AGENTS"); Hint("42 especialistas para consultar, solos o en equipo") } } } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { HeroCard {
+            Text(if (next == null) "Nada programado" else "Lo próximo", color = Mist, style = MaterialTheme.typography.bodyMedium)
+            if (next != null) { Text(next.first, style = MaterialTheme.typography.titleMedium); Hint(dateTime(next.second)) } else Text("Programa órdenes para cada día", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = fresh, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add, null); Text("Nueva rutina", Modifier.padding(start = 6.dp)) }
+            Hint("${reminders.size} recordatorios pendientes · ${routines.count { it.enabled }} rutinas activas")
+        } }
+        item { SectionTitle("Herramientas") }
+        item { Group {
+            NavRow(Icons.Rounded.Folder, "Archivos", "Ver, crear y buscar en las carpetas que autorices") { onPage(Page.FILES) }; Divider()
+            NavRow(Icons.Rounded.Terminal, "Terminal", "Órdenes de Termux que tú apruebas") { onPage(Page.TERMINAL) }; Divider()
+            NavRow(Icons.Rounded.TravelExplore, "Investigar", "Busca en internet y prepara un informe con fuentes") { onPage(Page.RESEARCH) }; Divider()
+            NavRow(Icons.Rounded.School, "Mis habilidades", "Enséñame una tarea una vez y la repito sin gastar") { onPage(Page.SKILLS) }; Divider()
+            NavRow(Icons.Rounded.PhotoCamera, "Asistente visual", "Lee, traduce o pregunta sobre una foto") { onPage(Page.VISUAL) }
+            if (agents.enabled) { Divider(); NavRow(Icons.Rounded.Groups, "NEXUS Agents", "42 especialistas para consultar, solos o en equipo") { onPage(Page.AGENTS) } }
+        } }
         item { SectionTitle("Rutinas") }
+        if (routines.isEmpty()) item { Hint("Todavía no hay rutinas. También puedes crear recordatorios hablando.") }
         items(routines, key = { "r${it.id}" }) { r ->
             NexusCard(Modifier.clickable { editing = r }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -84,7 +98,6 @@ fun AutomationScreen(graph: AppGraph, onPage: (Page) -> Unit) {
                 r.lastRun?.let { Hint("Última vez: ${dateTime(it)}\n${r.lastResult.orEmpty()}") }
             }
         }
-        item { Button(onClick = { editing = Routine(name = "", minuteOfDay = 7 * 60, days = 127, commands = "") }) { Text("Nueva rutina") } }
         item { SectionTitle("Recordatorios pendientes") }
         if (reminders.isEmpty()) item { Hint("Créalos hablando: «recuérdame regar las plantas mañana a las 7».") }
         items(reminders, key = { "a${it.id}" }) { r ->
