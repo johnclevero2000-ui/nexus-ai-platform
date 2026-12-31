@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 31 de diciembre de 2026, versión 0.8.93.
+Estado al 31 de diciembre de 2026, versión 0.8.99.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente

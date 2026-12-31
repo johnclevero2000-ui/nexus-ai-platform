@@ -72,15 +72,17 @@ Con los datos del 31 de diciembre de 2026: económico `glm-5.3-flash-uncensored`
 - Los especialistas no leen la pantalla por su cuenta: eso lo hace el agente visual cuando le pasas la tarea.
 - No generan imágenes, audio, planos ni archivos de Excel: responden con texto.
 
-## Resultados de las pruebas (31 de diciembre de 2026, versión 0.8.93)
+## Resultados de las pruebas (31 de diciembre de 2026, versión 0.8.99)
 
 | Prueba | Resultado |
 |---|---|
 | Paquete original, `Checks.java` | 138 comprobaciones bien |
-| Núcleo, sin teléfono | 171 de 171 |
-| Android 14, 15 y 16, emulados | 118 de 118 en cada uno, 13 son de Agents |
+| Núcleo, sin teléfono | 173 de 173 |
+| Android 14 y 15, emulados | 121 de 121 en cada uno, 16 son de Agents |
+| Android 16, emulado | 117 bien y 4 omitidas porque ese servidor no pudo consultar GitHub. Una, la de captura de pantalla, pasó al segundo intento: la captura tardó en arrancar |
+| Catálogo y puntuaciones reales de OpenUncensored | Se descargan sin clave y se elige el modelo esperado |
 | APK firmada: abrirla, recorrerla y reiniciar | Bien en las tres versiones |
-| Actualizar encima, 0.7.83 a 0.8.91 y 0.8.91 a 0.8.93, en Android 15 | Conserva historial, recordatorio y alarma; Agents abre con sus 42 perfiles |
+| Actualizar encima, desde 0.7.83 pasando por 0.8.91 y 0.8.93 hasta 0.8.99, en Android 15 | Conserva historial, recordatorio y alarma; Agents abre con sus 42 perfiles |
 | Firma | La permanente: `5A:CC:84:E3:…:5F:50:88` |
 
 **Probado de verdad:** catálogo, director, permisos, reservas, memoria, base de datos, pantallas y una orden de lectura (`uname -a`) ejecutada en Termux.
@@ -93,6 +95,8 @@ Con los datos del 31 de diciembre de 2026: económico `glm-5.3-flash-uncensored`
 
 ### Incidencias corregidas
 
+- **La aplicación podía cerrarse** si una tarea terminaba antes de que Android mostrara el aviso fijo. Afectaba a Agents, CODE e investigaciones, también en versiones anteriores.
+- **El modelo automático era flojo:** solo miraba el precio.
 - **Fuente inventada:** la primera respuesta real citó documentación de Microsoft que nadie le dio. Ahora se le dice que no tiene fuentes, y NEXUS avisa si aun así las nombra.
 - **«Comprobado:» y «Pendiente:» vacíos:** los pedía NEXUS. Ya no los pide y quita los apartados sin contenido.
 - **Fórmula con un nombre sin definir y un día de más:** el perfil de Excel pide ahora rangos concretos y el límite correcto del mes. Reduce el error; no lo impide.
