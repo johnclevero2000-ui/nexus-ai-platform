@@ -24,22 +24,36 @@ Todo se ejecutó en Android emulado, en los servidores de GitHub, no en un Samsu
 | 12 | Claves y `.env` fuera del contexto | Real | No aparecen en lo enviado, ni en Termux, ni en el ZIP |
 | 13 | Presupuesto agotado | Simulada | Cero consultas |
 | 14 | 100, 1.000 y 10.000 archivos | Real | Tabla de abajo |
-| 15 | Actualizar conservando datos | Real, base de datos | De la versión 6 a la 7 sin perder nada |
+| 15 | Actualizar conservando datos | Real | La APK 0.7.83 publicada se instaló encima de la 0.6.70: historial, recordatorio y alarma siguen ahí. La base de datos pasa de la versión 6 a la 7 sin perder nada |
 | 16 | Radar, agente visual, habilidades, voz y chat | Real y simulada | Sus pruebas de siempre, repetidas con esta versión |
 | 17 | No sale del proyecto | Simulada la IA | Rutas con `..`, absolutas y enlaces: rechazadas |
 | 18 | Cancelar y recuperar | Simulada la IA | Se detiene al momento y no deja cambios a medias |
 
 También se compiló de verdad el flujo de «Self Development», en una rama aparte y sin secretos.
 
+## Versión publicada
+
+0.7.83, commit `389d30c`, [ejecución 52880428666](https://github.com/johnclevero2000-ui/nexus-ai-platform/actions/runs/52880428666).
+
+| | Resultado |
+|---|---|
+| Núcleo | 160 de 160 |
+| Android 14 | 105 de 105 |
+| Android 15 | 100 de 105. Cinco se omitieron porque ese servidor no llegó a GitHub; pasaron en la ejecución anterior |
+| Android 16 | 105 de 105 al segundo intento. En el primero el emulador se colgó en una prueba antigua de Chrome |
+| APK final, reinicio y firma permanente | Bien en las tres |
+
+SHA-256 de la APK: `5d8e4d46d0304e9f59be9eab0557ca23b9284fc0129b26a085893a2cc791193a`.
+
 ## Rendimiento en el emulador
 
 | Archivos | Primer índice | Sin cambios | Preparar contexto | Buscar texto |
 |---|---|---|---|---|
-| 100 | 0,7 s | 16 ms | 160 ms | 1 ms |
-| 1.000 | 6,6 s | 146 ms | 270 ms | 2 ms |
-| 10.000 | 56 s | 1,2 s | 467 ms | 6 ms |
+| 100 | 0,3 a 1,3 s | 4 a 16 ms | 47 a 160 ms | 1 a 2 ms |
+| 1.000 | 3 a 7 s | 40 a 146 ms | 100 a 270 ms | 1 a 2 ms |
+| 10.000 | 34 a 66 s | 0,4 a 1,2 s | 246 a 467 ms | 3 a 6 ms |
 
-La memoria de la aplicación no pasó de 240 MB. En tu Samsung los tiempos serán otros.
+Varias ejecuciones. La memoria de la aplicación no pasó de 260 MB. En tu Samsung los tiempos serán otros.
 
 ## Pendiente de probar en tu Samsung
 
