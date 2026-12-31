@@ -117,7 +117,10 @@ class SkillDeviceTest {
         return done
     }
 
-    private fun CompletableDeferred<AgentResult>.get(seconds: Int = 90) = runBlocking { withTimeout(seconds * 1_000L) { await() } }
+    private fun CompletableDeferred<AgentResult>.get(seconds: Int = 90): AgentResult = runBlocking { kotlinx.coroutines.withTimeoutOrNull(seconds * 1_000L) { await() } } ?: run {
+        // Sin esto solo se sabía que pasó el tiempo, no qué estaba esperando.
+        val panel = device.findObjects(By.pkg("com.nexus.os")).mapNotNull { try { it.text } catch (_: Exception) { null } }.filter { it.isNotBlank() }.distinct().take(25); shot("fallo-habilidad"); error("La habilidad no terminó en $seconds s. Pasos: ${graph.agent.state.value.steps} Panel: $panel")
+    }
     private fun lastRun() = runBlocking { withTimeout(8_000) { graph.dao.skillRuns().first { it.isNotEmpty() }.first() } }
 
     private fun teachSearch(product: String = "zapatillas"): Draft {
@@ -255,8 +258,9 @@ class SkillDeviceTest {
         device.wait(Until.findObject(By.text("NexusDocs")), 6_000)?.click()
         Thread.sleep(1_000); press("USE THIS FOLDER"); press("ALLOW")
         find(By.text("NexusDocs"))
-        val r = start(l, mapOf("nombre_archivo" to "informe${System.currentTimeMillis() % 100_000}")).get()
-        assertTrue("$r", r is AgentResult.Completed && r.verified && "Encontré 1" in r.message)
+        // Varias veces: una vez de cada muchas, este paso se quedó esperando ayuda.
+        val base = System.currentTimeMillis() % 100_000
+        for (i in 1..6) { val r = start(l, mapOf("nombre_archivo" to "informe$base-$i")).get(); assertTrue("vuelta $i: $r", r is AgentResult.Completed && r.verified && "Encontré 1" in r.message); Thread.sleep(300) }
         runBlocking { graph.files.folders().filter { it.name == "NexusDocs" }.forEach { f -> graph.files.list(f.uri).forEach { graph.files.delete(it.uri) }; graph.files.revoke(f.uri) } }
     }
 
