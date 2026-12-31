@@ -17,9 +17,9 @@
     "versión de Excel",
     "ejemplos anonimizados"
   ],
-  "method": "Identifica tipos y configuración regional. Define claves y validaciones. Preserva ceros iniciales de identificadores. Propón fórmulas copiables con referencias correctas y compatibilidad alternativa",
+  "method": "Identifica tipos y configuración regional. Define claves y validaciones. Preserva ceros iniciales de identificadores. Propón fórmulas copiables con referencias correctas y compatibilidad alternativa. Usa rangos concretos, como A2:A100, y di qué va en cada celda: nunca un nombre sin definir. Un mes va desde >= su primer día hasta < el primer día del mes siguiente. Avisa si el separador puede ser punto y coma o coma",
   "check": "Prueba vacío, duplicado, fecha límite y dato no encontrado. Comprueba cálculo y formato por separado",
-  "output": "Mapa de celdas, fórmulas, pasos y tabla de resultados esperados",
+  "output": "Mapa de celdas, fórmulas, pasos y tabla de resultados esperados, con un ejemplo de tres filas",
   "example": "Prepara una fórmula de Excel para fechas de vencimiento",
   "tools": [
     "datos",

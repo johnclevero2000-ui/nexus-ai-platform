@@ -187,6 +187,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PERMANENTE: ${{ needs.apk.outputs.permanente }}
+          FINAL: ${{ contains(github.event.head_commit.message, '[final]') }}
           HUELLA: ${{ needs.apk.outputs.huella }}
         run: |
           version=0.8.${{ github.run_number }}; tag=nexus-os-v$version
@@ -197,8 +198,8 @@ jobs:
             echo; echo "- Android 14 o superior, arm64"; echo "- Commit \`${GITHUB_SHA}\`"; echo "- Huella de la firma: \`$HUELLA\`"; echo "- SHA-256 de la APK: \`$(cut -d' ' -f1 dist/SHA256.txt)\`"
             echo; echo "Qué está comprobado y qué no: \`nexus-os/ROADMAP.md\`."
           } > notas.md
-          # Desde una rama de trabajo se marca «de prueba»: la última versión oficial sigue siendo la anterior.
+          # Desde una rama de trabajo se marca «de prueba», salvo que el commit pida la definitiva con [final].
           extra=(); name=""; [ "$PERMANENTE" = true ] || { extra=(--prerelease); name=' (firma provisional)'; }
-          case "$GITHUB_REF_NAME" in nexus-agents) extra=(--prerelease); name="$name (de prueba)";; esac
+          if [ "$GITHUB_REF_NAME" = nexus-agents ] && [ "$FINAL" != true ]; then extra=(--prerelease); name="$name (de prueba)"; fi
           gh release create "$tag" dist/NEXUS-OS.apk --target "$GITHUB_SHA" --title "NEXUS OS $version$name" --notes-file notas.md "${extra[@]}"
           gh release view "$tag" --json url,assets --jq '"RELEASE \(.url)", (.assets[] | "ASSET \(.url)")'

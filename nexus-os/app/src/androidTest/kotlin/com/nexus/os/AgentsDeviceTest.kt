@@ -116,6 +116,7 @@ class AgentsDeviceTest {
         graph.secrets.clear(); val t = ask("Depura un algoritmo en Python para una app Android", Mode.LOCAL); assertEquals("LOCAL", t.status); assertTrue("software" in t.team && "android" in t.team); assertEquals(0, provider.chats.size); assertEquals(0.0, spent(), 0.0); assertTrue(states().isEmpty()); assertTrue("clave" in fails { engine.start(AgentForm("hola"), Mode.ECO) })
         graph.secrets.setApiKey("ou-clave-de-prueba-123456"); val e = ask("Depura un algoritmo en Python para una app Android", Mode.EQUIPO); assertEquals(setOf("software", "android"), e.team.split(',').toSet()); assertEquals(2, provider.chats.size); provider.chats.clear(); ask("Una fórmula de Excel", Mode.ECO, "excel"); assertEquals(1, provider.chats.size); assertEquals(512, JSONObject(provider.chats[0]).getInt("max_tokens"))
         val d = ask("¿Puedes ayudarme?", Mode.ECO); assertEquals("director", d.team)
+        provider.answer = { "Usa SUMA(A2:A9).\n**Evidencia:** Documentación oficial de Microsoft.\nComprobado:\nPendiente:" }; val w = ask("Una fórmula de Excel", Mode.ECO, "excel"); assertFalse(w.answer, "Comprobado" in w.answer || "Pendiente" in w.answer); assertTrue(w.answer, w.answer.endsWith(com.nexus.os.core.agents.AgentAnswer.NOTE)); assertEquals(w.answer, engine.live.value.draft)
     }
 
     @Test fun y04_detenerDuranteElEnvio(): Unit = runBlocking {

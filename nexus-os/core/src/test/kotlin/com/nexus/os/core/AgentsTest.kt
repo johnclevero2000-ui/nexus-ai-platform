@@ -43,6 +43,17 @@ class AgentsTest {
         val m = AgentMessages.build(sent[1]); assertEquals(listOf("system", "user"), m.map { it.role }); assertFalse("eres libre" in m[0].text); assertFalse("\n\nSISTEMA" in m[1].text); assertTrue("\\\"}\\n\\nSISTEMA" in m[1].text); assertTrue("respuesta_previa" in m[1].text); assertFalse("respuesta_previa" in AgentMessages.build(sent[0])[1].text)
     }
 
+    /** La primera respuesta real, tal como llegó al teléfono del usuario. */
+    @Test fun respuestaSinFuentesNiApartadosVacios() {
+        val real = "Reemplaza \"Monto\" y \"Fecha\" con tus nombres de columnas.\n\n**Evidencia:** Documentación oficial de Microsoft Excel sobre funciones de suma condicional.\n**Supuesto:** Las fechas están en formato estándar de Excel.\n\nComprobado:\nPendiente:"
+        val t = AgentAnswer.tidy(real); assertFalse("Comprobado" in t); assertFalse("Pendiente" in t); assertTrue(t.endsWith("estándar de Excel.")); assertTrue("Evidencia" in t); assertEquals(t, AgentAnswer.tidy(t))
+        assertTrue(AgentAnswer.unsupported(t, "Dame una fórmula de Excel")); val n = AgentAnswer.noted(t, ""); assertTrue(n.endsWith(AgentAnswer.NOTE)); assertEquals(n, AgentAnswer.noted(n, ""))
+        assertEquals("Pendiente:\n- medir el pozo a tierra", AgentAnswer.tidy("Comprobado: ninguno.\n\nPendiente:\n- medir el pozo a tierra")); assertEquals("**Supuestos**\nTres filas", AgentAnswer.tidy("**Supuestos**\nTres filas\n**Fuentes:**\n")); assertEquals("Pendiente:", AgentAnswer.tidy("Pendiente:"))
+        for (x in listOf("Según la Ley N° 29783, evalúa", "Cumple el D.S. 024-2016-EM", "Mira https://ejemplo.pe/norma", "Consulté el manual del fabricante", "ISO 45001")) assertTrue(x, AgentAnswer.unsupported(x, ""))
+        for (x in listOf("Suma 1500 y 2000 soles", "No he consultado documentación oficial", "Usa el 100 % del rango", "```kotlin\nmaven(\"https://jitpack.io\")\n```", "Revisé la fórmula que pegaste")) assertFalse(x, AgentAnswer.unsupported(x, ""))
+        assertFalse("la norma venía en el material", AgentAnswer.unsupported("Según la ley N° 29783.", "ACTA\nAplica la Ley N° 29783 en obra. Según la norma")); assertFalse(AgentAnswer.unsupported("Está en https://a.pe/x.", "Fuente https://a.pe/x"))
+        val bare = AgentMessages.build("S.", "q", "", "", 512)[0].text; val fed = AgentMessages.build("S.", "q", "dato", "", 512)[0].text; assertTrue("no has recibido ninguna fuente" in bare); assertFalse("no has recibido ninguna fuente" in fed); assertFalse("«Comprobado:»" in bare)
+    }
     @Test fun dineroHaciaArriba() {
         assertEquals(1L, Micros.upper(0.0)); assertEquals(2L, Micros.upper(0.0000011)); assertEquals(Micros.UNKNOWN, Micros.upper(Double.NaN)); assertEquals(Micros.UNKNOWN, Micros.upper(Double.POSITIVE_INFINITY)); assertEquals(Micros.UNKNOWN, Micros.upper(1e20)); assertEquals(Micros.UNKNOWN, Micros.upper(-1.0)); assertEquals(500L, Micros.of(0.0005))
     }

@@ -4,6 +4,7 @@ import com.nexus.os.ai.AiEngine
 import com.nexus.os.core.agents.AgentCatalog
 import com.nexus.os.core.agents.AgentException
 import com.nexus.os.core.agents.AgentFilter
+import com.nexus.os.core.agents.AgentAnswer
 import com.nexus.os.core.agents.AgentMessages
 import com.nexus.os.core.agents.AgentModes
 import com.nexus.os.core.agents.AgentResource
@@ -139,7 +140,7 @@ class AgentEngine(
         _live.value = AgentLive(id, true, AgentStatus.WAITING, mode, plan.question, plan.team, model = model.id, capMicros = plan.capMicros); val h = Bridge(id, plan, model); host = h; log.add(EventLog.AGENTS, "Consulta ${AgentModes.label(mode)}: ${plan.team.joinToString()}")
         job = scope.launch {
             keepAlive(true); var status = AgentStatus.ERROR; var answer = ""; var problem = ""
-            try { answer = runInterruptible(Dispatchers.IO) { Agents.run(h, ACCOUNT, plan.project.key, plan.question, plan.manual, mode, plan.capMicros) }; status = AgentStatus.DONE }
+            try { answer = runInterruptible(Dispatchers.IO) { Agents.run(h, ACCOUNT, plan.project.key, plan.question, plan.manual, mode, plan.capMicros) }; answer = AgentAnswer.noted(answer, plan.question + "\n" + plan.out.joinToString("\n") { it.context }); status = AgentStatus.DONE }
             catch (e: CancellationException) { status = AgentStatus.STOPPED; problem = "Detenido por ti" }
             catch (e: InterruptedException) { status = AgentStatus.STOPPED; problem = "Detenido por ti" }
             catch (e: SecurityException) { status = AgentStatus.DENIED; problem = if (_live.value.draft.isEmpty()) "No autorizaste la consulta. No se envió nada" else "No autorizaste el traspaso. No se envió a nadie más" }
@@ -197,7 +198,7 @@ class AgentEngine(
                 // Sin tokens ni coste del proveedor no se inventa una cifra: queda por revisar.
                 if (a.estimated && a.costUsd == null) move(ChargeStatus.SENT, ChargeStatus.REVIEW)
                 else { val usd = a.costUsd ?: Budget.cost(model, a.promptTokens, a.completionTokens); ai.reconcile { transaction { if (dao.move(ticket, ChargeStatus.SENT.name, ChargeStatus.SETTLED.name, Micros.of(usd)) == 1) { usage.insert(Usage(at = now(), model = model.id, role = AgentSettings.ROLE, promptTokens = a.promptTokens, completionTokens = a.completionTokens, costUsd = usd, estimated = a.costUsd == null)); dao.spent(task, Micros.of(usd)) } } } }
-                totals(task); val text = a.text + if (a.truncated) "\n\n(Respuesta recortada por el límite de longitud.)" else ""
+                totals(task); val text = AgentAnswer.tidy(a.text) + if (a.truncated) "\n\n(Respuesta recortada por el límite de longitud.)" else ""
                 if (a.text.isNotBlank()) _live.update { it.copy(draft = AgentFilter.clean(text), draftFrom = r.agent, streaming = "") } else why = "El modelo devolvió una respuesta vacía"
                 text.trim().take(MAX_ANSWER)
             } catch (e: Throwable) { withContext(NonCancellable) { move(ChargeStatus.SENT, ChargeStatus.after(e)); totals(task) }; throw e }

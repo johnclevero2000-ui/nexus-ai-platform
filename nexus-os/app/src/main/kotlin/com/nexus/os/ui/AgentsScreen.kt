@@ -178,7 +178,8 @@ private fun FlowButtons(content: @Composable () -> Unit) = FlowRow(horizontalArr
 private fun Who(f: AgentForm, plan: AgentPlan?, mode: Agents.Mode, choose: (String?) -> Unit, more: () -> Unit) {
     if (plan == null) { if (f.manual != null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Elegido por ti: ${name(f.manual)}", Modifier.weight(1f), color = Turquoise); TextButton(onClick = { choose(null) }) { Text("Automático") } }; return }
     if (mode == Agents.Mode.LOCAL) { Text("Encaja: ${plan.candidates.take(3).joinToString { name(it) }}", color = Turquoise) } else { Text(if (f.manual == null) "El director eligió" else "Elegido por ti", color = Mist, style = MaterialTheme.typography.labelMedium); plan.team.forEachIndexed { i, x -> Text("${i + 1}. ${name(x)}" + if (i > 0) " — revisa lo anterior" else "", color = Turquoise) } }
-    val others = plan.candidates.filter { it != plan.team.firstOrNull() }.take(3)
+    // Los que ya salen arriba no se repiten.
+    val others = (if (mode == Agents.Mode.LOCAL) plan.candidates.drop(3) else plan.candidates - plan.team.toSet()).take(3)
     if (f.manual == null && others.isNotEmpty()) Hint("También podría empezar otro:")
     FlowButtons { if (f.manual != null) FilterChip(false, { choose(null) }, { Text("Automático") }); others.forEach { x -> FilterChip(false, { choose(x) }, { Text(name(x)) }) }; FilterChip(false, more, { Text("Elegir otro…") }) }
 }

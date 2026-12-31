@@ -41,11 +41,12 @@ Por voz o por texto: «qué especialista necesito para revisar planos», «pregu
 - Para usar un recurso hacen falta dos permisos: el del perfil y el del proyecto. De fábrica están apagados ejecutar órdenes y controlar la pantalla.
 - Una respuesta nunca ejecuta nada. Las órdenes que proponga pasan por la lista del terminal, se explican y se confirman una por una; la confirmación sirve una vez y caduca en dos minutos.
 - El control de pantalla recibe la tarea que escribiste tú, no el texto del modelo, y usa el agente visual de siempre: panel visible, permisos en cada paso delicado y bloqueo en bancos, Yape, contraseñas y códigos.
+- Si una respuesta nombra fuentes, normas o enlaces que no estaban en lo enviado, NEXUS añade un aviso al final. Compara textos: no sabe si la norma existe ni si dice eso.
 - En temas de salud, obra, seguridad, dinero o trabajo la respuesta es orientación y lo dice.
 
 ## Cómo está hecho
 
-- `core/src/main/java/pe/nexus/agents/`: las dos clases del paquete, sin cambios. Los perfiles editables están en `agents/profiles/`; `python3 agents/rebuild.py` regenera el catálogo.
+- `core/src/main/java/pe/nexus/agents/`: las dos clases del paquete. Solo cambió el perfil de Excel, que ahora pide rangos concretos y un ejemplo. Los perfiles editables están en `agents/profiles/`; `python3 agents/rebuild.py` regenera el catálogo.
 - `core/…/core/agents/`: filtro, mensajes, estados de las reservas, recursos y órdenes.
 - `app/…/agents/`: `AgentEngine` (autorizaciones, reservas, memoria), `AgentTools` (conexión con CODE, Radar, Termux, documentos, internet y pantalla) y sus ajustes.
 - Base de datos de la versión 7 a la 8, solo añade tablas: `agent_projects`, `agent_tasks`, `agent_charges`, `agent_memories`, `agent_shares`.
