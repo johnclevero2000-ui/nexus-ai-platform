@@ -151,7 +151,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           GH_TOKEN: ${{ github.token }}
-          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || '' }}
+          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -175,7 +175,7 @@ jobs:
     name: Publicar Release
     # Solo si se pide con [release] y todas las pruebas, incluidas las del dispositivo, terminaron bien.
     needs: [apk, dispositivo]
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]') && !contains(github.event.head_commit.message, '[code]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]') && !contains(github.event.head_commit.message, '[code]') && !contains(github.event.head_commit.message, '[agents]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -197,6 +197,8 @@ jobs:
             echo; echo "- Android 14 o superior, arm64"; echo "- Commit \`${GITHUB_SHA}\`"; echo "- Huella de la firma: \`$HUELLA\`"; echo "- SHA-256 de la APK: \`$(cut -d' ' -f1 dist/SHA256.txt)\`"
             echo; echo "Qué está comprobado y qué no: \`nexus-os/ROADMAP.md\`."
           } > notas.md
-          extra=(); [ "$PERMANENTE" = true ] || extra=(--prerelease)
-          gh release create "$tag" dist/NEXUS-OS.apk --target "$GITHUB_SHA" --title "NEXUS OS $version$([ "$PERMANENTE" = true ] || echo ' (firma provisional)')" --notes-file notas.md "${extra[@]}"
+          # Desde una rama de trabajo se marca «de prueba»: la última versión oficial sigue siendo la anterior.
+          extra=(); name=""; [ "$PERMANENTE" = true ] || { extra=(--prerelease); name=' (firma provisional)'; }
+          case "$GITHUB_REF_NAME" in nexus-agents) extra=(--prerelease); name="$name (de prueba)";; esac
+          gh release create "$tag" dist/NEXUS-OS.apk --target "$GITHUB_SHA" --title "NEXUS OS $version$name" --notes-file notas.md "${extra[@]}"
           gh release view "$tag" --json url,assets --jq '"RELEASE \(.url)", (.assets[] | "ASSET \(.url)")'

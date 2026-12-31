@@ -218,8 +218,8 @@ class AppGraph(
     val agentSettings = AgentSettingsStore(app)
     val agents: AgentEngine = AgentEngine(scope, database.agents(), dao, agentSettings, settings, ai, secrets::hasApiKey, log, { work -> database.withTransaction { work() } }) { on -> AgentService.keepAlive(app, on) }
     /** Abre la pantalla de especialistas, con la consulta que haya preparada. */
-    fun openAgents() { goTo.value = Page.AGENTS; if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    val agentTools = AgentTools(scope, agents, code, codeDao, radarDao, dao, documents, termux, CodeTermux(termux), agent, agent::simulate, codeDocs::find, { codeGo.value = it }, ::openAgents)
+    val openAgents: () -> Unit = { goTo.value = Page.AGENTS; if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val agentTools = AgentTools(scope, agents, code, codeDao, radarDao, dao, documents, termux, CodeTermux(termux), agent, agent::simulate, codeDocs::find, { codeGo.value = it }, openAgents)
 
     val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, radarTools, codeTools, agentTools, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
