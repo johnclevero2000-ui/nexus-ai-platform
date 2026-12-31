@@ -33,6 +33,8 @@
 | «Encuentra modelos para celulares con 8 GB» no respondía nada: buscaba también la palabra «encuentra» | Android emulado | Se ignoran los verbos de la orden, y si lo guardado no basta se consulta Hugging Face |
 | Un tokenizador suelto hacía que un modelo pareciera caber | Modelos reales de Hugging Face | Si no se sabe cuánto mide el modelo entero, el semáforo no pasa de amarillo |
 | Uno de cada cuatro repositorios nuevos salía como «vacío» | 1.466 proyectos reales | GitHub calcula el tamaño con días de retraso: ahora se exige además que nadie haya subido nada |
+| Si una tarea de Agents, CODE o investigación terminaba muy rápido, la aplicación podía cerrarse | Android emulado | El aviso fijo ya no se retira antes de mostrarse. Un cierre durante las pruebas cuenta siempre como fallo |
+| «El más barato» elegía modelos antiguos o flojos | Lo vio el usuario en una fórmula | Se exige una puntuación mínima, publicada por el proveedor |
 | Con letra grande, los avisos de Agents quedaban fuera de la vista y «Consumo» se cortaba en la barra | Android emulado | La pantalla sube sola y los nombres se ajustan. Más en [NEXUS_AGENTS.md](NEXUS_AGENTS.md) |
 
 ## Lo que Android no deja observar al aprender
@@ -69,6 +71,7 @@
 
 ## Límites conocidos
 
+- **Puntuaciones de modelos:** son las que publica OpenUncensored y cambian. NEXUS no mide la calidad por su cuenta.
 - **Una habilidad que se quedó esperando ayuda:** pasó una vez en Android 15 emulado, al crear y buscar una nota. No se encontró la causa. Después el mismo paso salió bien 18 veces seguidas, y la prueba ya guarda el motivo si vuelve a ocurrir.
 - **Habilidades importadas:** la suma de control detecta archivos dañados, no quién los hizo. Por eso se validan y las apruebas tú, paso a paso.
 - **Habilidades y horario:** no se lanzan solas a una hora; necesitan que estés delante.

@@ -58,7 +58,7 @@ object ModelCatalog {
         val routes = usable.mapNotNull { it["pricing"] as? JsonObject }
         fun price(route: String, top: String): Double? =
             (routes.mapNotNull { it[route].number() } + listOfNotNull(base?.get(top).number()?.times(1_000_000)))
-                .filter { it > 0 }.maxOrNull()
+                .filter { it > 0 }.maxOrNull()?.let { Math.round(it * 1e6) / 1e6 }?.takeIf { it > 0 }
 
         val inputs = (o["input_modalities"] as? JsonArray).orEmpty().mapNotNull { it.text() }
         return ModelInfo(

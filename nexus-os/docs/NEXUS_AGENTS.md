@@ -1,6 +1,6 @@
 # NEXUS AGENTS 1.0
 
-42 perfiles: 41 especialistas y un director. Todos usan el mismo modelo de OpenUncensored; lo que cambia es la instrucción, el método y los límites de cada uno. No son 42 inteligencias distintas.
+42 perfiles: 41 especialistas y un director. Todos usan modelos de OpenUncensored; lo que cambia es la instrucción, el método y los límites de cada uno. No son 42 inteligencias distintas.
 
 ## Usarlo
 
@@ -20,6 +20,19 @@
 6. Entre un especialista y otro ves el borrador y decides si pasa.
 
 Por voz o por texto: «qué especialista necesito para revisar planos», «pregunta al especialista de Excel: suma por fechas», «equipo de agentes: mejora mi tienda», «auditoría de agentes: prepara el IPERC». Dejan la consulta preparada; no la envían.
+
+## Qué modelo usa
+
+De fábrica, **Según la consulta**:
+
+- **Económico:** el más barato que alcance el 80 % de la puntuación del mejor modelo de precio parecido.
+- **Mayor:** el más barato que alcance el 95 %. Entra cuando un error sale caro (seguridad, electricidad, dinero, contratos), cuando hay que ser preciso (Excel, código, datos), en la verificación final, con mucho material o si la consulta pide analizar, comparar o calcular.
+
+El mayor solo se usa si cabe en el tope de la tarea y si queda al menos la quinta parte del presupuesto mensual de Agents. Si no, sigue el económico y se avisa. El modelo y el motivo se ven antes de autorizar. Con **Repetir con un modelo mayor** lo pides para una vez.
+
+La calidad es la puntuación «intelligence» que publica OpenUncensored en su web, sin clave. Se renueva cada día junto con los precios. Es una medida general: no dice qué tan bien escribe un modelo en español ni si acertará en tu caso. Sin puntuaciones se elige por precio.
+
+Con los datos del 31 de diciembre de 2026: económico `glm-5.3-flash-uncensored` (US$0.11 y US$0.45 por millón de tokens, 49 de 100) y mayor `deepseek-v4.1-flash-1214-uncensored` (US$0.33 y US$1.32, 53 de 100). Antes salía uno de 25 de 100. El chat, el Radar y CODE también descartan ahora los modelos muy por debajo.
 
 ## Memoria
 
