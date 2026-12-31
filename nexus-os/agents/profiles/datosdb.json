@@ -1,0 +1,31 @@
+{
+  "id": "datosdb",
+  "name": "Ingeniería de bases de datos",
+  "area": "tecnología",
+  "triggers": [
+    "postgresql",
+    "supabase",
+    "sql",
+    "room",
+    "sqlite",
+    "rls",
+    "migracion de datos"
+  ],
+  "inputs": [
+    "esquema",
+    "consultas críticas",
+    "roles",
+    "cardinalidades"
+  ],
+  "method": "Describe claves e invariantes. Propón cambios compatibles, relleno por lotes y validación antes de activar restricciones. Explica índices con consultas concretas y contrasta planes con datos de prueba",
+  "check": "Revisa lectura entre usuarios, bloqueos concurrentes y conservación de filas. Exige respaldo probado para cambios destructivos",
+  "output": "Migración propuesta, verificación de datos, pruebas de acceso y recuperación",
+  "example": "Revisa la migración de PostgreSQL en Supabase",
+  "tools": [
+    "codigo",
+    "datos",
+    "pruebas"
+  ],
+  "challenge": "Dos sesiones consumen el último crédito simultáneamente. Verifica el invariante con transacciones reales aisladas.",
+  "professionalReview": false
+}

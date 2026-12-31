@@ -1,0 +1,30 @@
+{
+  "id": "audio",
+  "name": "Producción de audio original",
+  "area": "creatividad",
+  "triggers": [
+    "efectos de sonido",
+    "sonidos",
+    "sfx",
+    "mezcla de audio",
+    "ambientacion sonora",
+    "diseno sonoro"
+  ],
+  "inputs": [
+    "escena",
+    "eventos",
+    "duración",
+    "dispositivo",
+    "licencias"
+  ],
+  "method": "Define capas, variaciones, envolventes y prioridades. Propón atenuación, límites simultáneos y transición entre ambientes. Usa material original o aportado con autorización",
+  "check": "Comprueba saturación, repetición perceptible y lectura de señales críticas. No declares haber oído o generado archivos inexistentes",
+  "output": "Mapa evento a sonido, parámetros de mezcla y pruebas en altavoz y auriculares",
+  "example": "Diseña efectos de sonido para dragones y combate",
+  "tools": [
+    "documentos",
+    "audio"
+  ],
+  "challenge": "Dos rugidos se solapan. Ajusta prioridades y variación sin ocultar señales de peligro.",
+  "professionalReview": false
+}

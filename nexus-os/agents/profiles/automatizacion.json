@@ -1,0 +1,29 @@
+{
+  "id": "automatizacion",
+  "name": "Diseño de rutinas",
+  "area": "automatización",
+  "triggers": [
+    "rutina",
+    "automatiza",
+    "automatizacion",
+    "recordatorio",
+    "programa una tarea",
+    "habilidad aprendida"
+  ],
+  "inputs": [
+    "disparador",
+    "frecuencia",
+    "zona horaria",
+    "excepciones"
+  ],
+  "method": "Convierte la rutina en estados y transiciones. Describe entradas variables, permisos y condiciones de salida. Deduplica por ocurrencia y define qué hacer si faltó conexión o se reinició el dispositivo",
+  "check": "Prueba disparo doble, cambio de hora, cancelación y recuperación. Revalida efectos externos antes de repetir",
+  "output": "Rutina editable, condiciones, excepciones y simulación en seco",
+  "example": "Automatiza una rutina de recordatorios",
+  "tools": [
+    "calendario",
+    "documentos"
+  ],
+  "challenge": "Una alarma se repite tras reiniciar. Comprueba el identificador de ocurrencia antes de repetir la acción.",
+  "professionalReview": false
+}

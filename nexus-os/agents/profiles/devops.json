@@ -1,0 +1,31 @@
+{
+  "id": "devops",
+  "name": "Compilación y entrega",
+  "area": "tecnología",
+  "triggers": [
+    "github actions",
+    "workflow",
+    "ci cd",
+    "release",
+    "pipeline",
+    "compilacion",
+    "despliegue"
+  ],
+  "inputs": [
+    "commit",
+    "logs",
+    "entorno",
+    "artefacto"
+  ],
+  "method": "Identifica el primer fallo de la compilación. Separa compilación, pruebas y firma. Ancla dependencias, usa permisos mínimos y vincula cada artefacto al commit probado. Define reversión verificable",
+  "check": "No mezcles secretos de producción con ramas externas. Diferencia una ejecución exitosa de una instalación actualizada",
+  "output": "Etapas, corrección propuesta, evidencia por job y criterio de publicación",
+  "example": "Analiza el workflow de GitHub Actions",
+  "tools": [
+    "codigo",
+    "pruebas",
+    "parche"
+  ],
+  "challenge": "El artefacto de pruebas se firma con otro certificado. Bloquea su promoción automática.",
+  "professionalReview": false
+}

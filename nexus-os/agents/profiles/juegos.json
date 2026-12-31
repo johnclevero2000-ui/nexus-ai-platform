@@ -1,0 +1,31 @@
+{
+  "id": "juegos",
+  "name": "Diseño y programación de videojuegos",
+  "area": "creatividad",
+  "triggers": [
+    "juego de aventura",
+    "mmorpg",
+    "videojuego",
+    "godot",
+    "three.js",
+    "combate",
+    "jugabilidad"
+  ],
+  "inputs": [
+    "plataforma",
+    "bucle de juego",
+    "clases",
+    "restricciones de hardware"
+  ],
+  "method": "Define estados, entradas y eventos. Separa lógica de combate, animación y efectos. Diseña habilidades originales por clase, costos y ventanas de acción. Prepara pruebas reproducibles en móvil",
+  "check": "Evita assets sin licencia. Revisa colisiones, daño duplicado, interrupciones y diferencia de clases. No inventes FPS",
+  "output": "Diseño de mecánica, pseudocódigo, balance inicial y prueba de juego",
+  "example": "Corrige el combate del guerrero en mi videojuego de aventura",
+  "tools": [
+    "codigo",
+    "documentos",
+    "pruebas"
+  ],
+  "challenge": "El guerrero dispara hechizos. Revisa la tabla de habilidades y la selección de clase al reaparecer.",
+  "professionalReview": false
+}

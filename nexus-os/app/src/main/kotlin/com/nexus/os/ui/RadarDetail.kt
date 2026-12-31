@@ -160,6 +160,11 @@ fun RadarDetail(graph: AppGraph, id: Long, analyze: Boolean, onAnalyzed: () -> U
                 }
             }
         }
+        if (graph.agentSettings.value.enabled) item { NexusCard {
+            Text("Consultar a un especialista", fontWeight = FontWeight.SemiBold); Hint("Prepara la consulta con estos datos: fechas, APK y crecimiento medido. No envía nada hasta que lo autorices.")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { for ((id, label, ask) in listOf(Triple("radar", "Explorador de proyectos", "¿Para qué me serviría ${r.fullName} y qué debería comprobar antes de usarlo?"), Triple("seguridad", "Seguridad", "¿Qué riesgos debería revisar antes de usar ${r.fullName}?")))
+                OutlinedButton(enabled = busy.isEmpty(), onClick = { work("Preparando…") { graph.agents.form.value = com.nexus.os.agents.AgentForm(ask, id); if (id == "radar") graph.agentTools.projects(listOf(r.id)); graph.openAgents() } }) { Text(label) } }
+        } }
         if (r.source == "GITHUB") item { NexusCard {
             Text("En NEXUS CODE", fontWeight = FontWeight.SemiBold); Hint("Se descarga una copia para leerla. Nada de lo que traiga se ejecuta sin preguntarte.")
             fun go(section: com.nexus.os.code.CodeSection, goal: String = "", mode: com.nexus.os.core.code.CodeMode? = null) = work("Abriendo ${r.fullName} en CODE…") {

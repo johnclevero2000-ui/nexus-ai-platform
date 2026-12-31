@@ -19,6 +19,10 @@ import com.nexus.os.automation.Reminders
 import com.nexus.os.automation.Routines
 import com.nexus.os.core.ai.OpenUncensoredClient
 import com.nexus.os.core.skill.LearningPolicy
+import com.nexus.os.agents.AgentEngine
+import com.nexus.os.agents.AgentService
+import com.nexus.os.agents.AgentSettingsStore
+import com.nexus.os.agents.AgentTools
 import com.nexus.os.code.CodeDocs
 import com.nexus.os.code.CodeEngine
 import com.nexus.os.code.CodeGo
@@ -162,7 +166,7 @@ class AppGraph(
     private val summarizer = Summarizer(ai, settings)
     val pageReader = PageReader(screen, summarizer)
     val documents = DocumentReader(app, files, ocr)
-    val backup: Backup = Backup(app, dao, settings, routines, reminders, { radarBackup }) { LearningPolicy(screen.detector(), app.packageName) }
+    val backup: Backup = Backup(app, dao, settings, routines, reminders, { radarBackup }, { database.agents() }) { LearningPolicy(screen.detector(), app.packageName) }
     val diagnostics by lazy { Diagnostics(app, this) }
     val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, simulate = { agent.simulate(it) }, foreground = visible::get)
     private val notice = SessionNotice(app)
@@ -210,7 +214,14 @@ class AppGraph(
         if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, radarTools, codeTools, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
+    // NEXUS AGENTS
+    val agentSettings = AgentSettingsStore(app)
+    val agents: AgentEngine = AgentEngine(scope, database.agents(), dao, agentSettings, settings, ai, secrets::hasApiKey, log, { work -> database.withTransaction { work() } }) { on -> AgentService.keepAlive(app, on) }
+    /** Abre la pantalla de especialistas, con la consulta que haya preparada. */
+    fun openAgents() { goTo.value = Page.AGENTS; if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val agentTools = AgentTools(scope, agents, code, codeDao, radarDao, dao, documents, termux, CodeTermux(termux), agent, agent::simulate, codeDocs::find, { codeGo.value = it }, ::openAgents)
+
+    val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, radarTools, codeTools, agentTools, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
     /** Reprograma una rutina cuando su ejecución actual ya terminó. */
     fun scheduleLater(r: Routine) { scope.launch { delay(3_000); dao.routine(r.id)?.let(routines::schedule) } }

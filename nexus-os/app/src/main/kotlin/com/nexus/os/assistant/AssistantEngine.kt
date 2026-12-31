@@ -55,6 +55,7 @@ class AssistantEngine(
     private val skills: SkillManager,
     private val radar: RadarTools,
     private val code: com.nexus.os.code.CodeTools,
+    private val agents: com.nexus.os.agents.AgentTools,
     private val settings: SettingsStore,
     private val speaker: Speaker,
     private val log: EventLog,
@@ -68,7 +69,7 @@ class AssistantEngine(
 
     fun open(id: Long?) { if (!_turn.value.busy) _conversation.value = id }
 
-    fun stop() { job?.cancel(); code.stop(); agent.stop("Detenido por ti"); research.cancel(); speaker.stop() }
+    fun stop() { job?.cancel(); code.stop(); agents.stop(); agent.stop("Detenido por ti"); research.cancel(); speaker.stop() }
 
     /** [spoken] indica que la orden llegó por voz: entonces se contesta también en voz alta. */
     fun send(input: String, mode: Mode = Mode.AUTO, spoken: Boolean = false, fromOverlay: Boolean = false) {
@@ -80,11 +81,12 @@ class AssistantEngine(
         val stopping = parsed == LocalCommand.Stop
         // Lo que enseñaste tiene preferencia: es más concreto que una orden general.
         val skill = if (mode == Mode.CHAT || stopping) null else skills.match(safe)
-        val coding = if (mode == Mode.CHAT || stopping || skill != null) null else com.nexus.os.core.code.CodeOrders.parse(safe)
+        val expert = if (mode == Mode.CHAT || stopping || skill != null || !agents.enabled) null else com.nexus.os.core.agents.AgentOrders.parse(safe)
+        val coding = if (mode == Mode.CHAT || stopping || skill != null || expert != null) null else com.nexus.os.core.code.CodeOrders.parse(safe)
         // «Abre mi proyecto de Android» es de CODE, no una aplicación llamada «mi proyecto».
-        val local = if (coding != null) null else parsed
-        val asked = if (mode == Mode.CHAT || stopping || skill != null || coding != null) null else RadarCommands.parse(safe)
-        val wasActive = _turn.value.busy || code.running() || agent.state.value.running || research.state.value.running
+        val local = if (coding != null || expert != null) null else parsed
+        val asked = if (mode == Mode.CHAT || stopping || skill != null || expert != null || coding != null) null else RadarCommands.parse(safe)
+        val wasActive = _turn.value.busy || code.running() || agents.running() || agent.state.value.running || research.state.value.running
         if (stopping) stop() else if (_turn.value.busy) return
         val previous = job
         _turn.value = TurnState(busy = true)
@@ -97,6 +99,7 @@ class AssistantEngine(
                 when {
                     stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
                     skill != null -> skill(id, skill.first, skill.second, spoken, fromOverlay)
+                    expert != null -> agents.run(expert).let { a -> reply(id, a.text, if (a.ok) "local" else "error", spoken); if (fromOverlay) show(a.text) }
                     coding != null -> code.run(coding).let { a -> reply(id, a.text, if (a.ok) "local" else "error", spoken); if (fromOverlay) show(a.text) }
                     asked != null -> radar.run(asked).let { a ->
                         reply(id, a.text, if (!a.ok) "error" else if (a.ids.isEmpty()) "local" else RADAR + a.ids.joinToString(","), spoken)

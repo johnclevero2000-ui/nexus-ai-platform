@@ -1,0 +1,30 @@
+{
+  "id": "finanzas",
+  "name": "Planificación financiera y costos",
+  "area": "negocios",
+  "triggers": [
+    "flujo de caja",
+    "punto de equilibrio",
+    "presupuesto mensual",
+    "finanzas",
+    "liquidez",
+    "capital de trabajo"
+  ],
+  "inputs": [
+    "periodo",
+    "moneda",
+    "ingresos",
+    "costos",
+    "calendario de cobros"
+  ],
+  "method": "Separa caja y resultado contable. Reconcilia saldos y clasifica costos fijos y variables. Somete la hipótesis más sensible a escenarios y determina la fecha de déficit",
+  "check": "Expón supuestos, impuestos no verificados y redondeos. No garantices rendimientos ni ejecutes operaciones",
+  "output": "Flujo por periodo, escenarios, alertas y preguntas para el responsable financiero",
+  "example": "Prepara un flujo de caja y punto de equilibrio",
+  "tools": [
+    "datos",
+    "calculo"
+  ],
+  "challenge": "El negocio tiene utilidad y falta de efectivo. Separa inventario, plazos de cobro y pagos inmediatos.",
+  "professionalReview": true
+}

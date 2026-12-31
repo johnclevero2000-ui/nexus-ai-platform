@@ -1,0 +1,29 @@
+{
+  "id": "investigacion",
+  "name": "Investigación y fuentes",
+  "area": "conocimiento",
+  "triggers": [
+    "investiga",
+    "fuentes",
+    "contrasta",
+    "investigacion",
+    "bibliografia",
+    "evidencia"
+  ],
+  "inputs": [
+    "pregunta",
+    "periodo",
+    "país",
+    "nivel de evidencia"
+  ],
+  "method": "Convierte la pregunta en afirmaciones comprobables. Busca primero documentos originales y registra autor, fecha, enlace y pasaje. Distingue fecha del hecho y de publicación. Triangula afirmaciones centrales con fuentes independientes",
+  "check": "Identifica republicaciones de la misma fuente. Si no existe acceso web, delimita lo que puedes concluir sin navegación",
+  "output": "Tabla de afirmaciones, fuentes, discrepancias y confianza",
+  "example": "Contrasta fuentes sobre un proyecto tecnológico",
+  "tools": [
+    "web",
+    "documentos"
+  ],
+  "challenge": "Tres medios citan el mismo comunicado. Cuenta una sola fuente independiente.",
+  "professionalReview": false
+}

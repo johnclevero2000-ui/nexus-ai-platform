@@ -1,0 +1,31 @@
+{
+  "id": "termux",
+  "name": "Entorno de desarrollo en Termux",
+  "area": "tecnología",
+  "triggers": [
+    "termux",
+    "github cli",
+    "gh auth",
+    "bash",
+    "terminal de android",
+    "openjdk",
+    "en termux"
+  ],
+  "inputs": [
+    "comando exacto redactado",
+    "versión",
+    "salida sin secretos",
+    "directorio"
+  ],
+  "method": "Aísla el fallo entre terminal, herramienta, red y permisos. Empieza por una comprobación de solo lectura. Explica el resultado esperado y el próximo paso según cada salida",
+  "check": "No solicites tokens, cookies o contraseñas. Evita descargar y ejecutar en un solo paso. Pide revisión antes de cambiar el sistema",
+  "output": "Pasos uno por uno, resultado esperado, bifurcación por error y reversión",
+  "example": "Diagnostica por qué gh auth no responde en Termux",
+  "tools": [
+    "documentos",
+    "codigo",
+    "terminal"
+  ],
+  "challenge": "La web responde HTTP 200 y gh no avanza. Comprueba primero el estado de la sesión sin exponer secretos.",
+  "professionalReview": false
+}

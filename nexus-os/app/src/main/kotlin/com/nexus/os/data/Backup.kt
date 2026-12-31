@@ -25,7 +25,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /** Copia en un archivo que elige el usuario. Nunca incluye la clave de OpenUncensored. */
-class Backup(private val context: Context, private val dao: NexusDao, private val settings: SettingsStore, private val routines: Routines, private val reminders: Reminders, private val radar: () -> RadarBackup, private val policy: () -> LearningPolicy) {
+class Backup(private val context: Context, private val dao: NexusDao, private val settings: SettingsStore, private val routines: Routines, private val reminders: Reminders, private val radar: () -> RadarBackup, private val agents: () -> AgentDao, private val policy: () -> LearningPolicy) {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
     suspend fun export(to: Uri): String = withContext(Dispatchers.IO) {
@@ -36,6 +36,8 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
         val pending = dao.pendingRemindersNow()
         val skills = dao.allSkills()
         val radarData = radar().export()
+        val agentProjects = agents().allProjects()
+        val agentMemories = agents().allMemories().groupBy { it.projectId }
         val s = settings.value
         val body = buildJsonObject {
             put("app", "NEXUS OS"); put("version", 1); put("createdAt", System.currentTimeMillis())
@@ -49,6 +51,8 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             putJsonArray("skills") { skills.forEach { s -> addJsonObject { put("name", s.name); put("json", s.json) } } }
             putJsonArray("reminders") { pending.forEach { r -> addJsonObject { put("text", r.text); put("at", r.at) } } }
             put("radar", radarData)
+            // Lo compartido y los permisos no viajan: al recuperar, cada recuerdo vuelve a ser privado.
+            putJsonArray("agents") { agentProjects.forEach { p -> addJsonObject { put("name", p.name); putJsonArray("memories") { agentMemories[p.id].orEmpty().forEach { m -> addJsonObject { put("agent", m.agent); put("text", m.text); put("pinned", m.pinned); put("at", m.at) } } } } } }
             putJsonArray("conversations") {
                 conversations.forEach { c ->
                     addJsonObject {
@@ -105,8 +109,15 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             val id = dao.insert(Conversation(title = o.str("title").orEmpty(), updatedAt = o.num("at") ?: 0))
             o.list("messages").forEach { m -> dao.insert(Message(conversationId = id, role = if (m.str("role") == "user") "user" else "assistant", text = m.str("text").orEmpty(), createdAt = m.num("at") ?: 0, source = m.str("source").orEmpty())) }
         }
+        var experts = 0
+        root.list("agents").forEach { o ->
+            val name = o.str("name")?.trim()?.take(60)?.ifEmpty { null } ?: return@forEach; val list = o.list("memories")
+            val project = agents().allProjects().firstOrNull { it.name == name }?.id ?: if (list.isEmpty()) return@forEach else agents().insert(AgentProject(name = name, createdAt = System.currentTimeMillis()))
+            val have = agents().allMemories().filter { it.projectId == project }.map { it.agent to it.text }.toSet()
+            list.forEach { m -> val a = m.str("agent").orEmpty(); val t = m.str("text").orEmpty().take(600); if (com.nexus.os.core.agents.AgentCatalog.find(a) != null && t.isNotBlank() && (a to t) !in have) { agents().insert(AgentMemory(projectId = project, agent = a, text = t, pinned = m.flag("pinned") ?: false, at = m.num("at") ?: 0)); experts++ } }
+        }
         val found = (root["radar"] as? JsonObject)?.let { radar().import(it) } ?: ""
-        "Recuperado: ${memories.size} recuerdos, ${restored.size} conversaciones, ${added.size} rutinas, ${learned.size} habilidades (revísalas para poder usarlas) y ${alarms.size} recordatorios.$found"
+        "Recuperado: ${memories.size} recuerdos, ${restored.size} conversaciones, ${added.size} rutinas, ${learned.size} habilidades (revísalas para poder usarlas) y ${alarms.size} recordatorios.${if (experts > 0) " Y $experts recuerdos de especialistas." else ""}$found"
     }
 
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull

@@ -52,7 +52,7 @@ class WebSearch : SearchProvider {
         try {
             val c = URL("https://es.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=2&srsearch=" + Uri.encode(query)).openConnection() as HttpURLConnection
             c.connectTimeout = 8_000; c.readTimeout = 10_000
-            c.setRequestProperty("User-Agent", "NEXUS-OS/0.7 (asistente personal para Android)")
+            c.setRequestProperty("User-Agent", "NEXUS-OS/0.8 (asistente personal para Android)")
             val body = c.inputStream.bufferedReader().use { it.readText() }
             (Json.parseToJsonElement(body).jsonObject["query"]?.jsonObject?.get("search") as? JsonArray).orEmpty().mapNotNull { e ->
                 (e.jsonObject["title"] as? JsonPrimitive)?.contentOrNull?.let { Hit("$it - Wikipedia", "https://es.wikipedia.org/wiki/" + Uri.encode(it.replace(' ', '_'))) }

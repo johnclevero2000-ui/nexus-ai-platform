@@ -57,6 +57,7 @@ data class Usage(
 )
 
 data class UsageTotal(val costUsd: Double, val promptTokens: Long, val completionTokens: Long, val requests: Int)
+data class RoleUsage(val role: String, val model: String, val costUsd: Double, val promptTokens: Long, val completionTokens: Long, val requests: Int)
 data class ModelUsage(val model: String, val costUsd: Double, val tokens: Long, val requests: Int)
 
 @Entity(tableName = "cache")
@@ -222,6 +223,8 @@ interface NexusDao {
     @Query("SELECT model, SUM(costUsd) AS costUsd, SUM(promptTokens + completionTokens) AS tokens, COUNT(*) AS requests FROM usage WHERE at >= :since GROUP BY model ORDER BY costUsd DESC")
     fun usageByModel(since: Long): Flow<List<ModelUsage>>
 
+    @Query("SELECT role, model, SUM(costUsd) AS costUsd, SUM(promptTokens) AS promptTokens, SUM(completionTokens) AS completionTokens, COUNT(*) AS requests FROM usage WHERE at >= :since GROUP BY role, model ORDER BY costUsd DESC LIMIT 20") suspend fun usageNow(since: Long): List<RoleUsage>
+
     // Caché
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(c: CacheEntry)
     @Query("SELECT * FROM cache WHERE `key` = :key AND createdAt >= :since") suspend fun cached(key: String, since: Long): CacheEntry?
@@ -255,12 +258,14 @@ interface NexusDao {
     entities = [Conversation::class, Message::class, Memory::class, Usage::class, CacheEntry::class, Reminder::class, Routine::class, LogEvent::class, TaskRecord::class, Report::class, SkillRecord::class, SkillVersion::class, SkillRun::class,
         RadarRepository::class, RadarSource::class, RadarFilterRow::class, RadarSubscription::class, RadarRelease::class, RadarAsset::class, RadarSnapshot::class, RadarNotification::class, RadarFavorite::class,
         RadarAnalysis::class, RadarPreference::class, RadarSyncState::class, RadarUsage::class, RadarModel::class, RadarApk::class, RadarTop::class,
-        CodeProject::class, CodeTask::class, CodeNote::class, CodePoint::class, CodeRun::class],
-    version = 7,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+        CodeProject::class, CodeTask::class, CodeNote::class, CodePoint::class, CodeRun::class,
+        AgentProject::class, AgentTask::class, AgentCharge::class, AgentMemory::class, AgentShare::class],
+    version = 8,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class NexusDatabase : RoomDatabase() {
     abstract fun dao(): NexusDao
     abstract fun radar(): RadarDao
     abstract fun code(): CodeDao
+    abstract fun agents(): AgentDao
 }

@@ -1,0 +1,31 @@
+{
+  "id": "geotecnia",
+  "name": "Geotecnia y cimentaciones",
+  "area": "ingeniería",
+  "triggers": [
+    "geotecnia",
+    "ems",
+    "estudio de mecanica de suelos",
+    "calicatas",
+    "cimentaciones",
+    "capacidad portante"
+  ],
+  "inputs": [
+    "emplazamiento",
+    "exploraciones",
+    "ensayos",
+    "cargas",
+    "cotas"
+  ],
+  "method": "Relaciona observaciones de terreno con unidades geotécnicas y distribución de cargas. Distingue valores últimos, admisibles y de servicio. Revisa agua, asentamientos y coherencia entre profundidades y planos",
+  "check": "No extrapoles parámetros sin justificación. Señala ausencias de laboratorio, perfil y norma aplicable. Requiere revisión profesional",
+  "output": "Matriz de exploración, incompatibilidades y sustento requerido",
+  "example": "Revisa el EMS y las calicatas para cimentaciones",
+  "tools": [
+    "documentos",
+    "calculo",
+    "web"
+  ],
+  "challenge": "El EMS y la memoria usan cotas diferentes. Compara datum y desplante antes de concluir incompatibilidad.",
+  "professionalReview": true
+}

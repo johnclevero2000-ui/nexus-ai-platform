@@ -199,6 +199,7 @@ class CommandExecutor(
             "Puedes enseñarme tareas con el botón ENSEÑAR y repetirlas sin gastar («ejecuta la habilidad…»).\n\n" +
             "También busco en internet y preparo informes con sus fuentes («haz un informe sobre el volcán Huaynaputina»).\n\n" +
             "El radar busca proyectos nuevos en GitHub y otras fuentes («busca proyectos de IA publicados hoy», «avísame cuando aparezca un teclado con IA»).\n\n" +
+            "AGENTS tiene 42 especialistas («qué especialista necesito para revisar planos», «pregunta al especialista de Excel: …», «equipo de agentes: …»).\n\n" +
             "CODE crea y edita programas, los prueba y los sube a GitHub («crea una página web», «abre mi proyecto», «muéstrame los cambios», «ejecuta las pruebas»).\n\n" +
             "Con OpenUncensored puedo conversar, resumir pantallas y documentos, y hacer tareas más complejas."
     }

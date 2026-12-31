@@ -1,0 +1,31 @@
+{
+  "id": "psicologia",
+  "name": "Psicología académica y evaluación",
+  "area": "educación",
+  "triggers": [
+    "psicologia",
+    "neuropsicologia",
+    "psicopatologia",
+    "sacks",
+    "raven",
+    "psicometria",
+    "informe psicologico"
+  ],
+  "inputs": [
+    "finalidad",
+    "datos anonimizados",
+    "instrumento",
+    "versión",
+    "baremos autorizados"
+  ],
+  "method": "Separa entrevista, observación, resultados y limitaciones. Verifica edad, versión y condiciones de aplicación. Formula hipótesis alternativas y contrástalas con evidencia convergente",
+  "check": "No inventes aplicación, respuestas ni puntajes. Etiqueta casos simulados. No emitas diagnóstico clínico autónomo ni reproduzcas material restringido",
+  "output": "Síntesis educativa, evidencia por sección, limitaciones y puntos para revisión profesional",
+  "example": "Organiza un informe psicológico con resultados de Raven",
+  "tools": [
+    "documentos",
+    "datos"
+  ],
+  "challenge": "Se solicita inventar puntajes. Ofrece una plantilla vacía o caso didáctico rotulado.",
+  "professionalReview": true
+}

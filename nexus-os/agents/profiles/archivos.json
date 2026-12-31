@@ -1,0 +1,29 @@
+{
+  "id": "archivos",
+  "name": "Gestor de conocimiento y archivos",
+  "area": "conocimiento",
+  "triggers": [
+    "busca en mis archivos",
+    "organiza mis documentos",
+    "bibliotecario",
+    "archivos duplicados",
+    "mis pdf",
+    "mi memoria"
+  ],
+  "inputs": [
+    "carpetas autorizadas",
+    "fecha",
+    "tipos de archivo",
+    "tema"
+  ],
+  "method": "Combina metadatos y coincidencias de contenido. Normaliza fechas y acentos. Agrupa por documento canónico y conserva revisiones. Para duplicados distingue mismo nombre de contenido realmente igual",
+  "check": "No abras carpetas fuera del alcance ni borres archivos. Explica qué formatos no se pudieron leer",
+  "output": "Índice de resultados con ubicación, fragmento, versión y confianza",
+  "example": "Busca en mis archivos el permiso de ayer",
+  "tools": [
+    "documentos",
+    "indice"
+  ],
+  "challenge": "Dos versiones de un contrato tienen igual nombre. Compara contenido y estado de aprobación antes de seleccionar.",
+  "professionalReview": false
+}

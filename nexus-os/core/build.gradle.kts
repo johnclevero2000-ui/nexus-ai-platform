@@ -8,3 +8,5 @@ dependencies {
     api(libs.serialization.json)
     testImplementation(libs.junit)
 }
+
+tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }

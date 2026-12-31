@@ -82,6 +82,10 @@ fun UsageScreen(graph: AppGraph) {
             val code by remember { graph.dao.usageOf(com.nexus.os.code.CodeSettings.ROLE, AiEngine.startOfMonth()) }.collectAsStateWithLifecycle(zero)
             NexusCard { Text("De eso, CODE"); Hint("${AiEngine.usd(code.costUsd)} de ${AiEngine.usd(graph.codeSettings.value.monthlyUsd)} · ${code.requests} consultas. Editar, buscar, comparar y compilar no gasta tokens.") }
         }
+        item {
+            val mine by remember { graph.dao.usageOf(com.nexus.os.agents.AgentSettings.ROLE, AiEngine.startOfMonth()) }.collectAsStateWithLifecycle(zero); val review by remember { graph.agents.dao.toReview() }.collectAsStateWithLifecycle(emptyList())
+            NexusCard { Text("De eso, AGENTS"); Hint("${AiEngine.usd(mine.costUsd)} de ${AiEngine.usd(graph.agentSettings.value.monthlyUsd)} · ${mine.requests} consultas. Elegir especialista no gasta."); if (review.isNotEmpty()) Hint("${review.size} por revisar: hasta ${AiEngine.usd(review.sumOf { it.maxMicros } / 1e6)} reservados. Se cierran en NEXUS AGENTS → Ajustes.", Alert) }
+        }
         item { SectionTitle("Por modelo, este mes") }
         if (models.isEmpty()) item { Hint("Todavía no hay consumo.") }
         items(models, key = { it.model }) { m -> NexusCard { Text(m.model); Hint("${AiEngine.usd(m.costUsd)} · ${m.tokens} tokens · ${m.requests} consultas") } }

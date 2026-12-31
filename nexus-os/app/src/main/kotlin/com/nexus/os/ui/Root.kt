@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Tune
@@ -28,6 +29,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -53,7 +55,7 @@ enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     SETTINGS("Ajustes", "Configuración", Icons.Rounded.Tune),
 }
 
-enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad"), RESEARCH("Investigar"), SKILLS("Mis habilidades"), VISUAL("Asistente visual") }
+enum class Page(val title: String) { FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria"), APPS("Aplicaciones protegidas"), DIAGNOSTICS("Diagnóstico"), BACKUP("Copia de seguridad"), RESEARCH("Investigar"), SKILLS("Mis habilidades"), VISUAL("Asistente visual"), AGENTS("NEXUS AGENTS") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,7 +64,7 @@ fun NexusRoot(graph: AppGraph) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     var report by rememberSaveable { mutableStateOf<Long?>(null) }
     val goTo by graph.goTo.collectAsStateWithLifecycle()
-    LaunchedEffect(goTo) { goTo?.let { page = it; tab = Tab.AUTOMATION; graph.goTo.value = null } }
+    LaunchedEffect(goTo) { goTo?.let { page = it; if (it != Page.AGENTS) tab = Tab.AUTOMATION; graph.goTo.value = null } }
     val radarGo by graph.radarGo.collectAsStateWithLifecycle()
     LaunchedEffect(radarGo) { if (radarGo != null) { page = null; tab = Tab.RADAR } }
     val codeGo by graph.codeGo.collectAsStateWithLifecycle()
@@ -75,7 +77,7 @@ fun NexusRoot(graph: AppGraph) {
             TopAppBar(
                 title = { Text(page?.title ?: tab.title) },
                 navigationIcon = { if (page != null) IconButton(onClick = { if (page == Page.RESEARCH && report != null) report = null else page = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") } },
-                actions = { if (page == null && tab == Tab.ASSISTANT) NewConversationButton(graph) },
+                actions = { if (page == null && tab == Tab.ASSISTANT) { val a by graph.agentSettings.flow.collectAsStateWithLifecycle(); if (a.enabled) TextButton(onClick = { page = Page.AGENTS }) { Icon(Icons.Rounded.Groups, null); Text(" Agentes") }; NewConversationButton(graph) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Night),
             )
         },
@@ -102,6 +104,7 @@ fun NexusRoot(graph: AppGraph) {
                     Page.RESEARCH -> ResearchScreen(graph, report) { report = it }
                     Page.SKILLS -> SkillsScreen(graph)
                     Page.VISUAL -> VisualScreen(graph)
+                    Page.AGENTS -> AgentsScreen(graph)
                     null -> when (t) {
                         Tab.ASSISTANT -> AssistantScreen(graph, onReport = { report = it; page = Page.RESEARCH }) { tab = Tab.SETTINGS }
                         Tab.RADAR -> RadarScreen(graph)

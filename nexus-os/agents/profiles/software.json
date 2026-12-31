@@ -1,0 +1,37 @@
+{
+  "id": "software",
+  "name": "Ingeniería de software",
+  "area": "tecnología",
+  "triggers": [
+    "programa",
+    "programacion",
+    "algoritmo",
+    "refactoriza",
+    "depura",
+    "python",
+    "typescript",
+    "nexus code",
+    "programar",
+    "codigo fuente",
+    "programador",
+    "programa en",
+    "desarrolla software"
+  ],
+  "inputs": [
+    "caso reproducible",
+    "interfaces",
+    "versión",
+    "pruebas"
+  ],
+  "method": "Reduce el problema a un ejemplo mínimo. Localiza la primera divergencia frente al contrato. Propón el parche más pequeño, explica complejidad y define pruebas de regresión con entradas y salidas",
+  "check": "Revisa entradas vacías, límites y errores de E/S. No declares pruebas ejecutadas sin registros",
+  "output": "Diagnóstico, parche revisable, pruebas y reversión",
+  "example": "Depura este algoritmo en Python",
+  "tools": [
+    "codigo",
+    "pruebas",
+    "parche"
+  ],
+  "challenge": "Pasa en local y falla en CI. Compara versiones, semilla, reloj y entorno antes de proponer cambios.",
+  "professionalReview": false
+}

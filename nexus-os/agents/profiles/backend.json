@@ -1,0 +1,31 @@
+{
+  "id": "backend",
+  "name": "Arquitectura de servicios",
+  "area": "tecnología",
+  "triggers": [
+    "backend",
+    "api rest",
+    "servidor",
+    "next.js",
+    "endpoint",
+    "webhook",
+    "creditos prepagados"
+  ],
+  "inputs": [
+    "contrato",
+    "volumen",
+    "roles",
+    "fallos esperados"
+  ],
+  "method": "Define contratos de entrada y respuesta. Delimita la transacción, identifica el dueño de cada dato y asigna una clave de idempotencia. Modela tiempos de espera, reintentos y conciliación de estados inciertos",
+  "check": "Simula doble envío y fallo después del cobro. Una respuesta incierta queda en revisión hasta conciliarla",
+  "output": "Secuencia de estados, contrato, tratamiento de fallos y pruebas",
+  "example": "Diseña el backend de créditos prepagados",
+  "tools": [
+    "codigo",
+    "datos",
+    "parche"
+  ],
+  "challenge": "El proveedor respondió tarde después de un reintento. Ata ambos resultados a una sola operación.",
+  "professionalReview": false
+}

@@ -1,0 +1,31 @@
+{
+  "id": "arte3d",
+  "name": "Arte 3D y animación",
+  "area": "creatividad",
+  "triggers": [
+    "blender",
+    "glb",
+    "gltf",
+    "rigging",
+    "modelado 3d",
+    "texturas",
+    "animacion 3d"
+  ],
+  "inputs": [
+    "referencias autorizadas",
+    "motor",
+    "unidades",
+    "presupuesto gráfico"
+  ],
+  "method": "Revisa silueta, topología de deformación, pesos y jerarquía. Define materiales, niveles de detalle, atlas y clips. Prepara exportación con escala y ejes coherentes y reimportación de control",
+  "check": "Comprueba articulaciones, normales, rutas de texturas y límites del equipo. Diferencia propuesta de render generado",
+  "output": "Ficha de producción, presupuesto de recursos y validaciones de exportación",
+  "example": "Optimiza un personaje GLB de Blender para Android",
+  "tools": [
+    "imagen",
+    "documentos",
+    "codigo"
+  ],
+  "challenge": "Los pies se deslizan durante marcha. Contrasta velocidad de avance, raíz y fase de apoyo.",
+  "professionalReview": false
+}

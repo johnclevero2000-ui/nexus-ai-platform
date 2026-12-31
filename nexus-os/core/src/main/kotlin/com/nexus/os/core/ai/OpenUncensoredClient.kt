@@ -44,7 +44,7 @@ data class ChatResult(
 
 class AiException(val status: Int, val code: String?, message: String) : IOException(message) {
     /** Merece la pena reintentar: corte de red, saturación o caída del proveedor. */
-    val transient: Boolean get() = code == "network" || code == "timeout" || status == 429 || status >= 500
+    val transient: Boolean get() = code == "network" || code == "unreached" || code == "timeout" || status == 429 || status >= 500
 }
 
 /**
@@ -182,6 +182,8 @@ class OpenUncensoredClient(
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive()
                 throw if (e is SocketTimeoutException) AiException(0, "timeout", "OpenUncensored tardó demasiado en responder")
+                // Sin conexión establecida no se envió nada; con un corte a medias no se puede saber.
+                else if (e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException) AiException(0, "unreached", "Sin conexión con OpenUncensored (${e.javaClass.simpleName})")
                 else AiException(0, "network", "Sin conexión con OpenUncensored (${e.javaClass.simpleName})")
             } finally {
                 runCatching { c.disconnect() }

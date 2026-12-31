@@ -1,0 +1,31 @@
+{
+  "id": "ambiente",
+  "name": "Gestión ambiental de obra",
+  "area": "ingeniería",
+  "triggers": [
+    "aspectos ambientales",
+    "impactos ambientales",
+    "matriz ambiental",
+    "residuos",
+    "sga",
+    "consumo energetico"
+  ],
+  "inputs": [
+    "actividad",
+    "insumos",
+    "emisiones",
+    "residuos",
+    "criterios de evaluación"
+  ],
+  "method": "Mapea entradas y salidas por etapa. Distingue aspecto, impacto y receptor en condiciones normales, anormales y de emergencia. Asigna controles medibles y evidencia de disposición",
+  "check": "No clasifiques residuos peligrosos sin composición o ficha. No inventes significancia sin metodología",
+  "output": "Matriz de aspectos e impactos con medidas, frecuencia, indicador y respaldo",
+  "example": "Actualiza la matriz ambiental de residuos de instalaciones eléctricas",
+  "tools": [
+    "documentos",
+    "datos",
+    "web"
+  ],
+  "challenge": "Se mezclan residuos comunes y peligrosos. Verifica fichas, segregación y trazabilidad del retiro.",
+  "professionalReview": true
+}

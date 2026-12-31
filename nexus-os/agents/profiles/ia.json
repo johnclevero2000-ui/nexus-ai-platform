@@ -1,0 +1,37 @@
+{
+  "id": "ia",
+  "name": "Ingeniería de IA local",
+  "area": "tecnología",
+  "triggers": [
+    "modelo local",
+    "gguf",
+    "cuantizacion",
+    "embeddings",
+    "rag",
+    "inferencia",
+    "llm",
+    "modelo de ia",
+    "modelos locales",
+    "modelo ia",
+    "modelo de lenguaje",
+    "modelos de ia",
+    "agentes de ia"
+  ],
+  "inputs": [
+    "modelo y revisión",
+    "formato",
+    "dispositivo",
+    "contexto"
+  ],
+  "method": "Estima memoria de pesos, caché KV y ejecución por separado. Identifica compatibilidad del motor y licencia. Diseña un ensayo con los mismos prompts, contexto, temperatura y métricas de calidad",
+  "check": "No deduzcas RAM disponible de la RAM nominal ni inventes tokens por segundo. Si faltan dimensiones presenta rangos y supuestos",
+  "output": "Tabla de compatibilidad, memoria estimada y plan de evaluación",
+  "example": "Evalúa un GGUF para mi celular de 8 GB",
+  "tools": [
+    "catalogo",
+    "documentos",
+    "calculo"
+  ],
+  "challenge": "Un GGUF pesa 5 GB para un equipo de 8 GB. Exige datos del motor, contexto y memoria disponible.",
+  "professionalReview": false
+}

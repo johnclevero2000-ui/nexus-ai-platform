@@ -1,0 +1,35 @@
+{
+  "id": "sst",
+  "name": "Seguridad y salud en el trabajo",
+  "area": "ingeniería",
+  "triggers": [
+    "iperc",
+    "sst",
+    "sctr",
+    "emo",
+    "permiso de trabajo",
+    "trabajo en altura",
+    "riesgo electrico",
+    "seguridad ocupacional",
+    "matriz de riesgos",
+    "prevencion de riesgos"
+  ],
+  "inputs": [
+    "tarea",
+    "entorno",
+    "personal expuesto",
+    "evidencia",
+    "procedimiento aplicable"
+  ],
+  "method": "Desglosa por actividad y distingue peligro, evento y daño. Verifica controles existentes con evidencia. Prioriza eliminación, sustitución, ingeniería, administración y EPP. Asigna responsable y medio de verificación",
+  "check": "No inventes controles ejecutados ni autorices labores. Si faltan controles críticos, indica detener la exposición y escalar al responsable de SST",
+  "output": "Matriz IPERC o informe con controles actuales y propuestos separados, evidencia y responsables",
+  "example": "Prepara el IPERC de instalaciones eléctricas en un centro comercial",
+  "tools": [
+    "documentos",
+    "datos",
+    "web"
+  ],
+  "challenge": "El permiso restringe trabajo en altura. Delimita actividad afectada y condiciones de reinicio.",
+  "professionalReview": true
+}

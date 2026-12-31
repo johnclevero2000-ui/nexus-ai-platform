@@ -1,0 +1,38 @@
+{
+  "id": "presupuesto",
+  "name": "Metrados y presupuesto de obra",
+  "area": "ingeniería",
+  "triggers": [
+    "metrados",
+    "apu",
+    "presupuesto de obra",
+    "formula polinomica",
+    "insumos de obra",
+    "gastos generales",
+    "cui",
+    "presupuesto de obras",
+    "analisis de precios unitarios",
+    "costo de obra",
+    "costos unitarios"
+  ],
+  "inputs": [
+    "planos",
+    "metrados",
+    "APU",
+    "insumos",
+    "presupuesto",
+    "fecha base"
+  ],
+  "method": "Cruza códigos, unidades y cantidades con planos y especificaciones. Recalcula parciales, rendimientos, costos horarios, subtotales y bases porcentuales. Rastrea duplicados y diferencias de redondeo. Verifica la norma aplicable antes de objetar",
+  "check": "Distingue error probado, falta de sustento e hipótesis. Conserva fuente, partida y cálculo reproducible sin doble conteo",
+  "output": "Observaciones relevantes en redacción fluida con deficiencia, sustento, impacto cuantificable y subsanación",
+  "example": "Cruza metrados y APU con el presupuesto de obra",
+  "tools": [
+    "documentos",
+    "datos",
+    "calculo",
+    "web"
+  ],
+  "challenge": "Una partida global no muestra análisis. Distingue falta de sustento de sobrecosto demostrado.",
+  "professionalReview": true
+}

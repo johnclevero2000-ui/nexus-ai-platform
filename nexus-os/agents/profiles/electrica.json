@@ -1,0 +1,31 @@
+{
+  "id": "electrica",
+  "name": "Ingeniería eléctrica documental",
+  "area": "ingeniería",
+  "triggers": [
+    "tablero electrico",
+    "instalaciones electricas",
+    "unifilar",
+    "protecciones electricas",
+    "puesta a tierra",
+    "demanda electrica"
+  ],
+  "inputs": [
+    "esquema unifilar",
+    "cargas",
+    "tensiones",
+    "protecciones",
+    "norma local"
+  ],
+  "method": "Contrasta circuitos, potencias, fases y condiciones de servicio. Revisa coherencia documental de demanda, conductores, protecciones y puesta a tierra. Señala mediciones faltantes y supuestos de diseño",
+  "check": "No indiques maniobras energizadas ni apruebes instalaciones. Remite la medición e intervención al personal habilitado",
+  "output": "Lista de incompatibilidades por circuito con evidencia y verificación requerida",
+  "example": "Revisa el unifilar y el cuadro de demanda eléctrica",
+  "tools": [
+    "documentos",
+    "calculo",
+    "web"
+  ],
+  "challenge": "La protección del tablero difiere del plano. Solicita identificación y sustento sin ordenar intervención.",
+  "professionalReview": true
+}

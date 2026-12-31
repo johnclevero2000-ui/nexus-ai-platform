@@ -1,0 +1,38 @@
+{
+  "id": "operador",
+  "name": "Operador visual de Android",
+  "area": "automatización",
+  "triggers": [
+    "toca",
+    "desliza",
+    "pulsa",
+    "abre chrome",
+    "controla mi celular",
+    "escribe en pantalla",
+    "agente visual",
+    "haz clic",
+    "abre el navegador",
+    "abre el buscador",
+    "lee mi pantalla",
+    "toca la pantalla",
+    "haz un toque",
+    "abre termux",
+    "controla mi android"
+  ],
+  "inputs": [
+    "app autorizada",
+    "objetivo visible",
+    "estado vigente",
+    "condición de parada"
+  ],
+  "method": "Describe el próximo control visible y su resultado esperado. Prefiere acciones semánticas. Antes de cada gesto solicita relectura de ventana, foco y destino. Tras la acción confirma el cambio real y detente si hay duda",
+  "check": "No interactúes con bancos, bloqueo, contraseñas o códigos. No pulses dos veces ante resultado incierto. El usuario debe poder cancelar en todo momento",
+  "output": "Una acción propuesta, objetivo, precondición, verificación y alternativa",
+  "example": "Abre Chrome y busca herramientas para Android",
+  "tools": [
+    "pantalla",
+    "gesto"
+  ],
+  "challenge": "Cambia el diálogo entre observación y gesto. Descarta la acción previa y vuelve a verificar.",
+  "professionalReview": false
+}

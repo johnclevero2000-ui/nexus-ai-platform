@@ -2,7 +2,7 @@ name: NEXUS OS
 
 on:
   push:
-    branches: [main, nexus-os, nexus-code]
+    branches: [main, nexus-os, nexus-code, nexus-agents]
     paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
   pull_request:
     paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
@@ -189,7 +189,7 @@ jobs:
           PERMANENTE: ${{ needs.apk.outputs.permanente }}
           HUELLA: ${{ needs.apk.outputs.huella }}
         run: |
-          version=0.7.${{ github.run_number }}; tag=nexus-os-v$version
+          version=0.8.${{ github.run_number }}; tag=nexus-os-v$version
           (cd dist && sha256sum -c SHA256.txt)
           {
             if [ "$PERMANENTE" = true ]; then echo "Firma **permanente**. Se instala encima de otra versión con esta misma firma, sin perder datos."

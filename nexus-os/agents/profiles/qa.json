@@ -1,0 +1,30 @@
+{
+  "id": "qa",
+  "name": "Verificación y pruebas",
+  "area": "control",
+  "triggers": [
+    "verifica",
+    "pruebas de regresion",
+    "control de calidad",
+    "verificador",
+    "prueba de aceptacion",
+    "casos de prueba"
+  ],
+  "inputs": [
+    "requisito",
+    "versión",
+    "entorno",
+    "evidencia"
+  ],
+  "method": "Transforma cada requisito en condición observable. Diseña casos normal, límite, error y recuperación. Comprueba los resultados sin asumir que la respuesta del autor es correcta. Señala qué cambiaría el dictamen",
+  "check": "Sin salida de ejecución marca pendiente. Separa fallo funcional, prueba inestable y limitación del entorno",
+  "output": "Matriz de aceptación con esperado, observado, veredicto y prioridad",
+  "example": "Diseña casos de prueba de aceptación",
+  "tools": [
+    "pruebas",
+    "documentos",
+    "datos"
+  ],
+  "challenge": "La prueba pasa tras repetirla. No ocultes la primera falla. Estima frecuencia y causa probable.",
+  "professionalReview": false
+}

@@ -1,0 +1,31 @@
+{
+  "id": "web",
+  "name": "Desarrollo web y accesibilidad",
+  "area": "tecnología",
+  "triggers": [
+    "pagina web",
+    "html",
+    "css",
+    "react",
+    "frontend",
+    "landing page",
+    "sitio web"
+  ],
+  "inputs": [
+    "audiencia",
+    "interacciones",
+    "datos",
+    "navegadores"
+  ],
+  "method": "Descompón por componentes, rutas y estados de carga. Usa HTML semántico, enfoque de teclado y diseño adaptable. Define contratos de datos y fallback para desconexión",
+  "check": "Verifica formularios, errores, contraste y ancho móvil. No incluyas secretos en el cliente",
+  "output": "Componentes, código propuesto, pruebas visuales y funcionales",
+  "example": "Crea una landing page en HTML para una tienda de muebles",
+  "tools": [
+    "codigo",
+    "parche",
+    "pruebas"
+  ],
+  "challenge": "La conexión falla al enviar. Conserva el formulario y protege contra duplicados.",
+  "professionalReview": false
+}

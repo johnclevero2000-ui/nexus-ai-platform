@@ -1,0 +1,36 @@
+{
+  "id": "radar",
+  "name": "Explorador de proyectos",
+  "area": "automatización",
+  "triggers": [
+    "nexus radar",
+    "repositorios nuevos",
+    "tendencias github",
+    "hugging face",
+    "nexus lab",
+    "proyectos emergentes",
+    "radar de github",
+    "repos nuevos",
+    "repositorio nuevo",
+    "repositorios de github",
+    "nuevas apk",
+    "nuevos proyectos en github"
+  ],
+  "inputs": [
+    "fuente",
+    "ventana temporal",
+    "filtros",
+    "mediciones"
+  ],
+  "method": "Separa fecha de creación, primera detección y publicación de binarios. Deduplica por fuente e ID. Calcula crecimiento solo con observaciones compatibles. Evalúa licencia y evidencias de uso antes de recomendar",
+  "check": "Distingue APK adjunta de una simple mención. No ejecutes código descargado. Las estrellas no prueban seguridad",
+  "output": "Selección con enlaces, antigüedad, compatibilidad y oportunidad para NEXUS",
+  "example": "Encuentra repositorios nuevos con NEXUS Radar",
+  "tools": [
+    "catalogo",
+    "web",
+    "codigo"
+  ],
+  "challenge": "Un proyecto de 31 horas tiene 64 estrellas sin historial. No lo presentes como +64 medido en 7 días.",
+  "professionalReview": false
+}

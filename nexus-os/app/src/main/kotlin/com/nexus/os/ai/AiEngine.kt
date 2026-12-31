@@ -28,7 +28,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 /** Presupuesto propio de una parte de la aplicación, siempre dentro del total. [model] fija un modelo; si no sirve o no tiene precio, no se usa. */
-data class Purse(val name: String, val label: String, val dailyUsd: Double, val monthlyUsd: Double, val model: String? = null)
+data class Purse(val name: String, val label: String, val dailyUsd: Double, val monthlyUsd: Double, val model: String? = null, /** Sus reservas se guardan en la base de datos. */ val durable: Boolean = false)
 data class Estimate(val model: String, val promptTokens: Int, val maxTokens: Int, val worstUsd: Double)
 
 class AiAnswer(val text: String, val model: String, val fromCache: Boolean, val truncated: Boolean, val tokens: Int = 0, val costUsd: Double = 0.0, val promptTokens: Int = 0)
@@ -43,6 +43,8 @@ class AiEngine(
     private val gate = Mutex()
     private var reserved = 0.0
     private val held = mutableMapOf<String, Double>()
+    /** Reservas guardadas de NEXUS AGENTS que siguen sin un coste confirmado. Ocupan presupuesto para toda la aplicación. */
+    @Volatile var outstanding: suspend (since: Long) -> Double = { 0.0 }
 
     suspend fun complete(
         role: Role,
@@ -103,9 +105,26 @@ class AiEngine(
         return Estimate(model.id, prompt, maxTokens, Budget.cost(model, prompt, maxTokens))
     }
 
+    // --- Reservas que sobreviven a un cierre de la aplicación ---
+
+    /** Modelo y tarifa que quedarán fijos durante toda la tarea. */
+    suspend fun pick(role: Role, tokens: Int, purse: Purse? = null): ModelInfo = choose(role, tokens, purse)
+    /** Comprueba los límites y guarda la reserva en un solo paso: dos consultas a la vez no pueden contar el mismo saldo. */
+    suspend fun hold(worstUsd: Double, purse: Purse, save: suspend () -> Unit) = gate.withLock { check(worstUsd, purse); save() }
+    /** Cambia una reserva por su coste real sin que otra consulta vea el saldo a medias. */
+    suspend fun reconcile(change: suspend () -> Unit) = withContext(NonCancellable) { gate.withLock { change() } }
+    /** Una sola petición, sin repetirla ni guardarla en la caché. Quien llama ya tiene la reserva y anota el resultado. */
+    suspend fun once(model: ModelInfo, messages: List<ChatMessage>, maxTokens: Int, onDelta: suspend (String) -> Unit = {}): ChatResult = client.chat(ChatRequest(model.id, messages, maxTokens, 0.3, false), onDelta)
+
     private suspend fun reserve(worst: Double, purse: Purse?) = gate.withLock {
+        check(worst, purse)
+        if (purse != null) held[purse.name] = (held[purse.name] ?: 0.0) + worst
+        reserved += worst
+    }
+
+    private suspend fun check(worst: Double, purse: Purse?) {
         val s = settings.value
-        val spent = Spent(dao.costSince(startOfDay()) + reserved, dao.costSince(startOfMonth()) + reserved)
+        val spent = Spent(dao.costSince(startOfDay()) + reserved + outstanding(startOfDay()), dao.costSince(startOfMonth()) + reserved + outstanding(startOfMonth()))
         val decision = Budget.check(BudgetLimits(s.dailyUsd, s.monthlyUsd), spent, worst)
         if (decision is BudgetDecision.Denied) {
             throw AiException(
@@ -115,11 +134,10 @@ class AiEngine(
         }
         if (purse != null) {
             val h = held[purse.name] ?: 0.0
-            val own = Budget.check(BudgetLimits(purse.dailyUsd, purse.monthlyUsd), Spent(dao.costOf(purse.name, startOfDay()) + h, dao.costOf(purse.name, startOfMonth()) + h), worst)
+            suspend fun mine(since: Long) = h + if (purse.durable) outstanding(since) else 0.0
+            val own = Budget.check(BudgetLimits(purse.dailyUsd, purse.monthlyUsd), Spent(dao.costOf(purse.name, startOfDay()) + mine(startOfDay()), dao.costOf(purse.name, startOfMonth()) + mine(startOfMonth())), worst)
             if (own is BudgetDecision.Denied) throw AiException(0, "budget", "Esta consulta podría superar el límite ${own.period} de ${purse.label}, de ${usd(own.limitUsd)} (gastado: ${usd(own.spentUsd)}). Puedes cambiarlo en su configuración")
-            held[purse.name] = h + worst
         }
-        reserved += worst
     }
 
     private suspend fun record(model: ModelInfo, role: String, r: ChatResult): Double {

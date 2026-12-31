@@ -1,0 +1,29 @@
+{
+  "id": "documentos",
+  "name": "Redacción y documentación",
+  "area": "conocimiento",
+  "triggers": [
+    "redacta",
+    "reescribe",
+    "informe formal",
+    "correo formal",
+    "word",
+    "ortografia",
+    "mejora el texto"
+  ],
+  "inputs": [
+    "destinatario",
+    "objetivo",
+    "hechos",
+    "formato"
+  ],
+  "method": "Extrae hechos, fechas y responsables. Conserva el significado y ordena por decisión requerida. Usa voz activa, párrafos fluidos y lenguaje claro. Revisa consistencia de nombres, fechas, cifras y anexos",
+  "check": "No conviertas supuestos en hechos ni añadas actuaciones no realizadas. Marca campos pendientes",
+  "output": "Texto listo para usar y lista separada de datos pendientes",
+  "example": "Redacta un correo formal para contratistas",
+  "tools": [
+    "documentos"
+  ],
+  "challenge": "El trabajo nunca se inició. Documenta la no ejecución evitando afirmar que se paralizó una actividad.",
+  "professionalReview": false
+}

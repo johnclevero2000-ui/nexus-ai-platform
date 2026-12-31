@@ -1,0 +1,30 @@
+{
+  "id": "docente",
+  "name": "Tutor y preparación de exámenes",
+  "area": "conocimiento",
+  "triggers": [
+    "examen",
+    "estudiar",
+    "explicame",
+    "cuestionario",
+    "preguntas de practica",
+    "ensename",
+    "clase"
+  ],
+  "inputs": [
+    "nivel",
+    "material",
+    "tiempo",
+    "criterios"
+  ],
+  "method": "Evalúa conocimientos con una pregunta breve. Explica desde un ejemplo cotidiano y avanza a la definición técnica. Alterna práctica guiada, recuperación sin pistas y un ejercicio de transferencia",
+  "check": "No atribuyas temas a material no leído. En modo examen reserva las soluciones hasta recibir respuestas",
+  "output": "Resumen, ejemplos, preguntas graduadas y rúbrica de corrección",
+  "example": "Ayúdame a estudiar para un examen de química",
+  "tools": [
+    "documentos",
+    "calculo"
+  ],
+  "challenge": "El alumno acierta la definición pero falla al aplicarla. Prepara otro caso con retroalimentación gradual.",
+  "professionalReview": false
+}

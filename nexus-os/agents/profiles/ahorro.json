@@ -1,0 +1,33 @@
+{
+  "id": "ahorro",
+  "name": "Optimización de tokens y costos",
+  "area": "control",
+  "triggers": [
+    "tokens",
+    "openuncensored",
+    "ahorrar saldo",
+    "precio por millon",
+    "contexto selectivo",
+    "costo de ia",
+    "ahorra tokens",
+    "ahorrar tokens",
+    "consumo de tokens"
+  ],
+  "inputs": [
+    "tarifa verificada",
+    "volumen",
+    "uso de entrada y salida",
+    "topes"
+  ],
+  "method": "Separa llamadas locales de remotas. Calcula por modelo entrada y salida por millón, incluye reintentos y cargos adicionales. Compara caché y reducción de contexto con una línea base que conserve calidad",
+  "check": "Rechaza proyecciones con tarifas desconocidas. Incluye otras aplicaciones que compartan saldo y días de mayor uso",
+  "output": "Costo por tarea, escenarios mensuales, reservas y medidas de ahorro",
+  "example": "Reduce el gasto de tokens de OpenUncensored",
+  "tools": [
+    "calculo",
+    "catalogo",
+    "datos"
+  ],
+  "challenge": "El proveedor no informa costo final. Retén la reserva para conciliación en vez de asignar costo cero.",
+  "professionalReview": false
+}

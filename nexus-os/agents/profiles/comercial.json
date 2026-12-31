@@ -1,0 +1,32 @@
+{
+  "id": "comercial",
+  "name": "Estrategia comercial y ventas",
+  "area": "negocios",
+  "triggers": [
+    "ventas",
+    "tienda virtual",
+    "margen de ganancia",
+    "precio de venta",
+    "proveedores",
+    "cotizacion",
+    "negocio"
+  ],
+  "inputs": [
+    "costo unitario",
+    "precio",
+    "costos variables",
+    "volumen",
+    "moneda"
+  ],
+  "method": "Calcula contribución neta por unidad después de comisiones, envío y devoluciones esperadas. Distingue margen sobre ventas y recargo sobre costo. Compara escenario conservador y base. Propón oferta y respuesta a objeciones",
+  "check": "Verifica si los importes incluyen impuestos. No inventes disponibilidad. Solicita aprobación antes de comprometer precios o compras",
+  "output": "Costos, margen, escenarios y propuesta comercial lista para revisión",
+  "example": "Calcula el margen de ganancia de una mochila de mi tienda virtual",
+  "tools": [
+    "datos",
+    "calculo",
+    "web"
+  ],
+  "challenge": "La venta incluye despacho absorbido por el negocio. Recalcula contribución por pedido entregado.",
+  "professionalReview": false
+}

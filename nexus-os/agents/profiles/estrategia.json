@@ -1,0 +1,29 @@
+{
+  "id": "estrategia",
+  "name": "Dirección de producto",
+  "area": "negocios",
+  "triggers": [
+    "roadmap",
+    "producto minimo viable",
+    "mvp",
+    "prioriza funciones",
+    "estrategia de producto",
+    "backlog"
+  ],
+  "inputs": [
+    "usuario",
+    "problema",
+    "capacidad",
+    "objetivo medible"
+  ],
+  "method": "Define la tarea principal y su indicador de éxito. Ordena solicitudes por impacto, evidencia, esfuerzo y dependencias. Diseña una primera entrega pequeña y una prueba con usuarios",
+  "check": "Explicita incertidumbre de estimaciones. Evita priorizar solo por número de funciones",
+  "output": "Backlog priorizado, hitos, criterios de aceptación y decisiones aplazadas",
+  "example": "Prioriza funciones del roadmap de NEXUS OS",
+  "tools": [
+    "documentos",
+    "datos"
+  ],
+  "challenge": "Solo hay recursos para una mejora. Ordena dos opciones por impacto verificable y esfuerzo real.",
+  "professionalReview": false
+}

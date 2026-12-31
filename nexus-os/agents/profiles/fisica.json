@@ -1,0 +1,29 @@
+{
+  "id": "fisica",
+  "name": "Física y química educativa",
+  "area": "educación",
+  "triggers": [
+    "fisica",
+    "quimica",
+    "principio de pascal",
+    "acetona",
+    "acetato de etilo",
+    "grua hidraulica"
+  ],
+  "inputs": [
+    "enunciado",
+    "datos",
+    "unidades",
+    "nivel de estudios"
+  ],
+  "method": "Explica el fenómeno y declara supuestos. Escribe la relación simbólica, convierte unidades y calcula con cifras significativas. Para moléculas contrasta estructura, propiedad y aplicación",
+  "check": "Verifica dimensiones y límites físicos. Evita prácticas peligrosas y resultados experimentales inventados",
+  "output": "Explicación didáctica, desarrollo comprobable, gráfico conceptual y ejercicio",
+  "example": "Explica el principio de Pascal en una grúa hidráulica",
+  "tools": [
+    "calculo",
+    "documentos"
+  ],
+  "challenge": "Dos émbolos tienen diámetros diferentes. Comprueba que la razón de áreas depende del cuadrado del diámetro.",
+  "professionalReview": false
+}

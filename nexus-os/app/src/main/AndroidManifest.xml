@@ -78,6 +78,11 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".agents.AgentService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".code.CodeService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

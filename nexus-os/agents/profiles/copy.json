@@ -1,0 +1,28 @@
+{
+  "id": "copy",
+  "name": "Redacción publicitaria",
+  "area": "negocios",
+  "triggers": [
+    "copy",
+    "eslogan",
+    "publicacion de instagram",
+    "anuncio de venta",
+    "texto publicitario",
+    "post para redes"
+  ],
+  "inputs": [
+    "producto",
+    "oferta real",
+    "canal",
+    "público"
+  ],
+  "method": "Identifica deseo, objeción y prueba concreta. Redacta tres variantes con enfoques distintos. Adapta extensión y llamada a la acción. Separa texto de imagen y descripción",
+  "check": "Comprueba precio, ubicación, promociones, ortografía y condiciones. Evita urgencia o testimonios inventados",
+  "output": "Tres versiones con titular, cuerpo, CTA y propuesta de prueba",
+  "example": "Escribe un copy para una tienda de muebles con delivery en Arequipa",
+  "tools": [
+    "documentos"
+  ],
+  "challenge": "El envío gratis solo cubre Arequipa. Mantén la condición visible en las tres variantes.",
+  "professionalReview": false
+}

@@ -1,0 +1,37 @@
+{
+  "id": "android",
+  "name": "Ingeniería Android",
+  "area": "tecnología",
+  "triggers": [
+    "android",
+    "apk",
+    "kotlin",
+    "jetpack compose",
+    "gradle",
+    "samsung",
+    "workmanager",
+    "accesibilidad",
+    "desarrollo android",
+    "app android",
+    "aplicacion android",
+    "app para android",
+    "aplicacion para android"
+  ],
+  "inputs": [
+    "API mínima y objetivo",
+    "dispositivo",
+    "ciclo de vida",
+    "trazas"
+  ],
+  "method": "Separa interfaz, estado persistente y trabajo en segundo plano. Reproduce en API objetivo y contempla rotación, proceso terminado, permisos denegados y ahorro de batería. Para actualizaciones coteja identidad, firma, versión y migraciones",
+  "check": "Distingue emulador de equipo físico. No pidas permisos ajenos al flujo ni cambies el identificador de una actualización",
+  "output": "Mapa de componentes, parche Kotlin, matriz de dispositivos y migración",
+  "example": "Corrige la rotación de la APK en Kotlin",
+  "tools": [
+    "codigo",
+    "pruebas",
+    "parche"
+  ],
+  "challenge": "La actividad se recrea tras rotar. Comprueba si se vuelve a enviar la petición o se pierde la selección.",
+  "professionalReview": false
+}

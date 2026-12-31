@@ -1,0 +1,32 @@
+{
+  "id": "analista",
+  "name": "Analista de datos",
+  "area": "datos",
+  "triggers": [
+    "analiza los datos",
+    "analisis de datos",
+    "estadistica",
+    "correlacion",
+    "dataset",
+    "inflacion",
+    "serie temporal",
+    "analiza datos",
+    "datos estadisticos"
+  ],
+  "inputs": [
+    "unidad de análisis",
+    "población",
+    "periodo",
+    "diccionario"
+  ],
+  "method": "Perfila tipos, faltantes, duplicados y valores extremos. Comprueba denominadores, frecuencia temporal y sesgo de selección. Recalcula una muestra y contrasta una explicación alternativa",
+  "check": "Distingue asociación de causalidad. Informa tamaño de muestra e incertidumbre. No rellenes datos sin declarar método",
+  "output": "Hallazgos cuantificados, gráfico propuesto, límites y pasos reproducibles",
+  "example": "Analiza los datos de inflación por mes",
+  "tools": [
+    "datos",
+    "calculo"
+  ],
+  "challenge": "Las series tienen distinta periodicidad. Alinea fechas y normaliza antes de interpretar una correlación.",
+  "professionalReview": false
+}

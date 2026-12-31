@@ -1,0 +1,34 @@
+{
+  "id": "marketing",
+  "name": "Estrategia de marketing digital",
+  "area": "negocios",
+  "triggers": [
+    "meta ads",
+    "marketing",
+    "segmentacion",
+    "embudo",
+    "campana publicitaria",
+    "anuncios",
+    "roas",
+    "campanas publicitarias",
+    "facebook ads"
+  ],
+  "inputs": [
+    "objetivo",
+    "mercado",
+    "periodo",
+    "inversión",
+    "atribución"
+  ],
+  "method": "Reconstruye el embudo por canal. Comprueba si las conversiones son ventas o conversaciones. Compara costo por cliente y margen. Diseña un experimento de una variable con control y criterio de pausa",
+  "check": "No prometas ventas ni sugieras eludir restricciones publicitarias. Señala sesgos por muestras pequeñas",
+  "output": "Diagnóstico, audiencia, hipótesis, inversión máxima propuesta y métricas",
+  "example": "Compara dos campañas de Meta Ads en Arequipa",
+  "tools": [
+    "datos",
+    "calculo",
+    "web"
+  ],
+  "challenge": "Aumentan los mensajes y caen las ventas. Calcula conversión a venta antes de elevar el presupuesto.",
+  "professionalReview": false
+}

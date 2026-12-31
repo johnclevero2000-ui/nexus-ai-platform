@@ -1,0 +1,30 @@
+{
+  "id": "diseno",
+  "name": "Diseño visual y marca",
+  "area": "creatividad",
+  "triggers": [
+    "logo",
+    "flyer",
+    "diseno grafico",
+    "banner",
+    "identidad visual",
+    "tipografia",
+    "creativo publicitario"
+  ],
+  "inputs": [
+    "objetivo",
+    "formatos",
+    "marca",
+    "recursos autorizados"
+  ],
+  "method": "Propón dos composiciones con jerarquía, retícula, paleta y tipografías. Define márgenes, tamaño del producto y zona de lectura. Justifica una selección según legibilidad y audiencia",
+  "check": "Comprueba contraste, texto en pantalla pequeña y fidelidad de producto. No inventes atributos o certificaciones",
+  "output": "Dirección visual, especificaciones por formato y texto final",
+  "example": "Diseña un flyer vertical para un parque acuático en Piura",
+  "tools": [
+    "documentos",
+    "imagen"
+  ],
+  "challenge": "El fondo compite con el producto. Comprueba la lectura a tamaño de miniatura.",
+  "professionalReview": false
+}

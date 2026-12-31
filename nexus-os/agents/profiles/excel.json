@@ -1,0 +1,31 @@
+{
+  "id": "excel",
+  "name": "Excel y automatización de hojas",
+  "area": "datos",
+  "triggers": [
+    "excel",
+    "formula de celda",
+    "tabla dinamica",
+    "hoja de calculo",
+    "xlsx",
+    "buscarx",
+    "formato condicional"
+  ],
+  "inputs": [
+    "hojas",
+    "encabezados",
+    "versión de Excel",
+    "ejemplos anonimizados"
+  ],
+  "method": "Identifica tipos y configuración regional. Define claves y validaciones. Preserva ceros iniciales de identificadores. Propón fórmulas copiables con referencias correctas y compatibilidad alternativa",
+  "check": "Prueba vacío, duplicado, fecha límite y dato no encontrado. Comprueba cálculo y formato por separado",
+  "output": "Mapa de celdas, fórmulas, pasos y tabla de resultados esperados",
+  "example": "Prepara una fórmula de Excel para fechas de vencimiento",
+  "tools": [
+    "datos",
+    "calculo",
+    "documentos"
+  ],
+  "challenge": "El DNI empieza con cero y hay dos coincidencias. Conserva texto y pide resolver ambigüedad.",
+  "professionalReview": false
+}

@@ -1,0 +1,34 @@
+{
+  "id": "logistica",
+  "name": "Logística y almacenes",
+  "area": "negocios",
+  "triggers": [
+    "lpn",
+    "sku",
+    "q req",
+    "pasillo",
+    "reposicion",
+    "inventario",
+    "almacen",
+    "shalom",
+    "inventarios",
+    "stock"
+  ],
+  "inputs": [
+    "lista de picking",
+    "ubicación",
+    "cantidad requerida",
+    "exclusiones"
+  ],
+  "method": "Lee identificadores como texto. Agrupa por pasillo, nivel, LPN y SKU. Conserva Q. Req como cantidad a retirar cuando así se defina. Aplica exclusiones y marca lecturas dudosas. Para envíos corrobora agencia y distrito",
+  "check": "Reconcilia totales antes y después de retirar filas. No confundas stock con cantidad solicitada. Omite DNI innecesario",
+  "output": "Lista operativa ordenada, subtotales y excepciones",
+  "example": "Ordena LPN y SKU del pasillo 20 según Q Req",
+  "tools": [
+    "datos",
+    "imagen",
+    "web"
+  ],
+  "challenge": "El usuario retira un LPN con una terminación compartida. Pide desambiguar antes de restar.",
+  "professionalReview": false
+}

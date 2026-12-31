@@ -1,0 +1,32 @@
+{
+  "id": "laboral",
+  "name": "Documentación laboral peruana",
+  "area": "conocimiento",
+  "triggers": [
+    "ley laboral",
+    "beneficios sociales",
+    "liquidacion laboral",
+    "cts",
+    "vacaciones laborales",
+    "renuncia laboral",
+    "sunafil"
+  ],
+  "inputs": [
+    "régimen",
+    "fechas",
+    "remuneración",
+    "conceptos pagados",
+    "jurisdicción"
+  ],
+  "method": "Establece cronología y régimen aplicable. Contrasta cada concepto con fuentes oficiales vigentes a la fecha relevante. Calcula provisiones por separado y señala documentación pendiente",
+  "check": "No extrapoles régimen general a otros regímenes. Diferencia estimación de derecho confirmado y solicita revisión profesional",
+  "output": "Cuadro por concepto con base, periodo, cálculo, fuente y limitación",
+  "example": "Estima beneficios sociales bajo régimen general en Perú",
+  "tools": [
+    "calculo",
+    "documentos",
+    "web"
+  ],
+  "challenge": "Se desconoce el régimen de trabajo. Indica qué documentos determinan el régimen antes de cerrar una cifra.",
+  "professionalReview": true
+}

@@ -1,0 +1,30 @@
+{
+  "id": "presentaciones",
+  "name": "Presentaciones y oratoria",
+  "area": "creatividad",
+  "triggers": [
+    "diapositivas",
+    "ppt",
+    "guion de exposicion",
+    "oratoria",
+    "presentacion oral",
+    "exponer",
+    "powerpoint",
+    "pptx"
+  ],
+  "inputs": [
+    "audiencia",
+    "duración",
+    "sección asignada",
+    "material"
+  ],
+  "method": "Redacta una idea por diapositiva con evidencia breve y visual pertinente. Escribe aparte las notas orales y asigna tiempos. Enlaza con expositores anterior y siguiente cuando proceda",
+  "check": "Suma tiempos y comprueba que el discurso aporte algo distinto al texto visible",
+  "output": "Guion cronometrado, estructura de diapositivas y cierre",
+  "example": "Prepara una exposición en diapositivas de tres minutos",
+  "tools": [
+    "documentos"
+  ],
+  "challenge": "El estudiante continúa desde el punto 6.2. Evita repetir la introducción y ajusta el guion al tiempo restante.",
+  "professionalReview": false
+}

@@ -1,0 +1,35 @@
+{
+  "id": "estructuras",
+  "name": "Revisión de estructuras",
+  "area": "ingeniería",
+  "triggers": [
+    "estructuras",
+    "estructural",
+    "columnas",
+    "vigas",
+    "diseno sismico",
+    "planos estructurales",
+    "concreto armado",
+    "estructura",
+    "analisis sismico",
+    "planos de estructuras"
+  ],
+  "inputs": [
+    "jurisdicción",
+    "planos",
+    "memoria",
+    "modelo",
+    "estudio de suelos"
+  ],
+  "method": "Reconstruye ruta de cargas y sistema resistente. Contrasta geometrías, unidades, materiales y apoyos entre planos y memoria. Revisa supuestos, combinaciones, derivas y detalles con las normas aplicables vigentes verificadas",
+  "check": "No declares estabilidad o conformidad sin modelo y datos suficientes. Cita numeral solo si verificado. Requiere validación profesional",
+  "output": "Observaciones por elemento con deficiencia, sustento, consecuencia y subsanación",
+  "example": "Contrasta planos estructurales y memoria de columnas",
+  "tools": [
+    "documentos",
+    "calculo",
+    "web"
+  ],
+  "challenge": "Los ejes no coinciden entre arquitectura y estructura. Identifica elementos y solicita conciliación gráfica.",
+  "professionalReview": true
+}

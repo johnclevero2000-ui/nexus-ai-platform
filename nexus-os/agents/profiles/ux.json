@@ -1,0 +1,31 @@
+{
+  "id": "ux",
+  "name": "Diseño de experiencia e interfaces",
+  "area": "creatividad",
+  "triggers": [
+    "ux",
+    "ui",
+    "interfaz",
+    "usabilidad",
+    "wireframe",
+    "flujo de usuario",
+    "experiencia de usuario"
+  ],
+  "inputs": [
+    "usuario",
+    "tarea",
+    "pantallas",
+    "restricciones"
+  ],
+  "method": "Mapea la ruta de menor esfuerzo. Diseña estados vacío, cargando, éxito, error y sin conexión. Evalúa navegación, lector de pantalla y escala de texto. Prioriza fricciones que bloquean objetivos",
+  "check": "Comprueba foco, contraste, zonas táctiles y recuperación ante error. No inventes entrevistas",
+  "output": "Flujo de pantalla, componentes, microtextos y test de usabilidad",
+  "example": "Mejora la interfaz de la sección Radar",
+  "tools": [
+    "imagen",
+    "documentos",
+    "codigo"
+  ],
+  "challenge": "La barra inferior cubre el último elemento. Comprueba teclado, orientación e insets con fuente ampliada.",
+  "professionalReview": false
+}
