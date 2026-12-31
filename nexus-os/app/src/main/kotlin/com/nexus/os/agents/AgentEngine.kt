@@ -115,7 +115,8 @@ class AgentEngine(
         f.pieces.filter { x -> out.none { o -> x in o.pieces } }.forEach { notes += "Nadie del equipo usa «${it.title}»: no se envía" }
         if (out.any { it.cut }) notes += "El material no cabe entero: se envía recortado"
         val worst = out.mapIndexed { i, o -> AgentMessages.worstCase(o.agent, q, o.context, i, max) }; val tokens = worst.map { Tokens.estimate(it) }; val s = settings.value; val basic = ai.pick(Role.CHAT, tokens.max() + max, s.purse(s.model))
-        fun cost(m: List<AgentPick>) = m.mapIndexed { i, x -> Micros.upper(Budget.cost(x.model, tokens[i], max)) }; fun sum(l: List<Long>) = if (l.any { it < 0 }) Micros.UNKNOWN else l.sum()
+        fun cost(m: List<AgentPick>) = m.mapIndexed { i, x -> Micros.upper(Budget.cost(x.model, tokens[i], max)) }
+        fun sum(l: List<Long>) = if (l.any { it < 0 }) Micros.UNKNOWN else l.sum()
         val plain = team.map { AgentPick(it, basic, "") }; var picks = plain
         val reasons = team.mapIndexed { i, a -> when { s.model != null -> null; f.better -> "lo pediste tú"; s.power == AgentPower.LOW -> null; s.power == AgentPower.HIGH -> "lo tienes fijado en Ajustes"; else -> AgentNeed.reason(a, q, out[i].context.length, i > 0 && a == "qa") } }
         val big = if (reasons.any { it != null }) ai.stronger(Role.CHAT, tokens.max() + max, basic) else null
