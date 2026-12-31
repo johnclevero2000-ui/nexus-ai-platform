@@ -576,6 +576,12 @@ class DeviceTest {
             assertEquals("de la versión anterior", one("SELECT text FROM memories")); assertEquals("buscar producto", one("SELECT name FROM skills")); assertEquals("Una herramienta", one("SELECT spanish FROM radar_repositories WHERE id = 7")); assertEquals("1", one("SELECT favorite FROM radar_favorites WHERE repoId = 7"))
             for (t in listOf("projects", "tasks", "notes", "points", "runs")) assertEquals("0", one("SELECT COUNT(*) FROM code_$t"))
         }
+        // De la 0.7 a la que trae NEXUS AGENTS.
+        helper.runMigrationsAndValidate("migracion.db", 8, true).use { db ->
+            fun one(q: String) = db.query(q).use { c -> assertTrue(q, c.moveToFirst()); c.getString(0) }
+            assertEquals("de la versión anterior", one("SELECT text FROM memories")); assertEquals("buscar producto", one("SELECT name FROM skills")); assertEquals("1", one("SELECT favorite FROM radar_favorites WHERE repoId = 7"))
+            for (t in listOf("projects", "tasks", "charges", "memories", "shares")) assertEquals("0", one("SELECT COUNT(*) FROM agent_$t"))
+        }
     }
 
     @Test fun h3_documentosLocales(): Unit = runBlocking {

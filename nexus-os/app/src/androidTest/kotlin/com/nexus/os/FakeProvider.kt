@@ -16,6 +16,8 @@ class FakeProvider : AutoCloseable {
     val pages = java.util.concurrent.ConcurrentHashMap<String, String>()
     val chats = CopyOnWriteArrayList<String>()
     @Volatile var status = 200
+    /** Falso: responde sin decir tokens ni coste, como haría un proveedor que corta el final. */
+    @Volatile var usage = true
     @Volatile var answer: (String) -> String = { "respuesta de prueba" }
 
     init {
@@ -54,7 +56,7 @@ class FakeProvider : AutoCloseable {
                 println("PROVEEDOR recibe: " + body.takeLast(900))
                 val text = runCatching { answer(body) }.getOrElse { println("PROVEEDOR falla: $it"); throw it }.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
                 200 to "data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\n" +
-                    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"cost\":0.0005}}\n\ndata: [DONE]\n\n"
+                    (if (usage) "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"cost\":0.0005}}\n\n" else "") + "data: [DONE]\n\n"
             }
         }
         val bytes = out.toByteArray()
