@@ -107,12 +107,12 @@ fun SettingsScreen(graph: AppGraph, onPage: (Page) -> Unit) {
         item {
             NexusCard {
                 Text("Modelos")
-                if (s.saver) Hint("Con el ahorro extremo activado se elige siempre el más económico.", Turquoise)
+                if (s.saver) Hint("Con el ahorro extremo activado se elige siempre el más económico con buena puntuación.", Turquoise)
                 Hint(if (models.isEmpty()) "Catálogo sin descargar" else "${models.count { it.available }} disponibles · actualizado ${dateTime(graph.catalog.updatedAt)}")
                 Slot.entries.forEach { slot ->
                     val chosen = slot.get(s)
                     val auto = remember(models) { ModelSelector.pick(models, slot.role, 4_000)?.id }
-                    Column(Modifier.fillMaxWidth().clickable(enabled = models.isNotEmpty() && !s.saver) { picking = slot }.padding(vertical = 6.dp)) { Text(slot.label); Hint(chosen?.takeIf { !s.saver } ?: "Automático: el más económico" + (auto?.let { " ($it)" } ?: "")) }
+                    Column(Modifier.fillMaxWidth().clickable(enabled = models.isNotEmpty() && !s.saver) { picking = slot }.padding(vertical = 6.dp)) { Text(slot.label); Hint(chosen?.takeIf { !s.saver } ?: "Automático: el más económico" + (if (models.any { it.quality != null }) " con buena puntuación" else "") + (auto?.let { " ($it)" } ?: "")) }
                 }
                 TextButton(onClick = { scope.launch { status = "Descargando catálogo…"; status = runCatching { "Catálogo actualizado: ${graph.catalog.refresh().size} modelos" }.getOrElse { it.message } } }) { Text("Actualizar catálogo") }
             }

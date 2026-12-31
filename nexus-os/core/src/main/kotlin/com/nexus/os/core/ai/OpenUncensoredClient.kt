@@ -60,6 +60,9 @@ class OpenUncensoredClient(
     /** El catálogo es público: funciona aunque todavía no haya clave. No genera consumo. */
     suspend fun modelsJson(): String = get("/models?available=true")
 
+    /** Clasificación pública de modelos, en la web del mismo proveedor. No lleva la clave ni ningún dato tuyo. */
+    suspend fun rankingsJson(): String = get(if (baseUrl == BASE_URL) RANKINGS_URL else baseUrl.removeSuffix("/v1") + "/api/rankings.json")
+
     /** Saldo restante en USD. No genera consumo; también sirve para comprobar que la clave es válida. */
     suspend fun remainingUsd(): Double? {
         val data = json.parseToJsonElement(get("/credits", auth = true)).jsonObject["data"] as? JsonObject
@@ -158,7 +161,7 @@ class OpenUncensoredClient(
     private fun open(path: String, auth: Boolean): HttpURLConnection {
         val key = apiKey()?.trim().orEmpty()
         if (auth && key.isEmpty()) throw AiException(401, "missing_key", "Falta la clave de OpenUncensored")
-        return (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
+        return (URL(if (path.startsWith("/")) baseUrl + path else path).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 60_000
@@ -209,6 +212,7 @@ class OpenUncensoredClient(
 
     companion object {
         const val BASE_URL = "https://api.openuncensored.com/v1"
+        const val RANKINGS_URL = "https://openuncensored.com/api/rankings.json"
 
         fun explain(status: Int): String = when (status) {
             401, 403 -> "OpenUncensored rechazó la clave. Revísala en Configuración"

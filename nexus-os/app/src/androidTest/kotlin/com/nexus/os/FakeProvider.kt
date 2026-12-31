@@ -18,6 +18,8 @@ class FakeProvider : AutoCloseable {
     @Volatile var status = 200
     /** Falso: responde sin decir tokens ni coste, como haría un proveedor que corta el final. */
     @Volatile var usage = true
+    @Volatile var catalog = CATALOG
+    @Volatile var rankings = "{\"models\":[]}"
     @Volatile var answer: (String) -> String = { "respuesta de prueba" }
 
     init {
@@ -48,7 +50,8 @@ class FakeProvider : AutoCloseable {
             "/favicon" in request -> 404 to ""
             // Una página de error con mucho texto: no debe acabar como fuente.
             request.startsWith("GET /p/") -> 404 to "<html><title>No encontrada</title><body><article>${"<p>Esta página no existe, visita nuestras ofertas del mes.</p>".repeat(20)}</article></body></html>"
-            "/models" in request -> 200 to CATALOG
+            "/api/rankings" in request -> 200 to rankings
+            "/models" in request -> 200 to catalog
             "/credits" in request -> status to """{"object":"credits","data":{"remaining_usd":4.18}}"""
             status != 200 -> { chats += body; status to """{"error":{"code":"x","message":"y"}}""" }
             else -> {
@@ -69,6 +72,13 @@ class FakeProvider : AutoCloseable {
     override fun close() = socket.close()
 
     companion object {
+        /** «viejo» es el más barato y malo; «barato» cumple; «mayor» es mejor; «lujo» pasa del techo de precio. */
+        const val SEVERAL = """{"data":[
+{"id":"viejo","modality":"text","context_length":100000,"available":true,"pricing":{"prompt":"0.00000004","completion":"0.00000005"},"providers":[]},
+{"id":"economico","modality":"text","context_length":100000,"available":true,"pricing":{"prompt":"0.00000011","completion":"0.00000045"},"providers":[]},
+{"id":"mayor","modality":"text","context_length":100000,"available":true,"pricing":{"prompt":"0.00000033","completion":"0.00000132"},"providers":[]},
+{"id":"lujo","modality":"text","context_length":100000,"available":true,"pricing":{"prompt":"0.00003","completion":"0.00005"},"providers":[]}]}"""
+        const val RANKED = """{"weights":{},"models":[{"id":"viejo","intelligence":12},{"id":"economico","intelligence":49.1},{"id":"mayor","intelligence":52.9},{"id":"lujo","intelligence":90},{"id":"sin","score":56}]}"""
         const val CATALOG = """{"data":[{"id":"barato","modality":"text","input_modalities":["text","image"],"context_length":100000,"available":true,"pricing":{"prompt":"0.000001","completion":"0.000002"},"providers":[]}]}"""
     }
 }

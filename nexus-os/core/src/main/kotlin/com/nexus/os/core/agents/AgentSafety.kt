@@ -143,6 +143,29 @@ object AgentCatalog {
     private val SMALL = setOf("del", "los", "las", "para", "con", "una", "uno", "especialista", "agente", "experto")
 }
 
+enum class AgentPower(val label: String, val detail: String) {
+    AUTO("Según la consulta", "Uno económico para lo sencillo y uno mayor cuando hace falta, si cabe en tus topes."),
+    LOW("Económico", "Siempre el más barato con buena puntuación."),
+    HIGH("Mayor", "Siempre uno de los mejores, si cabe en el tope de la tarea."),
+}
+
+/** Decide en el teléfono, sin gastar, si una consulta merece un modelo mayor. */
+object AgentNeed {
+    private val PRECISE = setOf("excel", "software", "android", "web", "backend", "datosdb", "devops", "termux", "analista", "fisica", "seguridad")
+    private val HARD = Regex("\\b(calcul|formula|algoritm|depur|program|contrat|compar|analiz|audit|demuestr|optimi[zc]|diagnostic|planific|estrateg)")
+    const val LONG_QUESTION = 800; const val LONG_CONTEXT = 1_500
+
+    /** Por qué hace falta uno mayor, o null si basta el económico. */
+    fun reason(agent: String, question: String, contextChars: Int, reviewing: Boolean): String? = when {
+        AgentCatalog.find(agent)?.professionalReview == true -> "un error aquí sale caro"
+        reviewing -> "revisa el trabajo de otros"
+        agent in PRECISE -> "pide precisión"
+        question.length > LONG_QUESTION || contextChars > LONG_CONTEXT -> "hay mucho material"
+        HARD.containsMatchIn(question.fold()) -> "la consulta es compleja"
+        else -> null
+    }
+}
+
 /** Recursos que un especialista puede recibir o usar. Es una lista cerrada: fuera de ella no hay nada. */
 enum class AgentResource(val label: String, val categories: List<String>, val action: Boolean, val byDefault: Boolean, val detail: String) {
     CODE("Archivos de NEXUS CODE", listOf("codigo"), false, true, "Fragmentos de los archivos que marques en el proyecto abierto"),

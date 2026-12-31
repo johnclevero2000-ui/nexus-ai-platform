@@ -67,6 +67,7 @@ import com.nexus.os.agents.AgentTicket
 import com.nexus.os.ai.AiEngine
 import com.nexus.os.core.agents.AgentCatalog
 import com.nexus.os.core.agents.AgentModes
+import com.nexus.os.core.agents.AgentPower
 import com.nexus.os.core.agents.AgentResource
 import com.nexus.os.core.agents.AgentStatus
 import com.nexus.os.core.agents.ChargeStatus
@@ -135,11 +136,11 @@ private fun AskPane(ui: AgentsUi, p: AgentProject, s: AgentSettings) {
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (live.taskId != 0L) item(key = "estado") { LiveCard(ui, live) }
         ask?.let { a -> item(key = "permiso") { when (a) { is AgentAsk.Start -> StartCard(ui, a); is AgentAsk.Transfer -> TransferCard(ui, a) } } }
-        if (live.taskId != 0L && !live.running) item(key = "respuesta") { val t by produceState<AgentTask?>(null, live) { value = ui.engine.dao.task(live.taskId) }; t?.let { ResultCard(ui, it, live.draft.takeIf { d -> d.isNotEmpty() && live.status !in setOf(AgentStatus.DONE, AgentStatus.LOCAL) }, live.draftFrom) { q -> ui.engine.clear(); ui.engine.form.value = AgentForm(q) } } }
+        if (live.taskId != 0L && !live.running) item(key = "respuesta") { val t by produceState<AgentTask?>(null, live) { value = ui.engine.dao.task(live.taskId) }; t?.let { ResultCard(ui, it, live.draft.takeIf { d -> d.isNotEmpty() && live.status !in setOf(AgentStatus.DONE, AgentStatus.LOCAL) }, live.draftFrom, { ui.engine.clear(); ui.engine.form.update { x -> x.copy(question = it.question, better = true) } }) { q -> ui.engine.clear(); ui.engine.form.value = AgentForm(q) } } }
         if (!live.running) {
             item(key = "consulta") { NexusCard(highlight = live.taskId == 0L) {
                 ProjectPicker(ui, p)
-                OutlinedTextField(f.question, { t -> ui.engine.form.update { it.copy(question = t) } }, Modifier.fillMaxWidth(), placeholder = { Text("Qué necesitas resolver") }, minLines = 3, maxLines = 12)
+                OutlinedTextField(f.question, { t -> ui.engine.form.update { it.copy(question = t, better = false) } }, Modifier.fillMaxWidth(), placeholder = { Text("Qué necesitas resolver") }, minLines = 3, maxLines = 12)
                 if (f.question.isBlank()) FlowButtons { listOf("Prepara el IPERC de instalaciones eléctricas", "Depura un algoritmo en Python para una app Android", "Calcula el margen de ganancia de mi tienda").forEach { x -> SuggestionChip({ ui.engine.form.update { it.copy(question = x) } }, { Text(x) }) } }
                 Chips { Agents.Mode.entries.forEach { m -> FilterChip(s.mode == m, { ui.graph.agentSettings.update { it.copy(mode = m) } }, { Text(AgentModes.label(m)) }) } }; Hint(AgentModes.detail(s.mode))
                 Who(f, plan, s.mode, { id -> ui.engine.form.update { it.copy(manual = id) } }) { picking = true }
@@ -155,7 +156,8 @@ private fun AskPane(ui: AgentsUi, p: AgentProject, s: AgentSettings) {
                 } }
             }
             item(key = "coste") { NexusCard {
-                plan?.let { x -> if (x.mode != Agents.Mode.LOCAL) { Fact("Proveedor", AgentEngine.PROVIDER); Fact("Modelo", x.model?.id); Fact("Costaría como máximo", if (x.maxMicros < 0) null else money(x.maxMicros), "Precio desconocido: no se envía"); Fact("Tope de la tarea", money(x.capMicros)) }; if (x.filtered) Hint("Oculté datos privados o claves de tu consulta. Verás el texto exacto antes de enviarlo.", Wait); x.notes.forEach { Hint(it, Wait) } }
+                plan?.let { x -> if (x.mode != Agents.Mode.LOCAL) { Fact("Proveedor", AgentEngine.PROVIDER); Models(x); Fact("Costaría como máximo", if (x.maxMicros < 0) null else money(x.maxMicros), "Precio desconocido: no se envía"); Fact("Tope de la tarea", money(x.capMicros)) }; if (x.filtered) Hint("Oculté datos privados o claves de tu consulta. Verás el texto exacto antes de enviarlo.", Wait); x.notes.forEach { Hint(it, Wait) } }
+                if (s.mode != Agents.Mode.LOCAL && s.model == null) { Text("Qué modelo usar", style = MaterialTheme.typography.labelMedium); Chips { AgentPower.entries.forEach { w -> FilterChip(s.power == w, { ui.engine.form.update { it.copy(better = false) }; ui.graph.agentSettings.update { it.copy(power = w) } }, { Text(w.label) }) } }; Hint(if (f.better) "Esta vez, el mayor. La siguiente vuelve a lo que tengas marcado." else s.power.detail) }
                 if (why.isNotEmpty()) Hint(why, Alert)
                 Button(enabled = plan != null && ui.busy.isEmpty(), onClick = { ui.work("Preparando…") { ui.engine.start(); if (s.mode == Agents.Mode.LOCAL) ui.engine.form.update { it.copy(manual = null) } } }) { Text(if (s.mode == Agents.Mode.LOCAL) "Elegir sin IA" else "Continuar") }
                 if (s.mode != Agents.Mode.LOCAL) Hint("Todavía no se envía nada: primero verás qué sale del teléfono.")
@@ -202,7 +204,7 @@ private fun LiveCard(ui: AgentsUi, l: com.nexus.os.agents.AgentLive) = NexusCard
 
 @Composable
 private fun StartCard(ui: AgentsUi, a: AgentAsk.Start) = NexusCard(highlight = true) { val x = a.plan; var open by remember(a) { mutableStateOf("") }
-    Text("¿ENVIAR ESTA CONSULTA?", color = Wait, fontWeight = FontWeight.Bold); Hint("Sale del teléfono hacia ${AgentEngine.PROVIDER}, modelo ${x.model?.id}. Como máximo ${money(x.maxMicros)}; la tarea se detiene en ${money(x.capMicros)}.")
+    Text("¿ENVIAR ESTA CONSULTA?", color = Wait, fontWeight = FontWeight.Bold); Models(x); Hint("Sale del teléfono hacia ${AgentEngine.PROVIDER}. Como máximo ${money(x.maxMicros)}; la tarea se detiene en ${money(x.capMicros)}.")
     Text("Tu consulta, tal como saldrá:", style = MaterialTheme.typography.labelMedium); SelectionContainer { Text(x.question) }
     x.out.forEachIndexed { i, o -> Column(Modifier.fillMaxWidth().clickable { open = if (open == o.agent) "" else o.agent }.padding(vertical = 4.dp)) { Text("${i + 1}. ${name(o.agent)}", color = Turquoise); Hint((AgentCatalog.find(o.agent)?.output.orEmpty()) + "\n" + if (o.context.isEmpty()) "No recibe nada más de ti." else "Recibe ${o.context.length} caracteres más. Toca para leerlos."); if (open == o.agent && o.context.isNotEmpty()) SelectionContainer { Text(o.context, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) } } }
     if (x.team.size > 1) Hint("Antes de pasar el borrador de uno a otro te lo enseñaré."); Hint("Esto solo permite consultar. No autoriza ninguna acción en tu teléfono.")
@@ -215,17 +217,25 @@ private fun TransferCard(ui: AgentsUi, a: AgentAsk.Transfer) = NexusCard(highlig
     FlowButtons { Button(onClick = { ui.engine.reply(a, true) }) { Text("Pasar el borrador") }; OutlinedButton(onClick = { ui.engine.reply(a, false) }) { Text("Detener aquí") } }
 }
 
+/** Qué modelo atiende a cada uno y por qué. */
+@Composable
+private fun Models(x: AgentPlan) {
+    if (x.picks.map { it.model.id }.distinct().size == 1) { Fact("Modelo", x.picks[0].model.id); x.picks.firstOrNull { it.why.isNotEmpty() }?.let { Hint("Modelo mayor: ${it.why}.") } }
+    else x.picks.forEach { p -> Fact(name(p.agent), p.model.id + if (p.why.isEmpty()) " (económico)" else " (mayor: ${p.why})") }
+}
+
 // --- Respuesta ---
 
 @Composable
-private fun ResultCard(ui: AgentsUi, t: AgentTask, draft: String?, from: String, again: (String) -> Unit) {
+private fun ResultCard(ui: AgentsUi, t: AgentTask, draft: String?, from: String, better: () -> Unit, again: (String) -> Unit) {
+    val bigger by produceState<String?>(null, t) { value = ui.engine.bigger(t) }
     val context = LocalContext.current; val text = t.answer.ifEmpty { draft.orEmpty() }; val lead = from.ifEmpty { t.team.split(',').last() }; var task by remember(t) { mutableStateOf(t) }
     var commands by remember(t) { mutableStateOf<List<AgentCommand>>(emptyList()) }; var phone by remember(t) { mutableStateOf<AgentTicket?>(null) }; var patch by remember(t) { mutableStateOf<AgentTicket?>(null) }; var confirm by remember { mutableStateOf<AgentTicket?>(null) }; var save by remember { mutableStateOf(false) }; var output by remember(t) { mutableStateOf("") }
     suspend fun load() { ui.engine.dao.task(t.id)?.let { task = it }; commands = ui.tools.commands(task); phone = ui.tools.phone(task); patch = if (task.answer.isNotEmpty() && task.mode != Agents.Mode.LOCAL.name) ui.tools.patch(task) else null }
     LaunchedEffect(t) { load() }
     NexusCard {
         if (text.isNotEmpty()) { Text(if (t.mode == Agents.Mode.LOCAL.name) "SELECCIÓN LOCAL" else if (t.answer.isEmpty()) "BORRADOR DE ${name(lead).uppercase()} · INCOMPLETO" else "PROPUESTA DE LA IA · SIN VERIFICAR", color = Wait, style = MaterialTheme.typography.labelMedium); SelectionContainer { Text(text) }; if (t.answer.isEmpty()) Hint("Este borrador no se guarda. Cópialo si lo necesitas.") }
-        FlowButtons { if (text.isNotEmpty()) OutlinedButton(onClick = { copy(context, text); ui.say("Copiado") }) { Text("Copiar") }; if (text.isNotEmpty() && t.mode != Agents.Mode.LOCAL.name) OutlinedButton(onClick = { save = true }) { Text("Guardar en memoria") }; patch?.let { x -> OutlinedButton(onClick = { confirm = x }) { Text("Llevar a CODE") } }; phone?.let { x -> OutlinedButton(onClick = { confirm = x }) { Text("Hacerlo en pantalla") } }; TextButton(onClick = { again(t.question) }) { Text("Nueva consulta") } }
+        FlowButtons { if (text.isNotEmpty()) OutlinedButton(onClick = { copy(context, text); ui.say("Copiado") }) { Text("Copiar") }; if (text.isNotEmpty() && t.mode != Agents.Mode.LOCAL.name) OutlinedButton(onClick = { save = true }) { Text("Guardar en memoria") }; patch?.let { x -> OutlinedButton(onClick = { confirm = x }) { Text("Llevar a CODE") } }; phone?.let { x -> OutlinedButton(onClick = { confirm = x }) { Text("Hacerlo en pantalla") } }; if (bigger != null) OutlinedButton(onClick = better) { Text("Repetir con un modelo mayor") }; TextButton(onClick = { again(t.question) }) { Text("Nueva consulta") } }
         if (commands.isNotEmpty()) { Text("Órdenes que propone", fontWeight = FontWeight.SemiBold); commands.forEach { c -> Text(c.line, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium); Hint(c.why, if (c.ticket == null) Alert else Mist); c.ticket?.let { x -> TextButton(onClick = { confirm = x }) { Text("Revisar y ejecutar") } } } }
         if (output.isNotEmpty()) SelectionContainer { Text(output.takeLast(3_000), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
         if (task.actions.isNotEmpty()) { Text("LO QUE SE HIZO", color = Turquoise, style = MaterialTheme.typography.labelMedium); Hint(task.actions) }
@@ -313,11 +323,11 @@ private fun SettingsPane(ui: AgentsUi, p: AgentProject, s: AgentSettings) {
         if (review.isNotEmpty()) { item { SectionTitle("Por revisar") }; item { Hint("Estas consultas salieron, pero no llegó su coste. Cuentan por su máximo hasta que las cierres. Mira tu saldo en Consumo y decide.") }
             items(review, key = { it.id }) { c -> NexusCard { Text("${name(c.agent)} · ${dateTime(c.at)}"); Hint("${c.model} · hasta ${money(c.maxMicros)}"); FlowButtons { OutlinedButton(onClick = { ui.work("Guardando…") { ui.engine.resolve(c, true) } }) { Text("Se cobró") }; OutlinedButton(onClick = { ui.work("Guardando…") { ui.engine.resolve(c, false) } }) { Text("No se cobró") } } } } }
         item { NexusCard { Text("Límites de Agents", fontWeight = FontWeight.SemiBold); Limit("Por consulta completa", listOf(0.005, 0.01, 0.02, 0.05, 0.10), s.taskUsd) { v -> store.update { it.copy(taskUsd = v) } }; Limit("Al mes", listOf(0.20, 0.50, 1.0, 2.0), s.monthlyUsd) { v -> store.update { it.copy(monthlyUsd = v) } } } }
-        item { NexusCard(Modifier.clickable { picking = true }) { Text("Modelo", fontWeight = FontWeight.SemiBold); Text(s.model ?: app.chatModel?.let { "$it (el de conversación)" } ?: "Automático: el más barato con precio conocido"); Hint("Todos los especialistas usan el mismo. Solo OpenUncensored, sin OpenRouter.") } }
+        item { NexusCard(Modifier.clickable { picking = true }) { Text("Modelo", fontWeight = FontWeight.SemiBold); Text(s.model ?: s.power.label); Hint((if (s.model != null) "Todos los especialistas usan este." else s.power.detail) + (if (models.any { it.quality != null }) " La calidad se compara con las puntuaciones que publica OpenUncensored." else " Todavía no hay puntuaciones de calidad: se elige por precio. Actualiza el catálogo en los Ajustes de NEXUS.") + " Solo OpenUncensored, sin OpenRouter.") } }
         item { NexusCard { ProjectPicker(ui, p); Text("Permisos en «${p.name}»", fontWeight = FontWeight.SemiBold); AgentResource.entries.forEach { r -> SwitchRow(r.label, r.detail, r in grants) { on -> ui.work("Guardando…") { ui.engine.grant(p, r, on) } } }; Hint("Permitir un recurso no lo usa: cada vez lo pides tú, y cada acción se confirma."); TextButton(onClick = { deleting = true }) { Text("Borrar este proyecto", color = Alert) } } }
     }
     if (deleting) ConfirmDialog("Borrar «${p.name}»", "Se borran sus recuerdos, permisos y consultas guardadas. El consumo anotado se conserva.", "Borrar", { deleting = false }) { ui.work("Borrando…") { ui.engine.deleteProject(p) } }
-    if (picking) AlertDialog(onDismissRequest = { picking = false }, title = { Text("Modelo de Agents") }, text = { LazyColumn(Modifier.heightIn(max = 440.dp)) { item { TextButton(onClick = { store.update { it.copy(model = null) }; picking = false }) { Text("Usar el de conversación o el más barato") } }; items(models.filter { it.available && it.priced }.sortedBy { ModelSelector.blended(it) }, key = { it.id }) { m -> Column(Modifier.fillMaxWidth().clickable { store.update { it.copy(model = m.id) }; picking = false }.padding(vertical = 8.dp)) { Text(m.id); Hint("US$${m.inputPerMTok} / US$${m.outputPerMTok} por millón de tokens") } } } }, confirmButton = { TextButton(onClick = { picking = false }) { Text("Cerrar") } })
+    if (picking) AlertDialog(onDismissRequest = { picking = false }, title = { Text("Modelo de Agents") }, text = { LazyColumn(Modifier.heightIn(max = 440.dp)) { items(AgentPower.entries, key = { it.name }) { w -> Column(Modifier.fillMaxWidth().clickable { store.update { it.copy(model = null, power = w) }; picking = false }.padding(vertical = 8.dp)) { Text(w.label, color = Turquoise); Hint(w.detail) } }; item { Hint("O fija uno para todo:") }; items(models.filter { it.available && it.priced }.sortedBy { ModelSelector.blended(it) }, key = { it.id }) { m -> Column(Modifier.fillMaxWidth().clickable { store.update { it.copy(model = m.id) }; picking = false }.padding(vertical = 8.dp)) { Text(m.id); Hint("US$${m.inputPerMTok} / US$${m.outputPerMTok} por millón de tokens" + (m.quality?.let { " · calidad ${it.toInt()} de 100" } ?: " · sin puntuar")) } } } }, confirmButton = { TextButton(onClick = { picking = false }) { Text("Cerrar") } })
 }
 
 @Composable

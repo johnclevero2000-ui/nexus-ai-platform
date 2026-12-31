@@ -109,6 +109,11 @@ class AiEngine(
 
     /** Modelo y tarifa que quedarán fijos durante toda la tarea. */
     suspend fun pick(role: Role, tokens: Int, purse: Purse? = null): ModelInfo = choose(role, tokens, purse)
+    /** Uno claramente mejor que [than] para la misma tarea, o null. No gasta. */
+    suspend fun stronger(role: Role, tokens: Int, than: ModelInfo): ModelInfo? = ModelSelector.stronger(catalog.current(), role, tokens, than)
+    /** Lo que queda antes del límite más cercano: el diario, el mensual o el del propio módulo. */
+    suspend fun left(purse: Purse): Double = gate.withLock { val s = settings.value; val day = startOfDay(); val month = startOfMonth(); val mine = held[purse.name] ?: 0.0
+        minOf(s.dailyUsd - dao.costSince(day) - reserved - outstanding(day), s.monthlyUsd - dao.costSince(month) - reserved - outstanding(month), purse.monthlyUsd - dao.costOf(purse.name, month) - mine - if (purse.durable) outstanding(month) else 0.0) }
     /** Comprueba los límites y guarda la reserva en un solo paso: dos consultas a la vez no pueden contar el mismo saldo. */
     suspend fun hold(worstUsd: Double, purse: Purse, save: suspend () -> Unit) = gate.withLock { check(worstUsd, purse); save() }
     /** Cambia una reserva por su coste real sin que otra consulta vea el saldo a medias. */

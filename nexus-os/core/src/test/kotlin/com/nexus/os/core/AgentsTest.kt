@@ -54,6 +54,10 @@ class AgentsTest {
         assertFalse("la norma venía en el material", AgentAnswer.unsupported("Según la ley N° 29783.", "ACTA\nAplica la Ley N° 29783 en obra. Según la norma")); assertFalse(AgentAnswer.unsupported("Está en https://a.pe/x.", "Fuente https://a.pe/x"))
         val bare = AgentMessages.build("S.", "q", "", "", 512)[0].text; val fed = AgentMessages.build("S.", "q", "dato", "", 512)[0].text; assertTrue("no has recibido ninguna fuente" in bare); assertFalse("no has recibido ninguna fuente" in fed); assertFalse("«Comprobado:»" in bare)
     }
+    @Test fun cuandoHaceFaltaUnModeloMayor() {
+        assertNotNull(AgentNeed.reason("sst", "hola", 0, false)); assertNotNull(AgentNeed.reason("excel", "suma ventas", 0, false)); assertNotNull(AgentNeed.reason("qa", "x", 0, true)); assertNotNull(AgentNeed.reason("copy", "Analiza mi competencia", 0, false)); assertNotNull(AgentNeed.reason("copy", "x", 2_000, false)); assertNotNull(AgentNeed.reason("copy", "x".repeat(900), 0, false))
+        for ((a, q) in listOf("copy" to "Escribe un saludo para mi tienda", "director" to "¿Puedes ayudarme?", "docente" to "Explica qué es un volcán", "archivos" to "Ponle nombre a esta carpeta")) assertNull(q, AgentNeed.reason(a, q, 0, false))
+    }
     @Test fun dineroHaciaArriba() {
         assertEquals(1L, Micros.upper(0.0)); assertEquals(2L, Micros.upper(0.0000011)); assertEquals(Micros.UNKNOWN, Micros.upper(Double.NaN)); assertEquals(Micros.UNKNOWN, Micros.upper(Double.POSITIVE_INFINITY)); assertEquals(Micros.UNKNOWN, Micros.upper(1e20)); assertEquals(Micros.UNKNOWN, Micros.upper(-1.0)); assertEquals(500L, Micros.of(0.0005))
     }

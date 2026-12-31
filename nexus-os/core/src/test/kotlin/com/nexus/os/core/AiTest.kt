@@ -10,6 +10,7 @@ import com.nexus.os.core.ai.ChatRequest
 import com.nexus.os.core.ai.Compressor
 import com.nexus.os.core.ai.ContextBuilder
 import com.nexus.os.core.ai.ModelCatalog
+import com.nexus.os.core.ai.ModelInfo
 import com.nexus.os.core.ai.ModelSelector
 import com.nexus.os.core.ai.OpenUncensoredClient
 import com.nexus.os.core.ai.Role
@@ -62,6 +63,20 @@ class AiTest {
         assertEquals("flash", ModelSelector.pick(models, Role.CHAT, 2_000, "flash")?.id)
         assertEquals("mini", ModelSelector.pick(models, Role.CHAT, 2_000, "caido")?.id)
         assertNull(ModelSelector.pick(emptyList(), Role.CHAT, 1))
+    }
+
+    /** Precios y puntuaciones reales de OpenUncensored, consultados el 31-12-2026. */
+    @Test fun calidadConPrecioRazonable() {
+        fun m(id: String, i: Double, o: Double, q: Double?, c: Int = 1_000_000) = ModelInfo(id, true, c, i, o, false, q)
+        val real = listOf(m("l3-lunaris-8b", .04, .05, null, 8_000), m("olafangensan-glm-4.7-flash-heretic", .07, .40, 24.7), m("glm-5.3-flash-uncensored", .11, .45, 49.1), m("gemma-4-26b-a4b-it-chimeraxheretic", .12, .38, 36.9), m("qwen3.8-27b-uncensored", .12, .60, 46.7),
+            m("muse-glimmer-1.5-30b-uncensored", .15, .60, 46.8), m("nemochonk-nano-95b-a7b-uncensored", .15, .60, 48.3), m("deepseek-v4.1-flash-1017-heretic", .33, 1.32, 50.6), m("deepseek-v4.1-flash-1214-uncensored", .33, 1.32, 52.9), m("deepseek-v4.1-flash-1214-uncensored-thinking", .33, 1.32, 60.0), m("kimi-k3.1-pro-uncensored", 2.25, 4.5, 54.5))
+        val basic = ModelSelector.pick(real, Role.CHAT, 5_000)!!; assertEquals("glm-5.3-flash-uncensored", basic.id); val big = ModelSelector.stronger(real, Role.CHAT, 5_000, basic)!!; assertEquals("deepseek-v4.1-flash-1214-uncensored", big.id); assertNull("ya es el mejor", ModelSelector.stronger(real, Role.CHAT, 5_000, big))
+        assertEquals("fijado a mano, se respeta", "l3-lunaris-8b", ModelSelector.pick(real, Role.CHAT, 5_000, "l3-lunaris-8b")!!.id)
+        val luxury = real + m("carisimo", 50.0, 90.0, 99.0); assertEquals(basic.id, ModelSelector.pick(luxury, Role.CHAT, 5_000)!!.id); assertEquals("uno carísimo no sale solo", big.id, ModelSelector.stronger(luxury, Role.CHAT, 5_000, basic)!!.id)
+        val blind = real.map { it.copy(quality = null) }; assertEquals("sin puntuaciones, el precio", "l3-lunaris-8b", ModelSelector.pick(blind, Role.CHAT, 5_000)!!.id); assertNull(ModelSelector.stronger(blind, Role.CHAT, 5_000, blind[0]))
+        val scores = ModelCatalog.quality("""{"weights":{"x":1},"models":[{"id":"flash","score":60.9,"intelligence":52.9},{"id":"mini","score":56},{"id":"raro","intelligence":900},{"intelligence":3}]}"""); assertEquals(mapOf("flash" to 52.9), scores); assertEquals(52.9, ModelCatalog.rated(models, scores).first().quality!!, 0.0)
+        // Lo que costaría de verdad: una consulta Eco y una auditoría entera.
+        assertTrue(Budget.cost(big, 1_500, 512) < 0.0013); assertTrue(3 * Budget.cost(big, 3_500, 900) < 0.008)
     }
 
     @Test fun presupuesto() {

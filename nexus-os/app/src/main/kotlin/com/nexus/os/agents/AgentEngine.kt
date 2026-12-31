@@ -6,6 +6,8 @@ import com.nexus.os.core.agents.AgentException
 import com.nexus.os.core.agents.AgentFilter
 import com.nexus.os.core.agents.AgentAnswer
 import com.nexus.os.core.agents.AgentMessages
+import com.nexus.os.core.agents.AgentNeed
+import com.nexus.os.core.agents.AgentPower
 import com.nexus.os.core.agents.AgentModes
 import com.nexus.os.core.agents.AgentResource
 import com.nexus.os.core.agents.AgentStatus
@@ -49,11 +51,13 @@ import java.util.concurrent.ExecutionException
 data class AgentPiece(val resource: AgentResource, val title: String, val text: String, val suspicious: Boolean = false, val cut: Boolean = false, val id: Long = System.nanoTime())
 
 /** Lo que hay escrito en la pantalla. Vive aquí para no perderse al girar el teléfono. */
-data class AgentForm(val question: String = "", val manual: String? = null, val pieces: List<AgentPiece> = emptyList(), /** Recuerdos que no quieres enviar esta vez. */ val without: Set<Long> = emptySet())
+data class AgentForm(val question: String = "", val manual: String? = null, val pieces: List<AgentPiece> = emptyList(), /** Recuerdos que no quieres enviar esta vez. */ val without: Set<Long> = emptySet(), /** Repetir una vez con un modelo mayor. */ val better: Boolean = false)
 
 /** Lo que recibiría un especialista, palabra por palabra. */
 class Outgoing(val agent: String, val context: String, val memories: List<AgentMemory>, val pieces: List<AgentPiece>, val cut: Boolean)
-class AgentPlan(val project: AgentProject, val question: String, val manual: String?, val mode: Agents.Mode, val team: List<String>, val candidates: List<String>, val out: List<Outgoing>, val model: ModelInfo?, val capMicros: Long, val maxMicros: Long, val notes: List<String>, /** La consulta cambió al filtrarla. */ val filtered: Boolean)
+/** Modelo de cada especialista. [why] explica por qué es el mayor; vacío si es el económico o uno fijado por ti. */
+class AgentPick(val agent: String, val model: ModelInfo, val why: String)
+class AgentPlan(val project: AgentProject, val question: String, val manual: String?, val mode: Agents.Mode, val team: List<String>, val candidates: List<String>, val out: List<Outgoing>, val picks: List<AgentPick>, val capMicros: Long, val maxMicros: Long, val notes: List<String>, /** La consulta cambió al filtrarla. */ val filtered: Boolean)
 
 /** Una pregunta al usuario. Vale para esta vez y para nada más. */
 sealed interface AgentAsk {
@@ -106,14 +110,25 @@ class AgentEngine(
     suspend fun prepare(f: AgentForm, mode: Agents.Mode): AgentPlan = withContext(Dispatchers.Default) {
         val raw = f.question.trim(); if (raw.isEmpty()) throw AgentException("Escribe tu consulta"); if (raw.length > MAX_QUESTION) throw AgentException("La consulta pasa de 12 000 caracteres. Recórtala")
         val q = AgentFilter.clean(raw); val p = project(); val team = Agents.plan(q, f.manual, mode); val rank = Agents.rank(q); val cap = Micros.of(settings.value.taskUsd)
-        if (mode == Agents.Mode.LOCAL) return@withContext AgentPlan(p, q, f.manual, mode, emptyList(), if (f.manual != null) listOf(f.manual) else rank, emptyList(), null, cap, 0, emptyList(), q != raw)
+        if (mode == Agents.Mode.LOCAL) return@withContext AgentPlan(p, q, f.manual, mode, emptyList(), if (f.manual != null) listOf(f.manual) else rank, emptyList(), emptyList(), cap, 0, emptyList(), q != raw)
         val g = grants(p); val out = team.map { outgoing(p, it, q, f, g) }; val max = AgentModes.maxOutput(mode); val notes = ArrayList<String>()
         f.pieces.filter { x -> out.none { o -> x in o.pieces } }.forEach { notes += "Nadie del equipo usa «${it.title}»: no se envía" }
         if (out.any { it.cut }) notes += "El material no cabe entero: se envía recortado"
-        val worst = out.mapIndexed { i, o -> AgentMessages.worstCase(o.agent, q, o.context, i, max) }; val model = ai.pick(Role.CHAT, worst.maxOf { Tokens.estimate(it) } + max, settings.value.purse(app.value.chatModel))
-        val each = worst.map { Micros.upper(Budget.cost(model, Tokens.estimate(it), max)) }; val total = if (each.any { it < 0 }) Micros.UNKNOWN else each.sum()
+        val worst = out.mapIndexed { i, o -> AgentMessages.worstCase(o.agent, q, o.context, i, max) }; val tokens = worst.map { Tokens.estimate(it) }; val s = settings.value; val basic = ai.pick(Role.CHAT, tokens.max() + max, s.purse(s.model))
+        fun cost(m: List<AgentPick>) = m.mapIndexed { i, x -> Micros.upper(Budget.cost(x.model, tokens[i], max)) }; fun sum(l: List<Long>) = if (l.any { it < 0 }) Micros.UNKNOWN else l.sum()
+        val plain = team.map { AgentPick(it, basic, "") }; var picks = plain
+        val reasons = team.mapIndexed { i, a -> when { s.model != null -> null; f.better -> "lo pediste tú"; s.power == AgentPower.LOW -> null; s.power == AgentPower.HIGH -> "lo tienes fijado en Ajustes"; else -> AgentNeed.reason(a, q, out[i].context.length, i > 0 && a == "qa") } }
+        val big = if (reasons.any { it != null }) ai.stronger(Role.CHAT, tokens.max() + max, basic) else null
+        if (big != null) {
+            val wanted = team.mapIndexed { i, a -> reasons[i]?.let { w -> AgentPick(a, big, w) } ?: plain[i] }; val price = sum(cost(wanted)); val auto = !f.better && s.power == AgentPower.AUTO
+            // Por su cuenta nunca gasta la última quinta parte del mes: queda para consultas económicas.
+            if (price < 0 || price > cap) notes += "Convendría un modelo mayor, pero no cabe en el tope de ${AiEngine.usd(s.taskUsd)}: se usa el económico"
+            else if (ai.left(s.purse(null)) - Micros.usd(price) < (if (auto) s.monthlyUsd * KEEP else 0.0)) notes += "Queda poco presupuesto: se usa el modelo económico"
+            else picks = wanted
+        } else if (s.model == null && (f.better || s.power == AgentPower.HIGH)) notes += "No hay otro modelo mejor puntuado a un precio razonable: se usa el mismo"
+        val each = cost(picks); val total = sum(each)
         if (total > cap) notes += if (each[0] > cap) "Ni la primera consulta cabe en el tope de ${AiEngine.usd(settings.value.taskUsd)}. Súbelo en Ajustes o acorta el material" else "El tope de ${AiEngine.usd(settings.value.taskUsd)} puede no alcanzar para todos: se parará antes de pasarlo"
-        AgentPlan(p, q, f.manual, mode, team, rank, out, model, cap, total, notes, q != raw)
+        AgentPlan(p, q, f.manual, mode, team, rank, out, picks, cap, total, notes, q != raw)
     }
 
     private suspend fun outgoing(p: AgentProject, agent: String, q: String, f: AgentForm, granted: Set<AgentResource>): Outgoing {
@@ -136,8 +151,8 @@ class AgentEngine(
             val answer = who.joinToString("\n") { "• ${AgentCatalog.name(it)}: ${AgentCatalog.find(it)!!.output}" } + "\n\nElegido en el teléfono, sin IA ni consumo."; check(text.isNotEmpty())
             val id = dao.insert(AgentTask(projectId = plan.project.id, at = at, question = plan.question, mode = mode.name, team = who.joinToString(","), status = AgentStatus.LOCAL.name, answer = answer)); _live.value = AgentLive(id, status = AgentStatus.LOCAL, mode = mode, question = plan.question, team = who, draft = answer); return id }
         if (plan.maxMicros < 0) throw AgentException("No conozco el precio de ese modelo, así que no lo uso. Elige otro en los ajustes de Agentes")
-        val model = plan.model!!; val id = dao.insert(AgentTask(projectId = plan.project.id, at = at, question = plan.question, mode = mode.name, team = plan.team.joinToString(","), status = AgentStatus.WAITING.name, model = model.id, capMicros = plan.capMicros))
-        _live.value = AgentLive(id, true, AgentStatus.WAITING, mode, plan.question, plan.team, model = model.id, capMicros = plan.capMicros); val h = Bridge(id, plan, model); host = h; log.add(EventLog.AGENTS, "Consulta ${AgentModes.label(mode)}: ${plan.team.joinToString()}")
+        val used = plan.picks.map { it.model.id }.distinct().joinToString(MODELS); val id = dao.insert(AgentTask(projectId = plan.project.id, at = at, question = plan.question, mode = mode.name, team = plan.team.joinToString(","), status = AgentStatus.WAITING.name, model = used, capMicros = plan.capMicros))
+        _live.value = AgentLive(id, true, AgentStatus.WAITING, mode, plan.question, plan.team, model = used, capMicros = plan.capMicros); val h = Bridge(id, plan); host = h; form.update { it.copy(better = false) }; log.add(EventLog.AGENTS, "Consulta ${AgentModes.label(mode)}: ${plan.team.joinToString()}")
         job = scope.launch {
             keepAlive(true); var status = AgentStatus.ERROR; var answer = ""; var problem = ""
             try { answer = runInterruptible(Dispatchers.IO) { Agents.run(h, ACCOUNT, plan.project.key, plan.question, plan.manual, mode, plan.capMicros) }; answer = AgentAnswer.noted(answer, plan.question + "\n" + plan.out.joinToString("\n") { it.context }); status = AgentStatus.DONE }
@@ -159,15 +174,19 @@ class AgentEngine(
     fun stop() { host?.stopped = true; job?.cancel() }
     /** Se retira la pregunta antes de contestarla: así nunca se borra la siguiente. */
     fun reply(a: AgentAsk, yes: Boolean) { if (_ask.compareAndSet(a, null)) a.answer.complete(yes) }
+    /** El modelo mayor con el que se podría repetir [t], o null si ya lo usó o no hay. No gasta. */
+    suspend fun bigger(t: AgentTask): String? = if (settings.value.model != null || t.status != AgentStatus.DONE.name || t.model.isEmpty()) null else try { val basic = ai.pick(Role.CHAT, 4_000, settings.value.purse(null)); ai.stronger(Role.CHAT, 4_000, basic)?.id?.takeIf { it !in t.model.split(MODELS) } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     fun clear() { if (!_live.value.running) _live.value = AgentLive() }
 
     private suspend fun totals(id: Long) { val all = dao.charges(id); _live.update { it.copy(spentMicros = all.sumOf { c -> c.costMicros }, heldMicros = all.filter { c -> ChargeStatus.valueOf(c.status).holds }.sumOf { c -> c.maxMicros }) } }
     private suspend fun state(id: Long, s: AgentStatus) { dao.status(id, s.name); _live.update { it.copy(status = s) }; keepAlive(true) }
 
     /** Lo que el núcleo pide a la aplicación. Sus llamadas llegan en un hilo de fondo y esperan ahí. */
-    private inner class Bridge(private val task: Long, private val plan: AgentPlan, private val model: ModelInfo) : Agents.Host {
+    private inner class Bridge(private val task: Long, private val plan: AgentPlan) : Agents.Host {
         @Volatile var stopped = false; @Volatile var why = ""; @Volatile var settling: Job? = null
-        private var step = 0; private val purse = settings.value.purse(model.id)
+        private var step = 0; private val purse = settings.value.purse(null)
+        /** El modelo que se enseñó al pedir permiso: no cambia a mitad de la tarea. */
+        private fun modelOf(agent: String) = plan.picks.first { it.agent == agent }.model
 
         /** Espera sin bloquear nada más. Al detener, el trabajo se cancela y termina por su cuenta de anotar lo que haga falta. */
         private fun <T> wait(track: Boolean = false, f: suspend () -> T): T {
@@ -181,13 +200,14 @@ class AgentEngine(
         override fun approveTransfer(from: String, to: String, text: String): Boolean = wait { question { AgentAsk.Transfer(from, to, text, it) } }
         override fun approvedContext(key: String): String = plan.out.firstOrNull { Agents.scope(ACCOUNT, plan.project.key, it.agent) == key }?.context ?: throw AgentException("Ese espacio de memoria no es de esta tarea")
         override fun sanitize(data: String): String = AgentFilter.clean(data)
-        override fun upperCostMicros(r: Agents.Request): Long { _live.update { it.copy(current = r.agent, streaming = "") }; val m = AgentMessages.build(r); val v = Micros.upper(Budget.cost(model, Tokens.estimate(m), r.maxOutput))
+        override fun upperCostMicros(r: Agents.Request): Long { _live.update { it.copy(current = r.agent, streaming = "") }; val m = AgentMessages.build(r); val v = Micros.upper(Budget.cost(modelOf(r.agent), Tokens.estimate(m), r.maxOutput))
             why = if (v < 0) "No conozco el precio de ese modelo, así que no lo uso" else if (_live.value.draft.isEmpty()) "El tope de la tarea no alcanza para la consulta. Súbelo en Ajustes" else "Se alcanzó el tope de la tarea antes de consultar a ${AgentCatalog.name(r.agent)}. Abajo está lo último que se terminó"; return v }
         override fun reserve(r: Agents.Request, max: Long): String? = wait {
-            why = ""; val id = UUID.randomUUID().toString(); val c = AgentCharge(id, task, step++, r.agent, model.id, model.inputPerMTok ?: 0.0, model.outputPerMTok ?: 0.0, r.maxOutput, max, 0, ChargeStatus.RESERVED.name, now())
+            why = ""; val model = modelOf(r.agent); val id = UUID.randomUUID().toString(); val c = AgentCharge(id, task, step++, r.agent, model.id, model.inputPerMTok ?: 0.0, model.outputPerMTok ?: 0.0, r.maxOutput, max, 0, ChargeStatus.RESERVED.name, now())
             try { ai.hold(Micros.usd(max), purse) { dao.insert(c) }; totals(task); id } catch (e: com.nexus.os.core.ai.AiException) { why = e.message.orEmpty(); null } }
 
         override fun completeAndSettle(ticket: String, r: Agents.Request): String = wait(track = true) {
+            val model = modelOf(r.agent)
             suspend fun move(from: ChargeStatus, to: ChargeStatus) = ai.reconcile { dao.move(ticket, from.name, to.name) }
             try {
                 state(task, AgentStatus.RUNNING); if (stopped) throw CancellationException()
@@ -223,6 +243,10 @@ class AgentEngine(
         /** La aplicación tiene una sola cuenta: la de este teléfono. */
         const val ACCOUNT = "local"; const val PROVIDER = "OpenUncensored"
         const val MAX_QUESTION = 12_000; const val MAX_CONTEXT = 4_000; const val MAX_ANSWER = 5_800; const val MEMORY_CHARS = 1_200; const val MAX_MEMORY = 600
+        /** Entre los nombres de los modelos de una misma tarea. */
+        const val MODELS = " + "
+        /** Parte del mes que nunca se gasta sola en modelos mayores. */
+        private const val KEEP = 0.2
         private fun now() = System.currentTimeMillis()
     }
 }

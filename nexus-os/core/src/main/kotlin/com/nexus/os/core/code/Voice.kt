@@ -82,15 +82,15 @@ object ModelProfiles {
 
     /** [verified]: modelos que respondieron bien a la prueba de formato en este teléfono; [failed]: los que no. */
     fun pick(models: List<com.nexus.os.core.ai.ModelInfo>, p: ModelProfile, need: Int, verified: Set<String> = emptySet(), failed: Set<String> = emptySet(), other: String? = null): com.nexus.os.core.ai.ModelInfo? {
-        val ok = models.filter { it.available && it.priced && !it.thinking && (it.contextLength ?: 0).let { c -> c == 0 || c >= need } && it.id !in failed }
+        val ok = models.filter { it.available && it.priced && !it.alwaysThinks && (it.contextLength ?: 0).let { c -> c == 0 || c >= need } && it.id !in failed }.let { com.nexus.os.core.ai.ModelSelector.decent(it).ifEmpty { it } }
         val price = compareBy<com.nexus.os.core.ai.ModelInfo> { com.nexus.os.core.ai.ModelSelector.blended(it) }.thenBy { it.id }
         val strong = ok.filter { CODER.containsMatchIn(it.id) && !SMALL.containsMatchIn(it.id) && (it.contextLength ?: 0) >= 32_000 }
         return when (p) {
             ModelProfile.ECO -> ok.minWithOrNull(price)
             ModelProfile.VISION -> ok.filter { it.vision }.minWithOrNull(price)
             ModelProfile.AUTO, ModelProfile.CODE -> strong.filter { it.id in verified }.minWithOrNull(price) ?: strong.minWithOrNull(price) ?: ok.minWithOrNull(price)
-            // Sin una medida de calidad en el catálogo, se toma el precio como pista, con un techo.
-            ModelProfile.REASONING -> strong.filter { com.nexus.os.core.ai.ModelSelector.blended(it) <= 1.0 }.maxWithOrNull(price) ?: strong.minWithOrNull(price) ?: ok.minWithOrNull(price)
+            // Con puntuaciones, el más barato de los mejores. Sin ellas se toma el precio como pista, con un techo.
+            ModelProfile.REASONING -> com.nexus.os.core.ai.ModelSelector.strong(strong) ?: strong.filter { com.nexus.os.core.ai.ModelSelector.blended(it) <= 1.0 }.maxWithOrNull(price) ?: strong.minWithOrNull(price) ?: ok.minWithOrNull(price)
             ModelProfile.REVIEW -> strong.filter { it.id != other }.minWithOrNull(price) ?: ok.filter { it.id != other }.minWithOrNull(price) ?: ok.minWithOrNull(price)
         }
     }

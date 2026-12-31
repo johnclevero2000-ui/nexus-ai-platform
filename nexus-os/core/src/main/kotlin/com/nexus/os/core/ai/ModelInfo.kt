@@ -16,11 +16,15 @@ data class ModelInfo(
     val inputPerMTok: Double?,
     val outputPerMTok: Double?,
     val vision: Boolean,
+    /** Puntuación de inteligencia que publica OpenUncensored, de 0 a 100. Null si no la publica. */
+    val quality: Double? = null,
 ) {
     val priced: Boolean get() = inputPerMTok != null && outputPerMTok != null
 
     /** Las variantes "-thinking" gastan tokens de razonamiento: nunca se eligen automáticamente. */
     val thinking: Boolean get() = id.endsWith("-thinking")
+    /** Según la documentación del proveedor, estas familias razonan siempre, aunque se les pida que no: gastan sin avisar y pueden no llegar a responder. */
+    val alwaysThinks: Boolean get() = thinking || id.startsWith("muse-glimmer") || id.startsWith("nemochonk") || id.startsWith("deepseek-r1")
 }
 
 object ModelCatalog {
@@ -34,6 +38,11 @@ object ModelCatalog {
         val data = json.parseToJsonElement(body).jsonObject["data"] as? JsonArray ?: return emptyList()
         return data.mapNotNull { (it as? JsonObject)?.let(::model) }
     }
+
+    /** Interpreta la clasificación pública de OpenUncensored. Solo se usa «intelligence»: la nota global también premia que el modelo no se niegue a nada, y eso no es calidad. */
+    fun quality(body: String): Map<String, Double> = (json.parseToJsonElement(body).jsonObject["models"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        .mapNotNull { o -> val id = o["id"].text() ?: return@mapNotNull null; o["intelligence"].number()?.takeIf { it > 0 && it <= 100 }?.let { id to it } }.toMap()
+    fun rated(models: List<ModelInfo>, scores: Map<String, Double>) = models.map { it.copy(quality = scores[it.id]) }
 
     private fun model(o: JsonObject): ModelInfo? {
         val id = o["id"].text()?.takeIf { it.isNotBlank() } ?: return null
