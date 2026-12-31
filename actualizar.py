@@ -9,7 +9,9 @@ def nodes():
 def find(t, s=30):
     end = time.time() + s
     while time.time() < end:
-        for n in nodes():
+        all = nodes()
+        for n in all:
+            if n.get("text") == "Close app": a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds"))); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(3); adb("shell", "am", "start", "-n", "com.nexus.os/.MainActivity")
             for v in (n.get("text", ""), n.get("content-desc", "")):
                 if v == t or t.startswith("~") and re.search(t[1:], v): return n, v
         time.sleep(1)
@@ -21,6 +23,7 @@ def say(t, answer):
     tap("Escribe o habla"); adb("shell", "input", "text", t); time.sleep(1); tap("Enviar"); print("RESPUESTA", find(answer)[1])
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 for p in {i.split("/")[0] for i in adb("shell", "ime", "list", "-s").split()}: adb("shell", "pm", "disable-user", "--user", "0", p)
+time.sleep(40)
 print("INSTALAR", adb("install", "-g", "vieja.apk").strip()); print("ANTES", ver())
 adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity"); find("¿Qué hacemos?", 60)
 say("recuerdame%sregar%sen%s5%shoras", "~^Te recordaré"); say("que%shora%ses", "~^Son las")
