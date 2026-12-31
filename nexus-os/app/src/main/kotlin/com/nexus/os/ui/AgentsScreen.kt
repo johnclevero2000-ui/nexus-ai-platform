@@ -227,7 +227,7 @@ private fun Models(x: AgentPlan) {
 // --- Respuesta ---
 
 @Composable
-private fun ResultCard(ui: AgentsUi, t: AgentTask, draft: String?, from: String, better: () -> Unit, again: (String) -> Unit) {
+private fun ResultCard(ui: AgentsUi, t: AgentTask, draft: String?, from: String, better: (() -> Unit)?, again: (String) -> Unit) {
     val bigger by produceState<String?>(null, t) { value = ui.engine.bigger(t) }
     val context = LocalContext.current; val text = t.answer.ifEmpty { draft.orEmpty() }; val lead = from.ifEmpty { t.team.split(',').last() }; var task by remember(t) { mutableStateOf(t) }
     var commands by remember(t) { mutableStateOf<List<AgentCommand>>(emptyList()) }; var phone by remember(t) { mutableStateOf<AgentTicket?>(null) }; var patch by remember(t) { mutableStateOf<AgentTicket?>(null) }; var confirm by remember { mutableStateOf<AgentTicket?>(null) }; var save by remember { mutableStateOf(false) }; var output by remember(t) { mutableStateOf("") }
@@ -235,7 +235,7 @@ private fun ResultCard(ui: AgentsUi, t: AgentTask, draft: String?, from: String,
     LaunchedEffect(t) { load() }
     NexusCard {
         if (text.isNotEmpty()) { Text(if (t.mode == Agents.Mode.LOCAL.name) "SELECCIÓN LOCAL" else if (t.answer.isEmpty()) "BORRADOR DE ${name(lead).uppercase()} · INCOMPLETO" else "PROPUESTA DE LA IA · SIN VERIFICAR", color = Wait, style = MaterialTheme.typography.labelMedium); SelectionContainer { Text(text) }; if (t.answer.isEmpty()) Hint("Este borrador no se guarda. Cópialo si lo necesitas.") }
-        FlowButtons { if (text.isNotEmpty()) OutlinedButton(onClick = { copy(context, text); ui.say("Copiado") }) { Text("Copiar") }; if (text.isNotEmpty() && t.mode != Agents.Mode.LOCAL.name) OutlinedButton(onClick = { save = true }) { Text("Guardar en memoria") }; patch?.let { x -> OutlinedButton(onClick = { confirm = x }) { Text("Llevar a CODE") } }; phone?.let { x -> OutlinedButton(onClick = { confirm = x }) { Text("Hacerlo en pantalla") } }; if (bigger != null) OutlinedButton(onClick = better) { Text("Repetir con un modelo mayor") }; TextButton(onClick = { again(t.question) }) { Text("Nueva consulta") } }
+        FlowButtons { if (text.isNotEmpty()) OutlinedButton(onClick = { copy(context, text); ui.say("Copiado") }) { Text("Copiar") }; if (text.isNotEmpty() && t.mode != Agents.Mode.LOCAL.name) OutlinedButton(onClick = { save = true }) { Text("Guardar en memoria") }; patch?.let { x -> OutlinedButton(onClick = { confirm = x }) { Text("Llevar a CODE") } }; phone?.let { x -> OutlinedButton(onClick = { confirm = x }) { Text("Hacerlo en pantalla") } }; if (bigger != null && better != null) OutlinedButton(onClick = better) { Text("Repetir con un modelo mayor") }; TextButton(onClick = { again(t.question) }) { Text("Nueva consulta") } }
         if (commands.isNotEmpty()) { Text("Órdenes que propone", fontWeight = FontWeight.SemiBold); commands.forEach { c -> Text(c.line, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium); Hint(c.why, if (c.ticket == null) Alert else Mist); c.ticket?.let { x -> TextButton(onClick = { confirm = x }) { Text("Revisar y ejecutar") } } } }
         if (output.isNotEmpty()) SelectionContainer { Text(output.takeLast(3_000), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
         if (task.actions.isNotEmpty()) { Text("LO QUE SE HIZO", color = Turquoise, style = MaterialTheme.typography.labelMedium); Hint(task.actions) }
@@ -309,7 +309,7 @@ private fun PastPane(ui: AgentsUi, p: AgentProject) { val all by remember(p.id) 
         item { ProjectPicker(ui, p) }; if (all.isEmpty()) item { Hint("Sin consultas en «${p.name}».") }
         items(all, key = { it.id }) { t -> val st = AgentStatus.entries.firstOrNull { it.name == t.status } ?: AgentStatus.ERROR; Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NexusCard(Modifier.clickable { open = if (open == t.id) 0 else t.id }) { Text(t.question.clip(160)); Hint("${dateTime(t.at)} · ${st.label}" + if (t.mode == Agents.Mode.LOCAL.name) "" else " · ${money(t.spentMicros)}"); Hint(t.team.split(',').filter { it.isNotEmpty() }.joinToString(" → ") { name(it) }, Turquoise); if (t.problem.isNotEmpty()) Hint(t.problem, Alert); if (open == t.id && !(live.running && live.taskId == t.id)) TextButton(onClick = { ui.scope.launch { ui.engine.dao.deleteTask(t.id) } }) { Text("Borrar del historial", color = Alert) } }
-            if (open == t.id) ResultCard(ui, t, null, "") { q -> ui.engine.form.value = AgentForm(q); ui.say("Consulta copiada a Consultar") } } }
+            if (open == t.id) ResultCard(ui, t, null, "", { ui.engine.form.value = AgentForm(t.question, better = true); ui.say("Preparada en Consultar con el modelo mayor") }) { q -> ui.engine.form.value = AgentForm(q); ui.say("Consulta copiada a Consultar") } } }
     } }
 
 // --- Ajustes ---
