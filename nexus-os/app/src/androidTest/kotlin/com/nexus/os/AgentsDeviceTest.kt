@@ -215,6 +215,15 @@ class AgentsDeviceTest {
         log("REAL modelos ${models.size}, puntuados ${all.count { it.quality != null }}; antes: ${com.nexus.os.core.ai.ModelSelector.pick(models, com.nexus.os.core.ai.Role.CHAT, 4_000)?.id}; económico: ${basic.id} ${basic.inputPerMTok}/${basic.outputPerMTok} calidad ${basic.quality}; mayor: ${big?.id} ${big?.inputPerMTok}/${big?.outputPerMTok} calidad ${big?.quality}"); assertNotNull(basic.quality)
     }
 
+    /** Terminar antes de que Android muestre el aviso cerraba la aplicación. Vale para los tres servicios que lo usan. */
+    @Test fun y16_avisoFijoConTareasMuyRapidas(): Unit = runBlocking {
+        shell("am start -W -n com.nexus.os/.MainActivity"); val all = listOf<(Boolean) -> Unit>({ com.nexus.os.agents.AgentService.keepAlive(context, it) }, { com.nexus.os.code.CodeService.keepAlive(context, it) }, { com.nexus.os.research.ResearchService.keepAlive(context, it) })
+        for (f in all) { repeat(40) { i -> f(true); if (i % 3 == 0) f(true); if (i % 4 == 1) delay((i * 3).toLong()); f(false) } }
+        repeat(8) { ask("Escribe un saludo para mi tienda", Mode.ECO, "copy") }; delay(3_000)
+        val alive = shell("dumpsys activity services com.nexus.os"); for (n in listOf("agents.AgentService", "code.CodeService", "research.ResearchService")) assertFalse("$n sigue encendido", "/.$n" in alive)
+        all[0](true); withTimeout(8_000) { while ("/.agents.AgentService" !in shell("dumpsys activity services com.nexus.os")) delay(200) }; all[0](false); withTimeout(8_000) { while ("/.agents.AgentService" in shell("dumpsys activity services com.nexus.os")) delay(200) }
+    }
+
     @Test fun y12_pantallaCompleta(): Unit = runBlocking {
         provider.answer = { "Peligro: contacto eléctrico. Control: bloqueo y etiquetado.\nComprobado: alcance.\nPendiente: tablero TG-2." }; shell("am start -W -n com.nexus.os/.MainActivity"); (seen(By.text("Agentes").clickable(true), 4_000) ?: seen(By.textContains("Agentes")) ?: lost("sin acceso a Agentes")).click(); find("Consultar"); find("Proyecto: General  ▾"); shot("y12-01-consultar")
         press("Especialistas"); val box = seen(By.clazz("android.widget.EditText")) ?: lost("sin buscador"); box.text = "iperc"; find("Seguridad y salud en el trabajo"); shot("y12-02-buscar"); press("Seguridad y salud en el trabajo"); find("Cómo trabaja"); shot("y12-03-ficha"); seek("Probar el ejemplo").click(); find("Elegido por ti"); press("Auditoría"); assertNotNull(seen(By.textStartsWith("2. Ingeniería eléctrica"))); seek("Continuar"); shot("y12-04-preparado")
