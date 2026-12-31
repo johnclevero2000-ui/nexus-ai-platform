@@ -30,7 +30,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Tab as MaterialTab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -146,7 +145,7 @@ private fun AskPane(ui: AgentsUi, p: AgentProject, s: AgentSettings) {
             item(key = "consulta") { NexusCard(highlight = live.taskId == 0L) {
                 ProjectPicker(ui, p)
                 OutlinedTextField(f.question, { t -> ui.engine.form.update { it.copy(question = t, better = false) } }, Modifier.fillMaxWidth(), placeholder = { Text("Qué necesitas resolver") }, minLines = 3, maxLines = 12)
-                if (f.question.isBlank()) FlowButtons { listOf("Prepara el IPERC de instalaciones eléctricas", "Depura un algoritmo en Python para una app Android", "Calcula el margen de ganancia de mi tienda").forEach { x -> SuggestionChip({ ui.engine.form.update { it.copy(question = x) } }, { Text(x) }) } }
+                if (f.question.isBlank()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Prepara el IPERC de instalaciones eléctricas", "Depura un algoritmo en Python para una app Android", "Calcula el margen de ganancia de mi tienda").forEach { x -> Suggestion(x) { ui.engine.form.update { it.copy(question = x) } } } }
                 FlowButtons { Agents.Mode.entries.forEach { m -> FilterChip(s.mode == m, { ui.graph.agentSettings.update { it.copy(mode = m) } }, { Text(AgentModes.label(m)) }) } }; Hint(AgentModes.detail(s.mode))
                 Who(f, plan, s.mode, { id -> ui.engine.form.update { it.copy(manual = id) } }) { picking = true }
             } }

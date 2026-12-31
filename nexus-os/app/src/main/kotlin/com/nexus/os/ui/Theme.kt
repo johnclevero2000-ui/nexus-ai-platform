@@ -214,6 +214,10 @@ fun TabItem(on: Boolean, pick: () -> Unit, modifier: Modifier = Modifier, conten
 @Composable
 fun Wrap(modifier: Modifier = Modifier, content: @Composable () -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
+/** Frase de ejemplo que se puede tocar. Crece con su texto. */
+@Composable
+fun Suggestion(text: String, onClick: () -> Unit) = Box(Modifier.heightIn(min = 48.dp).background(PanelHigh, RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) { Text(text, style = MaterialTheme.typography.bodyMedium, color = Ink) }
+
 /** Menú de acciones secundarias. */
 class MenuItem(val label: String, val icon: ImageVector? = null, val danger: Boolean = false, val enabled: Boolean = true, val act: () -> Unit)
 @Composable

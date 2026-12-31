@@ -15,7 +15,8 @@ import android.view.View;
 /** Decorative view. Call setActive(false) outside the visible, resumed screen. */
 public final class NexusWaveView extends View {
     private static final int[] COLORS={0xffd90023,0xffff3848,0xffffd1ca,0xffff263d,0xffbd0016};
-    private final NexusFlow flow;
+    private NexusFlow flow;
+    private long slow,counted;
     private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
     private final Matrix matrix=new Matrix();
@@ -55,6 +56,7 @@ public final class NexusWaveView extends View {
     /** Verdadero si el último dibujo dejó pedido el siguiente. */
     public boolean isRunning(){return running;}
     public long frames(){return frames;}
+    public int lines(){return flow.lines;}
     /** Tiempo medio que ocupa preparar un dibujo en el hilo de la pantalla. */
     public double averageDrawMs(){return frames==0?0:drawNanos/1e6/frames;}
 
@@ -119,6 +121,11 @@ public final class NexusWaveView extends View {
                 && (Build.VERSION.SDK_INT<26 || ValueAnimator.areAnimatorsEnabled())
                 && (Build.VERSION.SDK_INT<21 || power==null || !power.isPowerSaveMode());
         long step=animate && running ? Math.max(0L, Math.min(100L,now-last)) : 0L;
+        if(animate && running && flow.lines>56){
+            // Si el teléfono no llega, se dibujan menos líneas. Se decide una vez, con dos segundos de margen.
+            slow+=now-last;
+            if(++counted==45){if(slow/counted>60)flow=new NexusFlow(56,112);counted=slow=0;}
+        }else counted=slow=0;
         last=now;
         running=animate;
         double speed=mode==Mode.THINKING?1.8:mode==Mode.EXECUTING?1.25:mode==Mode.ERROR?.6:1;

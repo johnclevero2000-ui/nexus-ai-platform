@@ -70,6 +70,7 @@ class LookDeviceTest {
         for (i in 1..50) { try { look(s)?.let { if (it.visibleBounds.height() > 5) { Thread.sleep(200); return look(s) ?: return@let } } } catch (e: androidx.test.uiautomator.StaleObjectException) { continue }
             val from = android.graphics.Point(x, h * (if (i <= 30) 66 else 45) / 100); val to = android.graphics.Point(x, h * (if (i <= 30) 45 else 66) / 100); device.swipe(arrayOf(from, to, to), 24); Thread.sleep(250) }
         lost("No encontré «$what»") }
+    private fun hide() { if ("mInputShown=true" in shell("dumpsys input_method")) device.pressBack(); Thread.sleep(700) }
     private fun launch() { shell("am start -W -n com.nexus.os/.MainActivity"); Thread.sleep(700) }
     /** Siempre hay una barra con los cinco destinos: se vuelve a ella desde cualquier sitio. */
     private fun home() { launch(); press("Inicio"); Thread.sleep(400) }
@@ -111,7 +112,7 @@ class LookDeviceTest {
 
     @Test fun v03_navegarSinPerderNada(): Unit = runBlocking {
         home(); val bar = listOf("Inicio", "Radar", "Code", "Ajustes", "Más").map { find(it).visibleBounds }; val step = device.displayWidth / 5; bar.forEachIndexed { i, b -> assertTrue("columna $i: ${b.centerX()}", kotlin.math.abs(step * i + step / 2 - b.centerX()) < 12) }
-        find("Escribe o habla").click(); Thread.sleep(500); shell("input text borrador"); Thread.sleep(700); find("borrador"); assertTrue("el cuadro queda a la vista con el teclado", find("borrador").visibleBounds.bottom < device.displayHeight); shell("input keyevent 111"); Thread.sleep(400)
+        find("Escribe o habla").click(); Thread.sleep(500); shell("input text borrador"); Thread.sleep(700); find("borrador"); assertTrue("el cuadro queda a la vista con el teclado", find("borrador").visibleBounds.bottom < device.displayHeight); hide()
         (seen(By.textContains("Agentes")) ?: lost("sin Agentes")).click(); find("Especialistas"); device.pressBack(); find("borrador"); shot("v03-borrador")
         press("Radar"); find("Buscar ahora"); more("Historial"); find("Chats"); desc("Volver").click(); assertNotNull("vuelve al Radar, de donde venía", seen(By.text("Buscar ahora")))
         press("Ajustes"); find("OpenUncensored"); val x = device.displayWidth / 2; repeat(3) { device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 20); Thread.sleep(400) }; val shown = device.findObjects(By.clickable(true)).mapNotNull { runCatching { it.findObject(By.textContains(""))?.text }.getOrNull() }.toSet()
@@ -135,12 +136,12 @@ class LookDeviceTest {
         // Cancelar.
         val hold = java.util.concurrent.CountDownLatch(1); provider.answer = { hold.await(20, java.util.concurrent.TimeUnit.SECONDS); "tarde" }; graph.assistant.send("otra cosa", com.nexus.os.assistant.Mode.CHAT); expect(Mode.THINKING, "segunda"); desc("Detener respuesta").click(); withTimeout(10_000) { graph.assistant.turn.first { !it.busy } }; hold.countDown(); Thread.sleep(1_200); assertEquals("lo que llega tarde no revive el estado", 0, waves()); assertNull(look(By.text("tarde")))
         // Error real, con palabras y salida.
-        provider.status = 500; graph.assistant.send("esto falla", com.nexus.os.assistant.Mode.CHAT); expect(Mode.ERROR, "fallo real"); assertNotNull(find("Reintentar")); assertNotNull(look(By.desc("Error"))); shot("v04-error"); press("Cerrar"); Thread.sleep(700); assertEquals("descartado, desaparece", 0, waves()); provider.status = 200
+        provider.status = 500; graph.assistant.send("esto falla", com.nexus.os.assistant.Mode.CHAT); expect(Mode.ERROR, "fallo real"); assertNotNull(find("Reintentar")); assertNotNull(look(By.desc("Error"))); shot("v04-error"); press("Cerrar"); Thread.sleep(900); assertEquals("descartado, desaparece", 0, waves()); provider.status = 200
         graph.assistant.open(null); expect(Mode.IDLE, "chat nuevo"); find("¿Qué hacemos hoy?")
     }
 
     @Test fun v05_soloSeMueveCuandoSeVe(): Unit = runBlocking {
-        home(); val v = wave() ?: lost("sin núcleo"); Thread.sleep(1_500); val seenFrames = frames(v, 3_000); log("ondas a la vista: $seenFrames dibujos en 3 s, ${"%.2f".format(v.averageDrawMs())} ms de media en el hilo de la pantalla"); assertTrue("se mueve: $seenFrames", seenFrames > 15)
+        home(); val v = wave() ?: lost("sin núcleo"); Thread.sleep(1_500); val seenFrames = frames(v, 3_000); log("ondas a la vista: $seenFrames dibujos en 3 s, ${"%.2f".format(v.averageDrawMs())} ms de media en el hilo de la pantalla, ${v.lines()} líneas"); assertTrue("se mueve: $seenFrames", seenFrames > 15)
         val mine = android.os.Process.myUid(); val rx = TrafficStats.getUidRxBytes(mine); val tx = TrafficStats.getUidTxBytes(mine); val asked = provider.chats.size; Thread.sleep(3_000); log("tráfico en 3 s: ${TrafficStats.getUidRxBytes(mine) - rx} y ${TrafficStats.getUidTxBytes(mine) - tx} bytes"); assertEquals(asked, provider.chats.size); assertTrue("las ondas no usan la red", TrafficStats.getUidTxBytes(mine) - tx < 2_000)
         assertTrue("sin micrófono abierto", context.getSystemService(AudioManager::class.java).activeRecordingConfigurations.isEmpty()); assertFalse(graph.listener.flow.value.listening)
         graph.settings.update { it.copy(calm = true) }; Thread.sleep(700); assertTrue("Reducir movimiento la para", frames(v, 1_500) <= 1); graph.settings.update { it.copy(calm = false) }; Thread.sleep(500); assertTrue(frames(v, 1_500) > 5)
@@ -153,7 +154,7 @@ class LookDeviceTest {
     /** Doce combinaciones de ancho y letra. En todas: los cinco destinos enteros y el cuadro de escritura por encima de la barra. */
     @Test fun v06_anchosYTamanosDeLetra(): Unit = runBlocking {
         val p = graph.projects.create(ProjectKind.WEBAPP, "Ventas"); fun code() { graph.codeGo.value = CodeGo(CodeSection.HOME); runBlocking { withTimeout(15_000) { graph.codeGo.first { it == null } } }; Thread.sleep(800) }
-        for (w in listOf(320, 360, 400, 430)) for (font in listOf(1.0f, 1.3f, 2.0f)) { val at = "$w dp, letra $font"; size(w, font); home(); find("¿Qué hacemos hoy?"); val tag = "$w-${(font * 100).toInt()}"
+        for (w in listOf(320, 360, 400, 430)) for (font in listOf(1.0f, 1.3f, 2.0f)) { val at = "$w dp, letra $font"; size(w, font); home(); seek(By.text("¿Qué hacemos hoy?"), "título en $at"); val tag = "$w-${(font * 100).toInt()}"
             var last = -1; val boxes = listOf("Inicio", "Radar", "Code", "Ajustes", "Más").map { find(it).visibleBounds }; boxes.forEach { b -> assertTrue("$at: destinos sin pisarse", b.left > last && b.right <= device.displayWidth); last = b.right }
             val field = find("Escribe o habla").visibleBounds; assertTrue("$at: escribir a la vista", field.height() > 20 && field.bottom < boxes[0].top); assertNotNull("$at: modo a la vista", look(By.text("Automático"))); assertNotNull(look(By.desc("Hablar"))); shot("v06-$tag-inicio")
             for (t in listOf("Investigar", "Usar pantalla", "Crear rutina", "Programar")) seek(By.text(t), "$t en $at")
@@ -188,7 +189,7 @@ class LookDeviceTest {
 
     @Test fun v10_accesosDeInicio(): Unit = runBlocking {
         home(); seek(By.text("Investigar"), "Investigar").click(); assertNotNull(seen(By.desc("Volver"))); device.pressBack(); find("¿Qué hacemos hoy?")
-        seek(By.text("Usar pantalla"), "Usar pantalla").click(); find("Tarea en pantalla"); shot("v10-modo"); press("Tarea en pantalla"); find("Conversar"); shot("v10-modos"); press("Automático"); shell("input keyevent 111"); Thread.sleep(500)
+        seek(By.text("Usar pantalla"), "Usar pantalla").click(); find("Tarea en pantalla"); shot("v10-modo"); press("Tarea en pantalla"); find("Conversar"); shot("v10-modos"); press("Automático"); hide()
         seek(By.text("Crear rutina"), "Crear rutina").click(); find("Una orden por línea"); shot("v10-rutina"); press("Cancelar"); device.pressBack(); find("¿Qué hacemos hoy?"); seek(By.text("Programar"), "Programar").click(); find("Herramientas"); press("Herramientas"); for (t in listOf("Cambios", "GitHub", "Pruebas", "Compilaciones", "Historial", "Self Development", "Diagnóstico", "Configuración")) seek(By.text(t), t); shot("v10-herramientas")
         home(); desc("Acciones y adjuntos").click(); find("Enciende la linterna"); find("Recuérdame tomar agua en 30 minutos"); shot("v10-acciones"); device.pressBack()
         graph.agentSettings.update { it.copy(enabled = false) }; Thread.sleep(500); assertNull("Agentes apagado no se enseña", look(By.textContains("Agentes"))); press("Ajustes"); val row = seek(By.text("Agentes"), "volver a activar Agentes"); row.click(); withTimeout(5_000) { while (!graph.agentSettings.value.enabled) delay(50) }

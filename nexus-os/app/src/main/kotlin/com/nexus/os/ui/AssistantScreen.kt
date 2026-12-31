@@ -165,7 +165,8 @@ fun AssistantScreen(graph: AppGraph, onReport: (Long) -> Unit, onSettings: () ->
 /** Qué está pasando, con palabras, y siempre encima del cuadro de escritura: DETENER no puede quedar tapado. */
 @Composable
 private fun Status(pulse: Pulse, core: Boolean, level: Flow<Float>, controlling: Boolean, alert: Boolean, voiceError: String?, failed: Boolean, onStop: () -> Unit, onDismiss: () -> Unit, onRetry: () -> Unit) {
-    if (pulse == Pulse.IDLE && !controlling) return
+    // En el inicio vacío ya lo dicen el núcleo grande y su título.
+    if (!controlling && (pulse == Pulse.IDLE || !core && pulse == Pulse.LISTENING)) return
     val text = when {
         pulse == Pulse.ERROR -> voiceError ?: if (failed) "No salió bien. El motivo está en el último mensaje." else ""
         pulse == Pulse.LISTENING -> "Te escucho"
@@ -173,12 +174,14 @@ private fun Status(pulse: Pulse, core: Boolean, level: Flow<Float>, controlling:
         controlling -> if (pulse == Pulse.EXECUTING) "Controlando el teléfono" else "Controlando el teléfono · decidiendo"
         else -> "Pensando…"
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val bad = pulse == Pulse.ERROR && !controlling
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).background(Panel, RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (core) NexusCore(pulse, Modifier.size(48.dp), compact = true, level = level)
         if (pulse == Pulse.ERROR) Icon(Icons.Rounded.Warning, "Error", Modifier.size(20.dp), tint = Alert)
         Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = if (alert && controlling) Alert else Ink)
         if (controlling) StopButton(onClick = onStop)
-        else if (pulse == Pulse.ERROR) { TextButton(onClick = onRetry) { Text("Reintentar") }; TextButton(onClick = onDismiss) { Text("Cerrar", color = Ink) } }
+    }
+        if (bad) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = onDismiss) { Text("Cerrar", color = Ink) }; TextButton(onClick = onRetry) { Text("Reintentar") } }
     }
 }
 

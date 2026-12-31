@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
@@ -135,7 +137,7 @@ fun SettingsScreen(graph: AppGraph, onPage: (Page) -> Unit) {
         Block("Modelos de IA", "modelos catálogo actualizar ahorro extremo conversación tareas en pantalla visión precio automático sincronización gasto coste") {
             Group {
                 Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(if (models.isEmpty()) "Catálogo sin descargar" else "${models.count { it.available }} disponibles", fontWeight = FontWeight.Bold); if (models.isNotEmpty()) Hint("Actualizado ${dateTime(graph.catalog.updatedAt)}") }
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(if (models.isEmpty()) "Catálogo sin descargar" else models.count { it.available }.let { if (it == 1) "1 disponible" else "$it disponibles" }, fontWeight = FontWeight.Bold); if (models.isNotEmpty()) Hint("Actualizado ${dateTime(graph.catalog.updatedAt)}") }
                     TextButton(onClick = { scope.launch { status = "Descargando catálogo…"; status = runCatching { "Catálogo actualizado: ${graph.catalog.refresh().size} modelos" }.getOrElse { it.message } } }) { Text("Actualizar catálogo") }
                 }
                 Divider()
@@ -182,7 +184,9 @@ fun SettingsScreen(graph: AppGraph, onPage: (Page) -> Unit) {
 
     ScreenHeader("Ajustes") { IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "Cerrar búsqueda" else "Buscar un ajuste", tint = Ink) } }
     if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), placeholder = { Text("Buscar un ajuste") }, singleLine = true)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Los resultados tienen su propia posición: al cerrar la búsqueda se vuelve a donde se estaba.
+    val all = rememberLazyListState(); val hits = remember(query) { LazyListState() }
+    LazyColumn(Modifier.fillMaxSize(), if (asked.isEmpty()) all else hits, contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (found.isEmpty()) item { Hint("Ningún ajuste coincide con «$query».") }
         found.groupBy { it.section }.forEach { (section, l) -> if (section != "Proveedor") item(key = "t-$section") { SectionTitle(section) }; items(l, key = { it.words }) { it.content() } }
     }
