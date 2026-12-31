@@ -253,7 +253,7 @@ class SkillDeviceTest {
         instrumentation.runOnMainSync { NexusAccessibilityService.current.value!!.overlay.idle() }
 
         shell("am start -W -n com.nexus.os/.MainActivity")
-        press("Rutinas"); press("Archivos"); press("Autorizar una carpeta")
+        press("Más"); press("Rutinas"); press("Archivos"); press("Autorizar una carpeta")
         device.wait(Until.findObject(By.text("Documents")), 6_000)?.click()
         device.wait(Until.findObject(By.text("NexusDocs")), 6_000)?.click()
         Thread.sleep(1_000); press("USE THIS FOLDER"); press("ALLOW")

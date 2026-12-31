@@ -140,6 +140,8 @@ class DeviceTest {
 
     private fun CompletableDeferred<AgentResult>.get(seconds: Int = 60) = runBlocking { withTimeout(seconds * 1_000L) { await() } }
     /** Si la pantalla se redibuja justo al tocar, se busca otra vez. */
+    /** Historial, Rutinas, Consumo y Agentes se abren desde la hoja «Más». */
+    private fun more(text: String) { press("Más"); press(text); Thread.sleep(400) }
     private fun press(text: String, description: Boolean = false) {
         for (i in 1..4) try { return (device.wait(Until.findObject(if (description) By.desc(text) else By.text(text)), 20_000) ?: error("No apareció «$text»")).click() } catch (e: androidx.test.uiautomator.StaleObjectException) { Thread.sleep(250) }
         error("«$text» no se dejó pulsar")
@@ -340,7 +342,7 @@ class DeviceTest {
     @Test fun d2_carpetaAutorizada() {
         shell("mkdir -p /sdcard/Documents/NexusPrueba")
         shell("am start -W -n com.nexus.os/.MainActivity")
-        press("Rutinas"); press("Archivos"); press("Autorizar una carpeta")
+        more("Rutinas"); press("Archivos"); press("Autorizar una carpeta")
         device.wait(Until.findObject(By.text("Documents")), 6_000)?.click()
         device.wait(Until.findObject(By.text("NexusPrueba")), 6_000)?.click()
         Thread.sleep(1_000); shot("selector")
@@ -385,11 +387,11 @@ class DeviceTest {
         graph.assistant.open(null)
         shell("am force-stop com.android.settings")
         shell("am start -W -n com.nexus.os/.MainActivity")
-        press("NEXUS"); shot("1-asistente")
-        press("Historial"); shot("2-historial")
-        press("Rutinas"); shot("3-rutinas")
+        press("Inicio"); shot("1-asistente")
+        more("Historial"); shot("2-historial")
+        more("Rutinas"); shot("3-rutinas")
         press("Terminal"); shot("4-terminal"); device.pressBack()
-        press("Consumo"); shot("5-consumo")
+        more("Consumo"); shot("5-consumo")
         press("Ajustes"); shot("6-ajustes")
         device.swipe(500, 1900, 500, 500, 20); shot("7-ajustes-permisos")
         device.swipe(500, 1900, 500, 500, 20); shot("8-ajustes-privacidad")
@@ -627,7 +629,7 @@ class DeviceTest {
         if (graph.termux.installed()) shell("pm grant com.nexus.os com.termux.permission.RUN_COMMAND")
         shell("am start -W -n com.nexus.os/.MainActivity")
         press("Ajustes")
-        for (i in 1..12) { if (device.hasObject(By.text("Diagnóstico"))) break; device.swipe(500, 1700, 500, 700, 20); Thread.sleep(300) }
+        for (i in 1..20) { if (device.hasObject(By.text("Diagnóstico"))) break; device.swipe(500, 1700, 500, 700, 20); Thread.sleep(300) }
         press("Diagnóstico"); press("Probar todo")
         runBlocking { withTimeout(240_000) { graph.diagnostics.results.first { r -> Diagnostics.AUTOMATIC.all { r[it] != null && r[it]!!.level != Level.RUNNING } } } }
         shot("i1-diagnostico"); device.swipe(500, 1900, 500, 500, 20); shot("i1-diagnostico-2")
@@ -682,7 +684,7 @@ class DeviceTest {
             else "# El volcán Huaynaputina\n\n## Resumen\n\nLa erupción comenzó el 19 de febrero de 1600 [1]. El volcán mide **4850 metros** [2]. Murieron 9999 personas [1].\n\n## Efectos\n\n- Hubo cenizas en Arequipa durante semanas [3].\n- Un dato inventado con cita falsa [8].\n\n## Lo que no se pudo confirmar\n\nLas víctimas exactas."
         }
         shell("am start -W -n com.nexus.os/.MainActivity")
-        press("Rutinas"); press("Investigar")
+        more("Rutinas"); press("Investigar")
         val r = investigate("el volcán Huaynaputina", Depth.QUICK)
         assertEquals("El volcán Huaynaputina", r.title)
         assertEquals(listOf("igp", "diario", "trampa"), ResearchEngine.sources(r).map { it.url.substringAfterLast('/') })
@@ -751,7 +753,7 @@ class DeviceTest {
         provider.pages["/p/uno"] = html("Historia de Moquegua", "<p>La ciudad de Moquegua fue fundada en 1541 según esta página de prueba.</p>$filler")
         TestApp.fakeSearch = { SearchOutcome(listOf(Hit("uno", "${provider.site}/p/uno")), "Buscador simulado") }
         shell("am start -W -n com.nexus.os/.MainActivity")
-        press("NEXUS")
+        press("Inicio")
         graph.assistant.open(null)
         graph.assistant.send("haz un informe sobre la historia de Moquegua")
         assertNotNull(device.wait(Until.findObject(By.textStartsWith("Informe listo")), 60_000))

@@ -146,6 +146,8 @@ class RadarDeviceTest {
         }
         lost("No encontré «$text» al bajar")
     }
+    /** Todo lo que no está en las tres pestañas se abre desde la cuadrícula. */
+    private fun section(t: String) { (seen(By.desc("Más secciones de Radar")) ?: lost("sin la cuadrícula de secciones")).click(); Thread.sleep(500); seek(t).click(); Thread.sleep(400) }
     private fun sync(t: Trigger = Trigger.MANUAL) = runBlocking { withTimeout(400_000) { graph.radar.sync(t) } }
     private fun openRadar() {
         shell("am start -W -n com.nexus.os/.MainActivity --el radar 0")
@@ -202,7 +204,7 @@ class RadarDeviceTest {
         assertTrue("ninguna alerta en la primera vez", notes.isEmpty()); assertTrue(provider.chats.isEmpty())
         val fresh = repos.filter { it.isNew }.mapNotNull { it.latency() }.minOrNull()
         log("RADAR REAL el más rápido se detectó a los ${fresh?.div(60_000)} minutos de crearse")
-        press("Más"); press("Recién publicados"); shot("r01-recientes")
+        section("Recién publicados"); shot("r01-recientes")
         // La consulta periódica normal, ya con las marcas puestas: esto es lo que se repite todo el día.
         System.gc(); Runtime.getRuntime().gc(); Thread.sleep(2_000); val rest = Debug.getPss()
         repeat(2) {
@@ -259,7 +261,7 @@ class RadarDeviceTest {
         val (a, b) = ids.map { dao.repo(it)!! }; log("RADAR REAL tarjetas: «${a.spanish}» (${a.lang}) y «${b.spanish}» (${b.lang})")
         assertEquals("en", a.lang); assertTrue(a.spanish.contains("notas", true)); assertEquals("es", b.lang); assertEquals(b.description, b.spanish); assertTrue("ya no queda nada por traducir", dao.untranslated(ids).isEmpty())
         world.repos[0].stars = 9; later(); graph.radar.search(listOf("android")); assertEquals("un dato nuevo no borra la traducción", a.spanish, dao.repo(ids[0])!!.spanish); assertTrue("también se busca en español", graph.radar.local(com.nexus.os.core.radar.Ask.parse("notas")).any { it.repo.id == ids[0] })
-        openRadar(); press("Favoritos"); press("Inicio"); shell("am start -W -n com.nexus.os/.MainActivity --el radar ${ids[0]}"); seek("Ver texto original (inglés)"); shot("r04-traducido"); press("Ver texto original (inglés)"); find("Ver en español"); shot("r04-original")
+        openRadar(); section("Favoritos"); press("Resumen"); shell("am start -W -n com.nexus.os/.MainActivity --el radar ${ids[0]}"); seek("Ver texto original (inglés)"); shot("r04-traducido"); press("Ver texto original (inglés)"); find("Ver en español"); shot("r04-original")
     }
 
     // --- Con un GitHub simulado ---
@@ -382,6 +384,15 @@ class RadarDeviceTest {
         } finally { shell("svc wifi enable"); shell("svc data enable") }
         runBlocking { withTimeout(90_000) { while (!graph.network.online()) delay(500) } }
         world.add(41, "a/online", "AI keyboard for Android"); assertTrue(sync(Trigger.PERIODIC)); assertNotNull(runBlocking { dao.repo("GITHUB", "41") }); assertFalse(graph.radar.state.value.offline)
+    }
+
+    /** Si una fuente falla se dice cuál, y lo anterior sigue ahí con su hora verdadera. */
+    @Test fun s29_unaFuenteQueFallaNoBorraNada() {
+        world.add(1, "ana/teclado", "Open source AI keyboard for Android", stars = 9); warm(); val good = runBlocking { dao.state(com.nexus.os.radar.RadarEngine.LAST) }!!.at; val n = runBlocking { dao.repoCount() }
+        Thread.sleep(1_500); world.fail = Reply(503, emptyMap(), "{}"); later(); sync(Trigger.MANUAL)
+        assertEquals("la última correcta no se mueve", good, runBlocking { dao.state(com.nexus.os.radar.RadarEngine.LAST) }!!.at); assertTrue("el intento sí queda anotado", runBlocking { dao.state(com.nexus.os.radar.RadarEngine.TRY) }!!.at > good); assertEquals(n, runBlocking { dao.repoCount() })
+        openRadar(); assertNotNull(seen(By.textContains("Los resultados anteriores siguen aquí"), 8_000)); assertNotNull(look(By.textStartsWith("Último intento"))); assertNotNull(look(By.textStartsWith("Última actualización correcta"))); assertNotNull(look(By.text("Reintentar"))); shot("s29-fuente-caida"); seek("teclado")
+        world.fail = null; sync(Trigger.MANUAL); openRadar(); assertNull("al recuperarse desaparece", look(By.textContains("Los resultados anteriores siguen aquí")))
     }
 
     @Test fun s09_favoritosSobrevivenALaLimpieza() = runBlocking {
@@ -518,9 +529,9 @@ class RadarDeviceTest {
     @Test fun s17_todasLasPestanas() {
         repeat(12) { world.add(200 + it, "ana$it/proyecto$it", "Open source AI keyboard and agent for Android number $it", stars = it * 7) }; warm(); assertEquals(12, runBlocking { dao.repoCount() }); openRadar()
         fun name(t: String) = "s17-" + t.lowercase().replace(' ', '-').replace("é", "e").replace("ó", "o").replace("á", "a")
-        // Las diez principales están a la vista sin deslizar nada.
-        for (t in listOf("Para ti", "Emergentes", "Tendencias", "Modelos IA", "APK", "NEXUS LAB", "Favoritos", "Buscar", "Inicio", "Más")) { val b = seen(By.text(t), 4_000) ?: error("falta la pestaña $t"); assertTrue("$t se ve entera", b.visibleBounds.left >= 0 && b.visibleBounds.right <= device.displayWidth); b.click(); Thread.sleep(900); shot(name(t)); assertNotNull(look(By.pkg("com.nexus.os"))) }
-        for (t in listOf("Recién publicados", "Inteligencia artificial", "Android", "Comparar", "Desarrolladores", "Seguimientos", "Mis radares", "Historial", "Mi perfil de intereses", "Configuración")) { press("Más"); seek(t).click(); Thread.sleep(800); shot(name(t)); assertNotNull(look(By.pkg("com.nexus.os"))) }
+        // Las principales están a la vista sin deslizar nada; el resto, en la cuadrícula.
+        for (t in listOf("Para ti", "Tendencias", "Resumen")) { val b = seen(By.text(t), 4_000) ?: error("falta la pestaña $t"); assertTrue("$t se ve entera", b.visibleBounds.left >= 0 && b.visibleBounds.right <= device.displayWidth); b.click(); Thread.sleep(900); shot(name(t)); assertNotNull(look(By.pkg("com.nexus.os"))) }
+        for (t in listOf("Recién publicados", "Emergentes", "Modelos IA", "APK", "NEXUS LAB", "Favoritos", "Buscar", "Inteligencia artificial", "Android", "Comparar", "Desarrolladores", "Seguimientos", "Mis radares", "Historial", "Mi perfil de intereses", "Configuración")) { section(t); Thread.sleep(500); shot(name(t)); assertNotNull(look(By.pkg("com.nexus.os"))) }
         seek("Fuentes"); shot("s17-fuentes"); seek("Cuenta de GitHub (opcional)")
         shell("am start -W -n com.nexus.os/.MainActivity --el radar 0"); find("Buscar ahora")
     }
@@ -551,7 +562,7 @@ class RadarDeviceTest {
         val rows = dao.modelRows("").first(); log("RADAR REAL ${rows.size} modelos guardados; con tamaños ${rows.count { it.model.filesAt != null }}; semáforo ${rows.groupingBy { it.repo.light }.eachCount()}; ${graph.radar.state.value.notes}")
         rows.filter { it.repo.light == "GREEN" }.take(4).forEach { log("RADAR REAL cabe: ${it.repo.fullName} ${it.model.bestFile} → ${it.repo.lightWhy}") }; rows.filter { it.repo.light == "RED" }.take(3).forEach { log("RADAR REAL no cabe: ${it.repo.fullName} → ${it.repo.lightWhy}") }
         assertTrue(rows.isNotEmpty()); assertTrue(provider.chats.isEmpty())
-        openRadar(); press("Modelos IA"); Thread.sleep(2_000); shot("r05-modelos"); press("Oficiales"); Thread.sleep(1_200); shot("r05-oficiales")
+        openRadar(); section("Modelos IA"); Thread.sleep(2_000); shot("r05-modelos"); press("Oficiales"); Thread.sleep(1_200); shot("r05-oficiales")
     }
 
     @Test fun r06_realLeerApkPorPartes() = runBlocking {
@@ -563,19 +574,19 @@ class RadarDeviceTest {
         val r = runCatching { graph.radar.fetch("HeliBorg/HeliBoard") }; assumeTrue("${r.exceptionOrNull()?.message}", r.isSuccess); val id = r.getOrThrow().id
         graph.radar.releases(id); val x = graph.radar.probe(id); val row = dao.repo(id)!!
         log("RADAR REAL HeliBoard ${x.versionName}: Android ${x.minSdk}+, ${x.abis}, permisos ${x.permissions.size}, firmante ${x.signerName}; ${row.apkState}, ${row.light}: ${row.lightWhy}; leídos ${x.read / 1024} KB de ${x.size / 1024} KB"); assertTrue(row.hasApk == true && row.apkAt != null)
-        openRadar(); press("APK"); Thread.sleep(1_500); shot("r06-apk"); seek("Leída por dentro"); shot("r06-apk-leida")
+        openRadar(); section("APK"); Thread.sleep(1_500); shot("r06-apk"); seek("Leída por dentro"); shot("r06-apk-leida")
     }
 
     @Test fun r07_realBuscarEnInternet() = runBlocking {
         TestApp.fakeRadar = null; dao.allSources().filter { it.kind != "RSS" }.forEach { dao.save(it.copy(enabled = true)) }
         for (q in listOf("Teclados con inteligencia artificial", "Modelos GGUF para 8 GB de RAM", "Proyectos publicados hace menos de una hora", "Aplicaciones Android con IA sin root")) { later(); val a = com.nexus.os.core.radar.Ask.parse(q); val r = runCatching { graph.radar.search(a) }; val o = r.getOrNull(); log("RADAR REAL búsqueda «$q» → ${a.notes} → ${o?.counts} ${o?.notes} ${r.exceptionOrNull()?.message.orEmpty()}; en mi radar: ${graph.radar.local(a).take(4).map { "${it.repo.fullName} (${it.repo.source})" }}") }
         assertTrue("al menos tres fuentes", dao.best("", 0, false, 2_000).map { it.source }.distinct().size >= 3); assertTrue(provider.chats.isEmpty())
-        openRadar(); press("Buscar"); look(By.clazz("android.widget.EditText")).text = "Teclados con inteligencia artificial"; press("BUSCAR EN MI RADAR"); Thread.sleep(2_500); shot("r07-buscar")
+        openRadar(); (seen(By.desc("Buscar en Radar")) ?: lost("sin lupa")).click(); Thread.sleep(700); look(By.clazz("android.widget.EditText")).text = "Teclados con inteligencia artificial"; press("BUSCAR EN MI RADAR"); Thread.sleep(2_500); shot("r07-buscar")
     }
 
     @Test fun s20_emergentes() {
         world.add(1, "a/bebe", "AI keyboard for Android", stars = 0, minutesAgo = 3); world.add(2, "b/rapido", "Android gui agent offline", stars = 90, minutesAgo = 60 * 20); world.add(3, "c/viejo", "AI keyboard for Android", stars = 3, minutesAgo = 60 * 24 * 12); warm()
-        openRadar(); press("Emergentes"); assertNotNull("sin estrellas también entra", seen(By.text("bebe"), 8_000)); shot("s20-emergentes")
+        openRadar(); section("Emergentes"); assertNotNull("sin estrellas también entra", seen(By.text("bebe"), 8_000)); shot("s20-emergentes")
         press("5 min"); Thread.sleep(800); assertNotNull(seen(By.text("bebe"), 5_000)); assertNull(look(By.text("rapido"))); assertNull("más de siete días no es emergente", look(By.text("viejo")))
         seek("NEXUS tardó 3 minutos en descubrirlo"); shot("s20-cinco-minutos")
     }
@@ -591,7 +602,7 @@ class RadarDeviceTest {
         assertEquals("la cuantización no se anuncia como modelo nuevo", "NEW_QUANT", dao.newsSince(0).first { it.title == "ana/Qwen9-1B-GGUF" }.type)
         // Volver a verlos no olvida los tamaños ya consultados.
         val size = by.getValue("ana/Qwen9-1B-GGUF").model.files; later(); sync(); assertEquals(size, dao.model(by.getValue("ana/Qwen9-1B-GGUF").repo.id)!!.files)
-        openRadar(); press("Modelos IA"); find("MODELOS IA"); shot("s21-modelos"); seek("Qwen9-1B"); seek("Heretic").click(); Thread.sleep(900); seek("Gigante-70B-heretic-GGUF"); assertNull("el filtro quita los demás", look(By.text("Qwen9-1B")))
+        openRadar(); section("Modelos IA"); find("MODELOS IA"); shot("s21-modelos"); seek("Qwen9-1B"); seek("Heretic").click(); Thread.sleep(900); seek("Gigante-70B-heretic-GGUF"); assertNull("el filtro quita los demás", look(By.text("Qwen9-1B")))
         shell("am start -W -n com.nexus.os/.MainActivity --el radar ${by.getValue("ana/Qwen9-1B-GGUF").repo.id}"); seek("Memoria de la conversación"); shot("s21-compatibilidad"); seek("Archivos del modelo"); shot("s21-archivos")
         val d = graph.probe.profile(); log("RADAR teléfono: $d, clase ${d.ramClass} GB"); assertTrue(d.ram > 500_000_000 && d.abis.isNotEmpty() && d.sdk >= 34)
     }
@@ -605,7 +616,7 @@ class RadarDeviceTest {
         world.add(3, "a/nueva", "Android launcher with AI agent", minutesAgo = 4); world.releases["a/nueva"] = world.release(9, "v1", System.currentTimeMillis(), "nueva-arm64-v8a.apk", "nueva-x86.apk")
         later(); sync(Trigger.PERIODIC); assertEquals(2, dao.freshApks(day).first()); val kinds = dao.newsSince(0).filter { "APK" in it.type }.associate { it.title to it.type }; log("RADAR SIMULADO APK: $kinds"); assertEquals("FOUND_APK", kinds["a/antigua v1"]); assertEquals("NEW_APK", kinds["a/nueva v1"])
         val asked = world.asked.count { "/releases" in it }; later(); sync(Trigger.PERIODIC); assertEquals("no se vuelve a preguntar por lo ya revisado", asked, world.asked.count { "/releases" in it })
-        openRadar(); press("APK"); assertNotNull(seen(By.text("nueva-arm64-v8a.apk"), 8_000)); shot("s22-apk"); assertNotNull(look(By.text("NUEVA HOY"))); seek("Descargar desde la fuente original").click(); find("Abrir en el navegador"); shot("s22-descarga"); press("Cancelar")
+        openRadar(); section("APK"); assertNotNull(seen(By.text("nueva-arm64-v8a.apk"), 8_000)); shot("s22-apk"); assertNotNull(look(By.text("NUEVA HOY"))); seek("Descargar desde la fuente original").click(); find("Abrir en el navegador"); shot("s22-descarga"); press("Cancelar")
     }
 
     @Test fun s23_loMejorSinRepetir() = runBlocking {
@@ -632,15 +643,15 @@ class RadarDeviceTest {
         val times = linkedMapOf("guardar" to System.currentTimeMillis() - t); suspend fun time(n: String, f: suspend () -> Any?) { t = System.currentTimeMillis(); f(); times[n] = System.currentTimeMillis() - t }
         time("lista por puntos") { dao.listOnce(com.nexus.os.data.RadarList().sql()) }; time("buscar una palabra") { dao.listOnce(com.nexus.os.data.RadarList(q = listOf("keyboard", "android")).sql()) }; time("emergentes") { dao.listOnce(com.nexus.os.data.RadarList(bornAfter = now - 604_800_000L, sort = com.nexus.os.data.RadarSort.EMERGING).sql()) }
         time("búsqueda con palabras normales") { graph.radar.local(com.nexus.os.core.radar.Ask.parse("teclados con inteligencia artificial")) }; time("Top 10") { graph.radar.top(com.nexus.os.core.radar.TopKind.WEEK) }
-        System.gc(); val mem = Debug.getPss(); openRadar(); press("Más"); press("Recién publicados"); Thread.sleep(1_500); val list = System.currentTimeMillis(); repeat(12) { device.swipe(device.displayWidth / 2, device.displayHeight * 8 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 6) }
+        System.gc(); val mem = Debug.getPss(); openRadar(); section("Recién publicados"); Thread.sleep(1_500); val list = System.currentTimeMillis(); repeat(12) { device.swipe(device.displayWidth / 2, device.displayHeight * 8 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 6) }
         log("RADAR CONSUMO 10000 proyectos: $times ms; 12 desplazamientos ${System.currentTimeMillis() - list} ms; memoria ${mem / 1024}→${Debug.getPss() / 1024} MB; base ${context.getDatabasePath("nexus.db").length() / 1024} KB"); shot("s25-diez-mil")
         assertTrue("$times", times.filterKeys { it != "guardar" }.values.all { it < 6_000 }); assertTrue(Debug.getPss() < 700_000)
     }
 
     @Test fun s26_nexusLabYPerfil() = runBlocking {
         agent(); world.add(62, "c/ocr", "Offline OCR library, android app included", stars = 5); warm(); graph.radarSettings.update { it.copy(learning = true) }; graph.radar.mark(dao.repo("GITHUB", "62")!!.id, Mark.LIKE)
-        openRadar(); press("NEXUS LAB"); assertNotNull(seen(By.text("ocr"), 8_000)); shot("s26-lab"); press("GENERAR INSTRUCCIÓN PARA CLAUDE CODE"); find("Instrucción para Claude Code", 20_000); shot("s26-instruccion"); press("Cerrar")
-        press("Más"); seek("Mi perfil de intereses").click(); Thread.sleep(800); shot("s26-perfil"); val t = graph.radarProfile(); assertTrue(t, "c/ocr" in t && "\"peso\"" in t); assertFalse("ou-clave" in t)
+        openRadar(); section("NEXUS LAB"); assertNotNull(seen(By.text("ocr"), 8_000)); shot("s26-lab"); press("GENERAR INSTRUCCIÓN PARA CLAUDE CODE"); find("Instrucción para Claude Code", 20_000); shot("s26-instruccion"); press("Cerrar")
+        section("Mi perfil de intereses"); Thread.sleep(800); shot("s26-perfil"); val t = graph.radarProfile(); assertTrue(t, "c/ocr" in t && "\"peso\"" in t); assertFalse("ou-clave" in t)
         val b = graph.radarAnalyst.review(dao.repo("GITHUB", "60")!!.id).data; assertTrue("${b.references}", b.references.any { "c".repeat(40) in it }); assertTrue(b.brief!!.problem.isNotEmpty())
     }
 
@@ -656,6 +667,6 @@ class RadarDeviceTest {
         val f = java.io.File(context.cacheDir, "cartel.png"); val bmp = android.graphics.Bitmap.createBitmap(900, 400, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE); android.graphics.Canvas(this).drawText("Open every day from nine", 40f, 200f, android.graphics.Paint().apply { textSize = 60f; color = android.graphics.Color.BLACK }) }; f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         val pic = graph.visual.open(android.net.Uri.fromFile(f)); log("VISUAL texto leído: ${pic.text}"); assertTrue(pic.text, "every day" in pic.text)
         provider.answer = { "Un cartel con el horario." }; val plan = graph.visual.plan(pic, "¿Qué dice?", image = false); assertTrue("calcular no gasta", provider.chats.isEmpty()); assertFalse(plan.image); graph.visual.ask(plan); assertFalse("solo viaja el texto", "image_url" in provider.chats.single())
-        shell("am start -W -n com.nexus.os/.MainActivity"); press("Rutinas"); press("Asistente visual"); find("Hacer foto"); shot("s28-visual")
+        shell("am start -W -n com.nexus.os/.MainActivity"); press("Más"); press("Rutinas"); seek("Asistente visual").click(); find("Hacer foto"); shot("s28-visual")
     }
 }
