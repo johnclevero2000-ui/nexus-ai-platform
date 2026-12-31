@@ -208,6 +208,8 @@ class DeviceTest {
 
     @Test fun a6_abreAplicacionesYSeDesplaza() {
         shell("input keyevent 3")
+        // La prueba anterior deja un campo de contraseña a la vista: se espera a que el inicio lo tape.
+        for (i in 1..50) { if (device.currentPackageName?.startsWith("com.nexus.os") != true) break; Thread.sleep(200) }; Thread.sleep(800)
         var scrolled = false
         provider.answer = { body ->
             val s = prompt(body)

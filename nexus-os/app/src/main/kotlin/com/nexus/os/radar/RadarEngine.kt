@@ -581,10 +581,12 @@ class RadarEngine(
     /** Las listas de «Lo mejor para ti». La de hoy se rehace con lo nuevo; las de días anteriores sirven para no repetir. */
     suspend fun top(kind: TopKind): List<Pair<RadarRepository, String>> = withContext(Dispatchers.Default) {
         val t = now(); val day = com.nexus.os.ai.AiEngine.startOfDay()
-        val since = when (kind) { TopKind.DAY -> day; TopKind.H24 -> t - RadarFilter.DAY; TopKind.WEEK -> t - 7 * RadarFilter.DAY; else -> t - 60 * RadarFilter.DAY }
+        // De madrugada «hoy» estaría vacío: cuenta también lo de las últimas seis horas.
+        val today = minOf(day, t - RadarFilter.DAY / 4)
+        val since = when (kind) { TopKind.DAY -> today; TopKind.H24 -> t - RadarFilter.DAY; TopKind.WEEK -> t - 7 * RadarFilter.DAY; else -> t - 60 * RadarFilter.DAY }
         val rows = dao.candidates(since, 1_500); val models = rows.filter { it.source == SourceId.HUGGING_FACE.name }.map { it.id }.toSet()
         val taste = if (settings.value.learning) dao.preferences().associate { it.trait to it.weight } else emptyMap()
-        val picks = TopTen.choose(kind, rows.map { Candidate(it.id, it.project(), it.score, it.firstSeen, it.hasApk, it.lightOf, it.momentum, it.latestAt, it.id in models) }, dao.shown(kind.name, day, day - 7 * RadarFilter.DAY).associate { it.repoId to it.n }, t, day, taste)
+        val picks = TopTen.choose(kind, rows.map { Candidate(it.id, it.project(), it.score, it.firstSeen, it.hasApk, it.lightOf, it.momentum, it.latestAt, it.id in models) }, dao.shown(kind.name, day, day - 7 * RadarFilter.DAY).associate { it.repoId to it.n }, t, today, taste)
         dao.clearTop(kind.name, day); dao.insert(picks.mapIndexed { i, p -> com.nexus.os.data.RadarTop(kind.name, day, i, p.id, p.why) })
         val by = rows.associateBy { it.id }
         picks.mapNotNull { p -> by[p.id]?.let { it to p.why } }

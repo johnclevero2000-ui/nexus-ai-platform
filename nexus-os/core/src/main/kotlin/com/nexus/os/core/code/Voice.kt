@@ -44,7 +44,8 @@ object CodeOrders {
             // «Crea una aplicación de…» es programar; «haz una página de notas» también. «Crea una nota» no llega aquí.
             return CodeOrder.Create(kind(m.groupValues[1], m.groupValues[2]), raw.trim()) }
         Regex("^(?:agregale|agrega|anade|implementa|mejora|corrige|arregla|cambia) .*\\b(?:a |de |en |del )(?:nexus(?: os)?|mi radar|agente visual|tu codigo|tu propi[oa] \\w+)\\b").find(t)?.let { return CodeOrder.Improve(raw.trim()) }
-        if (!code) return null
+        // «Este repositorio», «estos proyectos» o «me conviene» hablan de lo que se ve en el Radar.
+        if (!code || Regex("\\b(?:este|ese|estos|esos) (?:\\w+ )?(?:repositorios?|repos?|proyectos?)\\b|\\bconviene\\b").containsMatchIn(t)) return null
         return when {
             Regex("^(?:explica|explicame|que hace|ensename como funciona)\\b").containsMatchIn(t) -> CodeOrder.Task(CodeMode.LEARN, raw.trim())
             Regex("^(?:corrige|arregla|soluciona|repara|depura)\\b").containsMatchIn(t) -> CodeOrder.Task(CodeMode.DEBUG, raw.trim())

@@ -4,6 +4,7 @@
 
 | Error | Cómo se detectó | Solución |
 |---|---|---|
+| «Los mejores proyectos de hoy» salía vacío de madrugada | Android emulado, pasada la medianoche | «Hoy» incluye las últimas seis horas |
 | CODE no abría la sección pedida por voz o desde el Radar | Android emulado | La orden se atiende fuera del efecto que la vaciaba |
 | Instalar un paquete en Termux podía esperar para siempre una respuesta invisible | Termux auténtico | Se instala sin preguntas y conservando la configuración |
 | Con Termux pero sin Node, las pruebas de JavaScript fallaban | Android emulado | Corren en el teléfono |
