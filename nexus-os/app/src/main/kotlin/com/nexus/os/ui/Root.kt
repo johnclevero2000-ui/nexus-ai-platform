@@ -82,9 +82,10 @@ fun NexusRoot(graph: AppGraph) {
             )
         },
         bottomBar = {
-            // Son siete: con la letra del sistema muy grande, los nombres se cortarían.
+            // Son siete: en pantallas estrechas o con la letra del sistema grande, los nombres se cortarían.
+            val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 420
             val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale; val base = androidx.compose.material3.MaterialTheme.typography.labelSmall
-            val small = if (scale > 1f) base.copy(fontSize = base.fontSize / scale, letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified) else base
+            val small = if (scale > 1f || narrow) base.copy(fontSize = base.fontSize * ((if (narrow) 0.9f else 1f) / maxOf(scale, 1f)), letterSpacing = 0.sp) else base
             NavigationBar(containerColor = Panel) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
