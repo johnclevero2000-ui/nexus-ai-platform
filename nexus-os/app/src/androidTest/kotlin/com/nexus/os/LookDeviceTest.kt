@@ -110,7 +110,7 @@ class LookDeviceTest {
     }
 
     @Test fun v03_navegarSinPerderNada(): Unit = runBlocking {
-        home(); val bar = listOf("Inicio", "Radar", "Code", "Ajustes", "Más").map { find(it).visibleBounds }; val step = device.displayWidth / 5; bar.forEachIndexed { i, b -> assertEquals("columna $i", step * i + step / 2, b.centerX(), 12) }
+        home(); val bar = listOf("Inicio", "Radar", "Code", "Ajustes", "Más").map { find(it).visibleBounds }; val step = device.displayWidth / 5; bar.forEachIndexed { i, b -> assertTrue("columna $i: ${b.centerX()}", kotlin.math.abs(step * i + step / 2 - b.centerX()) < 12) }
         find("Escribe o habla").click(); Thread.sleep(500); shell("input text borrador"); Thread.sleep(700); find("borrador"); assertTrue("el cuadro queda a la vista con el teclado", find("borrador").visibleBounds.bottom < device.displayHeight); shell("input keyevent 111"); Thread.sleep(400)
         (seen(By.textContains("Agentes")) ?: lost("sin Agentes")).click(); find("Especialistas"); device.pressBack(); find("borrador"); shot("v03-borrador")
         press("Radar"); find("Buscar ahora"); more("Historial"); find("Chats"); desc("Volver").click(); assertNotNull("vuelve al Radar, de donde venía", seen(By.text("Buscar ahora")))

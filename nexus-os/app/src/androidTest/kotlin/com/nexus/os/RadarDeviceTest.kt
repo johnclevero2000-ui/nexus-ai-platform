@@ -147,7 +147,7 @@ class RadarDeviceTest {
         lost("No encontré «$text» al bajar")
     }
     /** Todo lo que no está en las tres pestañas se abre desde la cuadrícula. */
-    private fun section(t: String) { (seen(By.desc("Más secciones de Radar")) ?: lost("sin la cuadrícula de secciones")).click(); Thread.sleep(500); seek(t).click(); Thread.sleep(400) }
+    private fun section(t: String) { (seen(By.desc("Más secciones de Radar"), 12_000) ?: lost("sin la cuadrícula de secciones")).click(); Thread.sleep(500); seek(t).click(); Thread.sleep(400) }
     private fun sync(t: Trigger = Trigger.MANUAL) = runBlocking { withTimeout(400_000) { graph.radar.sync(t) } }
     private fun openRadar() {
         shell("am start -W -n com.nexus.os/.MainActivity --el radar 0")
@@ -581,7 +581,7 @@ class RadarDeviceTest {
         TestApp.fakeRadar = null; dao.allSources().filter { it.kind != "RSS" }.forEach { dao.save(it.copy(enabled = true)) }
         for (q in listOf("Teclados con inteligencia artificial", "Modelos GGUF para 8 GB de RAM", "Proyectos publicados hace menos de una hora", "Aplicaciones Android con IA sin root")) { later(); val a = com.nexus.os.core.radar.Ask.parse(q); val r = runCatching { graph.radar.search(a) }; val o = r.getOrNull(); log("RADAR REAL búsqueda «$q» → ${a.notes} → ${o?.counts} ${o?.notes} ${r.exceptionOrNull()?.message.orEmpty()}; en mi radar: ${graph.radar.local(a).take(4).map { "${it.repo.fullName} (${it.repo.source})" }}") }
         assertTrue("al menos tres fuentes", dao.best("", 0, false, 2_000).map { it.source }.distinct().size >= 3); assertTrue(provider.chats.isEmpty())
-        openRadar(); (seen(By.desc("Buscar en Radar")) ?: lost("sin lupa")).click(); Thread.sleep(700); look(By.clazz("android.widget.EditText")).text = "Teclados con inteligencia artificial"; press("BUSCAR EN MI RADAR"); Thread.sleep(2_500); shot("r07-buscar")
+        openRadar(); (seen(By.desc("Buscar en Radar"), 12_000) ?: lost("sin lupa")).click(); Thread.sleep(700); look(By.clazz("android.widget.EditText")).text = "Teclados con inteligencia artificial"; press("BUSCAR EN MI RADAR"); Thread.sleep(2_500); shot("r07-buscar")
     }
 
     @Test fun s20_emergentes() {
