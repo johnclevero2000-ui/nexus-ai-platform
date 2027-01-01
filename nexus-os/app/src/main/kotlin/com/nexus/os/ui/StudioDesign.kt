@@ -203,7 +203,7 @@ private fun DesignView(ui: CodeUi, p: CodeProject, page: String, html: String, s
 /** Lo único que se ejecuta al diseñar: avisar de qué se tocó y dibujar el borde. Va antes que la página, y la política solo deja correr lo que lleva la marca. */
 private fun script(token: String) = "<!DOCTYPE html><style>[data-nx-on]{outline:3px solid #FF5361!important;outline-offset:2px}[hidden][data-nx-$token]:not(.carrito){display:revert!important;opacity:.6}</style><script nonce=\"$token\">(function(){var T='$token',A='data-nx-'+T,on=null;function say(o){console.log(T+JSON.stringify(o))}" +
     "window.nxSel=function(i){if(on)on.removeAttribute('data-nx-on');on=i<0?null:document.querySelector('['+A+'=\"'+i+'\"]');if(on){on.setAttribute('data-nx-on','');see()}};" +
-    "function see(){if(!on)return;var r=on.getBoundingClientRect();if(r.bottom<30||r.top>innerHeight-40)on.scrollIntoView({block:'center'})}addEventListener('resize',see);" +
+    "function see(){if(!on)return;var r=on.getBoundingClientRect();if(r.bottom<30||r.top>innerHeight-40||r.top<110&&r.height<innerHeight-130)on.scrollIntoView({block:'center'})}addEventListener('resize',see);" +
     "document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('details').forEach(function(d){d.open=true});say({ready:1})});" +
     "document.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();var n=e.target&&e.target.closest?e.target.closest('['+A+']'):null;say({i:n?Number(n.getAttribute(A)):-1})},true);" +
     "['submit','mousedown','focusin','contextmenu'].forEach(function(k){document.addEventListener(k,function(e){e.preventDefault();if(k==='focusin'&&e.target.blur)e.target.blur()},true)})})()</script>"
@@ -212,7 +212,8 @@ private fun script(token: String) = "<!DOCTYPE html><style>[data-nx-on]{outline:
 private fun ElementPanel(n: HtmlNode, st: DesignState, doc: HtmlDoc, free: Boolean, close: () -> Unit, go: (Int?) -> Unit, save: () -> Unit, move: (Int) -> Unit, copy: () -> Unit, delete: () -> Unit, photo: () -> Unit, style: (String, String?) -> Unit, ask: () -> Unit) {
     val fields = remember(n) { HtmlEdit.fields(n) }; val up = generateSequence(n.parent) { it.parent }.filter(HtmlEdit::editable).toList(); val height = LocalConfiguration.current.screenHeightDp
     Column(Modifier.fillMaxWidth().heightIn(max = (height * 0.44f).dp).background(Panel).border(1.dp, Line)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(HtmlEdit.label(n), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+        val narrow = tight(); if (narrow) Text(HtmlEdit.label(n), Modifier.padding(start = 16.dp, top = 6.dp), fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(if (narrow) "" else HtmlEdit.label(n), Modifier.weight(1f), fontWeight = FontWeight.Bold)
             IconButton(enabled = free && HtmlEdit.canMove(n, -1), onClick = { move(-1) }) { Icon(Icons.Rounded.ArrowUpward, "Mover antes") }; IconButton(enabled = free && HtmlEdit.canMove(n, 1), onClick = { move(1) }) { Icon(Icons.Rounded.ArrowDownward, "Mover después") }
             IconButton(enabled = free && n.closed, onClick = copy) { Icon(Icons.Rounded.ContentCopy, "Duplicar") }; IconButton(enabled = free && n.closed, onClick = delete) { Icon(Icons.Rounded.Delete, "Quitar") }; IconButton(onClick = close) { Icon(Icons.Rounded.Close, "Cerrar") } }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
