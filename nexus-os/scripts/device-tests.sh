@@ -71,6 +71,8 @@ fi
 # Se guarda ahora: el reinicio del final borra el registro.
 adb logcat -d > "$out/logcat.txt"
 grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
+# Un cierre sin excepción de Kotlin deja su rastro aquí: fallo nativo o falta de memoria.
+grep -E 'Fatal signal|F/DEBUG|F DEBUG|F/libc|F/chromium|F chromium|Process com\.nexus\.os.*(died|killed)|[kK]illing .*com\.nexus\.os|lowmemorykiller.*nexus|Force stopping com\.nexus\.os' "$out/logcat.txt" | head -80 || true
 # Con los avisos ocultos, un bloqueo de NEXUS pasaría sin verse: aquí cuenta como fallo.
 if grep -E 'ANR in com\.nexus\.os( |$)' "$out/logcat.txt"; then echo "BLOQUEO de NEXUS durante las pruebas"; bloqueo=1; fi
 # Un fallo de fondo ya no cierra la aplicación, pero sigue siendo un fallo: aquí no se deja pasar. El de la prueba w09 es a propósito.

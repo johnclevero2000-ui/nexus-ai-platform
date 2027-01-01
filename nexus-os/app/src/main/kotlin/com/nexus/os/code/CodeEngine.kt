@@ -188,7 +188,9 @@ class CodeEngine(
     suspend fun botSpec(p: CodeProject): BotSpec? = withContext(Dispatchers.IO) { projects.of(p.id).workspace.textOrNull(Bots.MANIFEST)?.let(Bots::read) }
     /** Qué cambiaría al reconfigurarlo. No escribe. */
     suspend fun botUpdate(p: CodeProject, s: BotSpec): Bots.Update = withContext(Dispatchers.IO) { val w = projects.of(p.id).workspace; Bots.update(s) { if (w.exists(it)) w.text(it) else null } }
-    suspend fun installBot(p: CodeProject): String { termux.ready()?.let { throw CodeException(it) }; termux.send(p.id, projects.of(p.id).workspace, projects.exclusions(p)); return termux.install(p.id, Templates.slug(p.name)).also { log.add(EventLog.CODE, "Bot copiado a Termux: ${p.name}") } }
+    /** Su carpeta en Termux. Lleva el número del proyecto: dos bots con el mismo nombre no comparten claves ni sesión. */
+    fun botFolder(p: CodeProject) = "${Templates.slug(p.name)}-${p.id}"
+    suspend fun installBot(p: CodeProject): String { termux.ready()?.let { throw CodeException(it) }; termux.send(p.id, projects.of(p.id).workspace, projects.exclusions(p)); return termux.install(p.id, botFolder(p)).also { log.add(EventLog.CODE, "Bot copiado a Termux: ${p.name}") } }
 
     // --- Herramientas ---
 
