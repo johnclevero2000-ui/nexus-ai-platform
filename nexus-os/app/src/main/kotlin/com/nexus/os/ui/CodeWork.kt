@@ -1,5 +1,6 @@
 package com.nexus.os.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -37,7 +39,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,8 +71,10 @@ import com.nexus.os.core.terminal.Risk
 import com.nexus.os.core.util.clip
 import com.nexus.os.data.CodeProject
 import com.nexus.os.data.CodeTask
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Added = Good; private val Amber2 = Warn
 
@@ -110,10 +117,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.taskItems(ui: CodeUi,
         if (s.pending.isNotEmpty()) Hint("Pendiente:\n" + s.pending.joinToString("\n") { "• $it" }, Amber2)
         Hint("${s.tokensIn} tokens leídos y ${s.tokensOut} escritos en ${s.calls} consultas · " + (if (s.unpriced) "coste desconocido" else AiEngine.usd(s.costUsd)) + (s.saved?.let { "\nContexto: ${(it * 100).toInt()} % menos que enviar el proyecto entero en cada consulta" } ?: ""))
         if (s.tainted) Hint("Este proyecto trae texto que intenta dar órdenes a la IA. Se ignoró, y cada acción te pide permiso.", Alert)
-        if (!running) { val context = LocalContext.current; Wrap { if (s.status == TaskStatus.CANCELLED || s.status == TaskStatus.ERROR) Button(onClick = resume) { Text("Continuar tarea") }; if (s.changed.isNotEmpty()) OutlinedButton(onClick = { ui.section = CodeSection.CHANGES }) { Text("Revisar cambios") }; OutlinedButton(onClick = { copy(context, TaskReport.text(s)); ui.say("Informe copiado") }) { Text("Copiar informe") }; OutlinedButton(onClick = { ui.goal = s.goal; ui.mode = s.mode }) { Text("Usar de nuevo") } } }
+        val page = if (running || s.changed.isEmpty()) null else rememberPage(ui, t.projectId, s.changed)
+        if (page != null) PagePicture(ui, t.id, page)
+        if (!running) { val context = LocalContext.current; Wrap { if (s.status == TaskStatus.CANCELLED || s.status == TaskStatus.ERROR) Button(onClick = resume) { Text("Continuar tarea") }; if (page != null) Button(onClick = { ui.show(page) }) { Text("Ver página") }; if (s.changed.isNotEmpty()) OutlinedButton(onClick = { ui.section = CodeSection.CHANGES }) { Text("Revisar cambios") }; OutlinedButton(onClick = { copy(context, TaskReport.text(s)); ui.say("Informe copiado") }) { Text("Copiar informe") }; OutlinedButton(onClick = { ui.goal = s.goal; ui.mode = s.mode }) { Text("Usar de nuevo") } } }
     } }
     if (s.plan.isNotEmpty()) item(key = "plan") { NexusCard { Text("Plan", fontWeight = FontWeight.Bold); s.plan.forEachIndexed { i, x -> Text("${i + 1}. $x") } } }
     if (s.steps.isNotEmpty()) { item(key = "pasos") { SectionTitle("Qué ha hecho") }; items(s.steps.reversed().take(60)) { x -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (x.ok) "✓" else "✗", color = if (x.ok) Good else Alert); Column { Text(x.action, style = MaterialTheme.typography.bodyMedium); if (x.evidence.isNotEmpty()) Text(x.evidence, color = Mist, style = MaterialTheme.typography.bodySmall) } } } }
+}
+
+/** Cómo se veía la página al terminar la tarea. Es una imagen: enseñarla no ejecuta nada. */
+@Composable
+private fun PagePicture(ui: CodeUi, task: Long, page: String) {
+    val picture by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, task) { value = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(ui.engine.sandbox.picture(task).path)?.asImageBitmap() }.getOrNull() } }
+    picture?.let { Hint("Así quedó al terminar"); Image(it, "Abrir la página $page", Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(RoundedCornerShape(14.dp)).clickable { ui.show(page) }, alignment = Alignment.TopCenter, contentScale = ContentScale.Crop) }
 }
 
 /** Autorizar, a la vista de lo que va a pasar. Se puede aprobar por partes, corregir a mano o pedir otra cosa. */

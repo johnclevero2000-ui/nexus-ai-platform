@@ -233,6 +233,8 @@ class CodeTest {
         override suspend fun mkdir(path: String) = w.mkdir(path)
         override suspend fun save(s: TaskState) { saved += TaskCodec.decode(TaskCodec.encode(s))!!.also { assertEquals(s, it) } }
         override suspend fun ready() = Unit
+        val views = ArrayDeque<Look?>(); var looked = 0
+        override suspend fun look(changed: Set<String>): Look? { looked++; return views.removeFirstOrNull() }
         var better: String? = null; var raised = 0
         override suspend fun stronger(messages: List<ChatMessage>, maxTokens: Int, leftUsd: Double): String? { raised++; return better }
     }
@@ -243,6 +245,29 @@ class CodeTest {
         val x = World(shop(), mutableListOf(fix, "{\"done\":{\"summary\":\"Corregido\"}}")); val s = go(x, "corrige con_igv en precios")
         assertEquals(TaskStatus.DONE, s.status); assertEquals(setOf("src/precios.py"), s.changed); assertTrue("(1.0 + IGV)" in x.w.text("src/precios.py")); assertEquals(2, x.asked.size); assertTrue(x.asked[0] is Approval.Changes); assertTrue(s.pending.isEmpty()); assertTrue(s.steps.any { it.action == "run_tests" && it.evidence == "código 0" })
         val r = TaskReport.text(s); assertTrue(r, "✓ run_tests: código 0" in r && "src/precios.py" in r); assertTrue(x.sent[0].none { "supersecreta" in it.text }); assertTrue(s.costUsd > 0 && s.calls == 2)
+    }
+
+    @Test fun laPaginaSeAbreAlTerminar() {
+        val page = "{\"actions\":[{\"tool\":\"create_file\",\"path\":\"index.html\",\"content\":\"<h1>Hola</h1>\\n\"}]}"; val done = "{\"done\":{\"summary\":\"Hecha\"}}"; val bad = Look("index.html", listOf("Uncaught ReferenceError: x is not defined (app.js:3)"))
+        // Sin errores: se dice lo que se comprobó y lo que no.
+        var x = World(shop(), mutableListOf(page, done)).apply { views += Look("index.html", emptyList()) }; var s = go(x, "crea la página"); assertEquals(TaskStatus.DONE, s.status); assertEquals(1, x.looked); assertTrue(s.pending.toString(), s.pending.single().startsWith("La página se abre sin errores")); assertTrue("✓ Vista previa: index.html se abrió sin errores" in TaskReport.text(s))
+        // Con errores: vuelven al modelo una sola vez, y lo que quede se cuenta.
+        x = World(shop(), mutableListOf(page, done, done)).apply { views += bad; views += bad }; s = go(x, "crea la página"); assertEquals(TaskStatus.DONE, s.status); assertEquals(3, s.calls); assertEquals(2, x.looked); assertTrue("x is not defined" in x.sent[2].last().text); assertTrue(s.pending.any { "dio errores" in it })
+        // Si dependía de internet, no se pide arreglar lo que quizá no está roto.
+        x = World(shop(), mutableListOf(page, done)).apply { views += bad.copy(outside = listOf("cdn.ejemplo.com")) }; s = go(x, "crea la página"); assertEquals(2, s.calls); assertTrue(s.pending.any { "cdn.ejemplo.com" in it })
+        // Sin margen de gasto tampoco se insiste.
+        x = World(shop(), mutableListOf(page, done), cost = 0.016).apply { views += bad }; s = go(x, "crea la página"); assertEquals(s.problem, TaskStatus.DONE, s.status); assertEquals(2, s.calls)
+        // Sin página, todo sigue igual.
+        x = World(shop(), mutableListOf(page, done)); s = go(x, "crea la página"); assertTrue(s.pending.any { "no se han probado" in it })
+    }
+
+    @Test fun quePaginaCorresponde() {
+        val f = listOf("index.html", "css/a.css", "js/app.js", "docs/index.html", "docs/img/foto.png", "src/main.py", "otra.html", "package.json")
+        assertEquals("index.html", WebPages.of(f, listOf("js/app.js"))); assertEquals("docs/index.html", WebPages.of(f, listOf("docs/img/foto.png"))); assertEquals("otra.html", WebPages.of(f, listOf("css/a.css", "otra.html"))); assertEquals("index.html", WebPages.of(f, listOf("otra.html", "index.html")))
+        assertNull(WebPages.of(f, listOf("src/main.py", "package.json"))); assertNull(WebPages.of(listOf("src/main.py"), listOf("a.css"))); assertEquals("index.html", WebPages.main(f)); assertEquals("web/index.html", WebPages.main(listOf("a.html", "web/index.html"))); assertNull(WebPages.main(listOf("a.py")))
+        assertTrue(WebPages.needsBuild("<script type=\"module\" src=\"/src/main.tsx\"></script>")); assertFalse(WebPages.needsBuild("<script src=\"app.js\"></script>"))
+        for (o in listOf("Muéstrame la página web", "abre la vista previa", "ver página", "¿Cómo quedó mi página?", "quiero ver la página de mi proyecto")) assertEquals(o, CodeOrder.See, CodeOrders.parse(o))
+        for (o in listOf("resume esta página", "abre la página de BBC", "muéstrame las noticias", "abre una página nueva en Chrome")) assertFalse(o, CodeOrders.parse(o) == CodeOrder.See)
     }
 
     @Test fun noSeDeclaraProbadoLoQueNoSeProbo() {

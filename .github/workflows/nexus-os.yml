@@ -154,7 +154,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIN: ${{ contains(github.event.head_commit.message, '[release]') && 'com.nexus.os.LookDeviceTest' || '' }}
-          SOLO: ${{ matrix.parte == 'diseño' && 'com.nexus.os.LookDeviceTest' || contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.AuditDeviceTest,com.nexus.os.LookDeviceTest,com.nexus.os.DeviceTest#c4_rutina,com.nexus.os.DeviceTest#h1_copiaDeSeguridad,com.nexus.os.RadarDeviceTest#s15_resumenPorPlantilla' || '' }}
+          SOLO: ${{ matrix.parte == 'diseño' && 'com.nexus.os.LookDeviceTest' || contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.CodeDeviceTest#x02_vistaPreviaAislada,com.nexus.os.CodeDeviceTest#x03_javascriptSinInternet,com.nexus.os.CodeDeviceTest#x04_parcheEnKotlinConAprobacionEnPantalla,com.nexus.os.CodeDeviceTest#x15_ordenesPorVozYTexto,com.nexus.os.CodeDeviceTest#x16_recorridoPorTodasLasSecciones,com.nexus.os.CodeDeviceTest#x18_verLaPaginaAlTerminar,com.nexus.os.AuditDeviceTest' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis

@@ -347,7 +347,7 @@ class CodeDeviceTest {
     @Test fun x15_ordenesPorVozYTexto(): Unit = runBlocking {
         suspend fun say(t: String) = graph.codeTools.run(CodeOrders.parse(t) ?: error("no entendió «$t»"))
         assertTrue("no tienes proyectos" in say("muéstrame los cambios").text); assertTrue(say("crea una aplicación para controlar las ventas de mi negocio").ok); val p = dao.allProjects().single(); graph.codeGo.value = null
-        assertTrue("No hay cambios" in say("muéstrame los cambios").text); assertTrue(say("ejecuta las pruebas").ok); assertTrue("GitHub" in say("compila la aplicación").text); assertTrue(say("abre mi proyecto ${p.name}").ok); graph.codeGo.value = null; assertTrue("preparar o abrir no gasta", provider.chats.isEmpty())
+        assertTrue("No hay cambios" in say("muéstrame los cambios").text); assertTrue(say("ejecuta las pruebas").ok); assertTrue("ninguna página web" in say("muéstrame la página").text); assertTrue("GitHub" in say("compila la aplicación").text); assertTrue(say("abre mi proyecto ${p.name}").ok); graph.codeGo.value = null; assertTrue("preparar o abrir no gasta", provider.chats.isEmpty())
         for (t in listOf("abre youtube", "pon una alarma a las 7", "busca noticias de Moquegua", "abre el radar", "qué hora es")) assertNull(t, CodeOrders.parse(t))
             }
 
@@ -365,5 +365,36 @@ class CodeDeviceTest {
         val g = FakeGit(); g.commit("main", mapOf("main.py" to "print(1)\n", "requirements.txt" to "flask\n", "LICENSE" to "MIT")); graph.secrets.setCodeToken("github_pat_de_prueba_1234567890"); TestApp.fakeGitHub = { m, u, h, b -> g.answer(m, u, h, b) }
         val mine = projects.create(ProjectKind.PYTHON, "Mío"); val row = com.nexus.os.data.RadarRepository(source = "GITHUB", externalId = "1", canonical = "github.com/ana/tienda", fullName = "ana/tienda", owner = "ana", name = "tienda", description = "x", url = "https://github.com/ana/tienda", homepage = "", language = "Python", license = "MIT", topics = "", stars = 1, forks = 0, createdAt = 1, pushedAt = 1, archived = false, fork = false, branch = "main", sizeKb = 1, categories = "", radars = "", search = "", score = 0, compat = "YES", isNew = false, firstSeen = 1, lastSeen = 1)
         val said = com.nexus.os.ui.compareWithActive(graph, row); log("CODE SIMULADO comparar: $said"); assertTrue("flask" in said && "Licencia: MIT" in said); assertEquals("sigue abierto el mío", mine.id, graph.codeSettings.value.active); assertTrue(provider.chats.isEmpty())
+    }
+
+    /** El catálogo de la petición real: la página se abre sola al terminar, el agente corrige el error que da y queda a un toque. */
+    @Test fun x18_verLaPaginaAlTerminar(): Unit = runBlocking {
+        suspend fun run(p: com.nexus.os.data.CodeProject, goal: String): Pair<Long, com.nexus.os.core.code.TaskState> { val id = code.start(p, goal, CodeMode.AGENT); return withTimeout(120_000) { while (true) { code.pending.value?.let { code.answer(Decision(true)) }; val s = TaskCodec.decode(dao.task(id)!!.json)!!; if (s.finished && !code.live.value.running) return@withTimeout id to s; delay(60) }; error("") } }
+        fun file(path: String, text: String) = JSONObject().put("tool", "create_file").put("path", path).put("content", text)
+        fun act(vararg x: JSONObject) = JSONObject().put("actions", JSONArray(x.toList())).toString()
+        val done = """{"done":{"summary":"Catálogo de productos con buscador y carrito"}}"""
+        val html = "<!DOCTYPE html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Catálogo</title><link rel=\"stylesheet\" href=\"estilo.css\"></head>\n<body><header><h1>Mi tienda</h1><p id=\"total\">Carrito: 0</p></header><main id=\"lista\"></main><script src=\"app.js\"></script></body></html>\n"
+        val css = "body{margin:0;font-family:sans-serif;background:#f6f3ee;color:#222}\nheader{background:#7a1020;color:#fff;padding:16px}\nmain{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:12px}\n.p{background:#fff;border-radius:12px;padding:14px}\n.p b{display:block;height:70px;border-radius:8px;margin-bottom:8px}\nbutton{background:#7a1020;color:#fff;border:0;border-radius:8px;padding:10px;width:100%}\n"
+        val js = "const productos = [['Café', 18, '#8b5a2b'], ['Aceitunas', 12, '#6b7d3a'], ['Pisco', 45, '#d9c27a'], ['Palta', 9, '#3f7d4e'], ['Queso', 22, '#e8b54a'], ['Miel', 25, '#c9791a']];\nlet total = 0;\ndocument.getElementById('lista').innerHTML = PRODUCTOS.map((p, i) => `<div class=\"p\"><b style=\"background:\${p[2]}\"></b>\${p[0]}<br>S/ \${p[1]}<button onclick=\"agregar(\${i})\">Agregar</button></div>`).join('');\nfunction agregar(i) { total += productos[i][1]; document.getElementById('total').textContent = 'Carrito: S/ ' + total; }\n"
+        val p = projects.create(ProjectKind.WEB, "Mi catálogo")
+        answers += listOf(act(file("catalogo/index.html", html), file("catalogo/estilo.css", css), file("catalogo/app.js", js)), done, act(JSONObject().put("tool", "propose_patch").put("path", "catalogo/app.js").put("edits", JSONArray(listOf(JSONObject().put("find", "PRODUCTOS.map").put("replace", "productos.map"))))), done)
+        val (id, s) = run(p, "quiero que muestre un catalogo de productos"); val seen = s.steps.filter { it.action == "Vista previa" }; log("CODE SIMULADO ver página: ${s.status}, ${seen.map { it.ok.toString() + " " + it.evidence }}, pendiente ${s.pending}")
+        assertEquals(s.problem, TaskStatus.DONE, s.status); assertEquals(listOf(false, true), seen.map { it.ok }); assertTrue("el error real llega al modelo", "PRODUCTOS is not defined" in provider.chats[2]); assertEquals("catalogo/index.html se abrió sin errores", seen.last().evidence); assertEquals(4, provider.chats.size)
+        val pic = code.sandbox.picture(id); assertTrue("hay miniatura", pic.exists()); val b = android.graphics.BitmapFactory.decodeFile(pic.path); val colors = HashSet<Int>(); for (y in 0 until b.height step 8) for (x in 0 until b.width step 8) colors += b.getPixel(x, y); log("CODE REAL miniatura: ${b.width}×${b.height}, ${pic.length()} bytes, ${colors.size} colores"); assertTrue(colors.size > 8)
+
+        open(CodeSection.AGENT); seek("Ver página"); shot("x18-tarjeta"); press("Ver página"); assertNotNull(seen(By.textContains("Carrito"), 15_000)); shot("x18-pagina"); assertNull(look(By.textContains("La página dio")))
+        // La página funciona: el botón suma al carrito.
+        (seen(By.clazz("android.widget.Button").text("Agregar"), 5_000) ?: seen(By.text("Agregar"), 5_000) ?: lost("No se ve «Agregar»")).click(); assertNotNull("el carrito suma", seen(By.textContains("S/ 18"), 8_000))
+        press("Pantalla completa"); assertNotNull(seen(By.desc("Salir de pantalla completa"), 8_000)); assertNotNull(seen(By.textContains("Carrito"), 15_000)); shot("x18-completa"); press("Computadora"); Thread.sleep(2_000); shot("x18-computadora"); seen(By.desc("Salir de pantalla completa"), 8_000)!!.click(); find("Pantalla completa")
+        open(CodeSection.HOME); seek("Ver página"); shot("x18-resumen")
+
+        // Lo que falta se dice por su nombre; lo de internet se corta y se avisa; un bucle no cuelga NEXUS.
+        val w = projects.of(p.id).workspace; put(p, "falta.html" to "<!DOCTYPE html><h1>Hola</h1><img src=\"img/no.png\">", "fuera.html" to "<!DOCTYPE html><h1>Hola</h1><img src=\"https://ejemplo.com/a.png\"><script src=\"https://cdn.ejemplo.com/x.js\"></script>", "bucle.html" to "<!DOCTYPE html><h1>Hola</h1><script>setTimeout(function(){while(true){}},50)</script>")
+        val none = code.sandbox.look("falta.html", w); val out = code.sandbox.look("fuera.html", w); val at = System.currentTimeMillis(); val loop = code.sandbox.look("bucle.html", w, timeout = 6_000); val took = System.currentTimeMillis() - at; log("CODE REAL páginas: ${none.evidence()} | ${out.evidence()} | ${loop.evidence()} en $took ms")
+        assertEquals(listOf("No se encontró img/no.png"), none.errors); assertEquals(setOf("ejemplo.com", "cdn.ejemplo.com"), out.outside.toSet()); assertFalse(loop.loaded); assertTrue(took < 15_000); assertTrue("y después sigue funcionando", code.sandbox.look("catalogo/index.html", w).clean)
+        open(CodeSection.PREVIEW, CodeGo(CodeSection.PREVIEW, file = "fuera.html")); assertNotNull("avisa de lo bloqueado", seen(By.textContains("está bloqueado"), 10_000)); shot("x18-internet")
+
+        // El código traído de fuera no se abre solo: espera a que lo pidas.
+        val q = projects.create(ProjectKind.WEB, "Traída"); dao.update(dao.project(q.id)!!.copy(external = true)); answers += listOf(act(file("nota.html", "<h1>x</h1>\n")), done); val (_, e) = run(dao.project(q.id)!!, "crea nota.html"); assertTrue(e.steps.none { it.action == "Vista previa" }); assertTrue(e.pending.any { "no se han probado" in it }); open(CodeSection.AGENT); seek("Ver página")
     }
 }

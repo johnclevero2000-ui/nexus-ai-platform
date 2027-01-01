@@ -72,7 +72,7 @@ class CodeEngine(
                 projects.reindex(p); val memory = ContinuityDocs.forModel(projects.notes(p.id))
                 val end = CodeAgent(World(p, id), ToolPolicy(s.mode, p.permissionMap(), s.selected.toSet(), p.external, p.self), settings.value.limits, memory).run(s)
                 if (end.status == TaskStatus.DONE && end.changed.isNotEmpty()) projects.note(p, NoteKind.CHANGE, "${end.summary.lineSequence().firstOrNull().orEmpty().ifEmpty { end.goal }.clip(200)} (${end.changed.take(5).joinToString()})")
-                if (end.status == TaskStatus.DONE) end.pending.take(4).filter { "no se han probado" !in it }.forEach { projects.note(p, NoteKind.TASK, it) }
+                if (end.status == TaskStatus.DONE) end.pending.take(4).filter { "no se han probado" !in it && "La página se abre sin errores" !in it }.forEach { projects.note(p, NoteKind.TASK, it) }
                 if (end.status == TaskStatus.DONE && s.mode == CodeMode.DEBUG && end.changed.isNotEmpty()) projects.note(p, NoteKind.FIXED, "${end.goal.lineSequence().first().clip(150)}: ${end.summary.clip(200)}")
                 log.add(EventLog.CODE, "Tarea ${end.status.label.lowercase()}: ${end.changed.size} archivos, ${AiEngine.usd(end.costUsd)}")
             } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("NEXUS CODE", e); withContext(NonCancellable) { dao.task(id)?.let { t -> TaskCodec.decode(t.json)?.let { store(id, it.copy(status = TaskStatus.ERROR, problem = e.message ?: "Falló")) } } } }
@@ -147,6 +147,11 @@ class CodeEngine(
         override suspend fun write(changes: List<FileChange>, label: String) = projects.apply(project, changes, label)
         override suspend fun mkdir(path: String) = projects.newFolder(project, path)
         override suspend fun save(s: TaskState) { store(taskId, s); _live.value = _live.value.copy(status = s.status, costUsd = s.costUsd, steps = s.steps.size); if (!s.finished) keepAlive(true) }
+        /** La página se abre sola solo si el proyecto es tuyo: el código traído de fuera espera a que pulses «Ver página». */
+        override suspend fun look(changed: Set<String>): Look? = if (project.external || project.self) null else try {
+            val page = withContext(Dispatchers.IO) { WebPages.of(w.files().map { it.path }, changed)?.takeUnless { WebPages.needsBuild(w.textOrNull(it).orEmpty()) } }
+            page?.let { sandbox.look(it, w, sandbox.picture(taskId)) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Vista previa", e); null }
         override suspend fun execute(c: Call, state: TaskState): Outcome { dao.project(project.id)?.let { project = it }; return tool(project, c) }
     }
     private val plain = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

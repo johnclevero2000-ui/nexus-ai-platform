@@ -11,6 +11,7 @@ sealed interface CodeOrder {
     data class Create(val kind: ProjectKind, val idea: String) : CodeOrder
     data class Import(val repo: String) : CodeOrder
     data object Changes : CodeOrder
+    data object See : CodeOrder
     data object Tests : CodeOrder
     data object Build : CodeOrder
     data object Status : CodeOrder
@@ -29,6 +30,7 @@ object CodeOrders {
         fun all(r: String) = Regex("^$r$").containsMatchIn(t)
         if (all("(?:abre |ve a |ir a )?(?:nexus )?code")) return CodeOrder.Open
         if (all("(?:muestrame|ensename|ver|revisa|que) (?:los |mis )?(?:ultimos )?cambios(?: del (?:codigo|proyecto))?")) return CodeOrder.Changes
+        if (all("(?:abre|muestra|muestrame|ensename|ver|quiero ver|dejame ver|visualiza) (?:(?:la |mi )?vista previa|(?:la |mi )?pagina(?: web)?)(?: (?:de mi|del|de este) (?:proyecto|codigo))?") || all("(?:muestrame |ensename |quiero ver |ver )?como (?:quedo|se ve) (?:la |mi )pagina(?: web)?")) return CodeOrder.See
         if (all("(?:ejecuta|corre|lanza|pasa) (?:todas )?(?:las )?pruebas(?: del (?:codigo|proyecto))?")) return CodeOrder.Tests
         if (all("(?:genera|crea|compila|hazme|prepara) (?:una |la |mi )?(?:nueva )?apk(?: de prueba)?(?: del proyecto)?") || all("compila(?: (?:el|la|mi) (?:proyecto|codigo|app|aplicacion|programa))?")) return CodeOrder.Build
         if (all("(?:corrige|arregla|soluciona|repara) (?:el |los )?errore?s? de (?:la )?compilacion")) return CodeOrder.FixBuild

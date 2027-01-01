@@ -2,6 +2,8 @@ package com.nexus.os.code
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -17,14 +19,17 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.nexus.os.core.code.Exclusions
 import com.nexus.os.core.code.Lang
+import com.nexus.os.core.code.Look
 import com.nexus.os.core.code.Paths
 import com.nexus.os.core.code.Workspace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayInputStream
+import java.io.File
 
 data class ConsoleLine(val level: String, val text: String, val line: Int, val source: String)
 
@@ -37,7 +42,7 @@ object Preview {
     fun url(path: String) = "https://$HOST/" + path.split('/').joinToString("/") { android.net.Uri.encode(it) }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, files: (String) -> ByteArray?, internet: () -> Boolean, console: (ConsoleLine) -> Unit, blocked: (String) -> Unit = {}): WebView = WebView(context).apply {
+    fun create(context: Context, files: (String) -> ByteArray?, internet: () -> Boolean, console: (ConsoleLine) -> Unit, blocked: (String) -> Unit = {}, desktop: Boolean = false, gone: () -> Unit = {}, finished: () -> Unit = {}): WebView = WebView(context).apply {
         settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; setGeolocationEnabled(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; javaScriptCanOpenWindowsAutomatically = false; setSupportMultipleWindows(false); builtInZoomControls = true; displayZoomControls = false; cacheMode = WebSettings.LOAD_NO_CACHE; useWideViewPort = true; loadWithOverviewMode = true
@@ -50,15 +55,16 @@ object Preview {
                 if (r.url.scheme in setOf("data", "blob", "about")) return null
                 if (r.url.host != HOST) { if (internet() && r.url.scheme == "https") return null; blocked(r.url.host.orEmpty()); return reply(403, "Bloqueado", "text/plain", ByteArray(0)) }
                 val path = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }; val bytes = files(path) ?: return reply(404, "No existe", "text/plain", "No existe $path".toByteArray())
-                val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), if (mime(path) == "text/html" && !internet()) NO_RTC + bytes else bytes)
+                val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), if (mime(path) != "text/html") bytes else (if (internet()) ByteArray(0) else NO_RTC) + if (desktop) wide(bytes) else bytes)
                 // Los WebSocket no pasan por esta función: los corta la política de la página. WebRTC tampoco, y se quita de la página.
                 return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to policy(internet())) }
             }
-            override fun onRenderProcessGone(view: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { console(ConsoleLine("ERROR", "La página se bloqueó y se cerró", 0, "")); return true }
+            override fun onRenderProcessGone(view: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { console(ConsoleLine("ERROR", "La página se bloqueó y se cerró. Pulsa Recargar", 0, "")); gone(); return true }
+            override fun onPageFinished(view: WebView, url: String) = finished()
         }
         webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
-                if ("Content Security Policy" in m.message().orEmpty()) { Regex("'((?:https?|wss?):[^']+)'").find(m.message())?.let { console(ConsoleLine("AVISO", "Bloqueado ${it.groupValues[1].take(200)}: la vista previa no usa internet si no lo activas", m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$HOST/"))) }; return true }
+                if ("Content Security Policy" in m.message().orEmpty()) { Regex("'((?:https?|wss?):[^']+)'").find(m.message())?.let { android.net.Uri.parse(it.groupValues[1]).host?.let(blocked); console(ConsoleLine("AVISO", "Bloqueado ${it.groupValues[1].take(200)}: la vista previa no usa internet si no lo activas", m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$HOST/"))) }; return true }
                 console(ConsoleLine(when (m.messageLevel()) { ConsoleMessage.MessageLevel.ERROR -> "ERROR"; ConsoleMessage.MessageLevel.WARNING -> "AVISO"; else -> "LOG" }, m.message().orEmpty().take(4_000), m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$HOST/"))); return true }
             override fun onPermissionRequest(r: PermissionRequest) = r.deny()
             override fun onGeolocationPermissionsShowPrompt(origin: String, c: GeolocationPermissions.Callback) = c.invoke(origin, false, false)
@@ -71,6 +77,9 @@ object Preview {
 
     /** Sin salto de línea, para que los números de línea de la consola sigan siendo los del archivo. */
     private val NO_RTC = "<!DOCTYPE html><script>['RTCPeerConnection','webkitRTCPeerConnection'].forEach(function(k){try{delete window[k]}catch(e){}})</script>".toByteArray()
+    /** Como en una computadora: 1280 puntos de ancho, aunque la página pida el ancho del teléfono. */
+    private val VIEWPORT = Regex("<meta[^>]*name\\s*=\\s*[\"']?viewport[^>]*>", RegexOption.IGNORE_CASE); private const val DESK = "<meta name=viewport content='width=1280'>"
+    internal fun wide(b: ByteArray): ByteArray { val t = b.decodeToString(); return (if (VIEWPORT.containsMatchIn(t)) t.replace(VIEWPORT, DESK) else if (t.trimStart().startsWith("<!doctype", true)) t.replaceFirst(">", ">$DESK") else DESK + t).toByteArray() }
     private fun policy(net: Boolean): String { val web = if (net) " https: wss:" else ""; return "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'$web; form-action 'self'" }
 
     /** Lo que se sirve: archivos del proyecto, nunca sus claves. */
@@ -116,6 +125,36 @@ class JsSandbox(private val context: Context) {
             return if (test && n != null) JsResultText(n.groupValues[3] == "0" && n.groupValues[2] != "0" && !bad, text.ifEmpty { "(sin salida)" }, n.groupValues[2].toInt(), n.groupValues[3].toInt()) else JsResultText(end.startsWith("bien") && !bad, text.ifEmpty { "(sin salida)" })
         } finally { withContext(NonCancellable + Dispatchers.Main) { web.stopLoading(); runCatching { web.webViewRenderProcess?.terminate() }; web.destroy() } }
     }
+
+    /** Dónde se guarda la miniatura de una tarea. Es caché: si Android la borra, no se pierde nada. */
+    fun picture(task: Long) = File(File(context.cacheDir, "vistas"), "$task.jpg")
+
+    /** Abre una página del proyecto sin enseñarla, sin internet, y cuenta los errores que da. Si se pide, guarda cómo se ve en un teléfono. */
+    suspend fun look(page: String, w: Workspace, picture: File? = null, timeout: Long = 15_000): Look {
+        val errors = LinkedHashSet<String>(); val outside = LinkedHashSet<String>(); val loaded = CompletableDeferred<Unit>(); val lock = Any()
+        val d = context.resources.displayMetrics.density; val width = (360 * d).toInt(); val height = (560 * d).toInt(); var hung = true
+        val web = withContext(Dispatchers.Main) {
+            Preview.create(context, Preview.files(w), { false }, { m -> if (m.level == "ERROR" && !m.source.startsWith("http") && !m.source.endsWith("favicon.ico")) synchronized(lock) { if (errors.size < 8) errors += if (m.text.startsWith("Failed to load resource")) "No se encontró ${m.source}" else m.text.take(300) + if (m.line > 0) " (${m.source}:${m.line})" else "" } },
+                { h -> if (h.isNotEmpty() && h !in FONTS) synchronized(lock) { outside += h } }, finished = { loaded.complete(Unit) }).apply {
+                setLayerType(View.LAYER_TYPE_SOFTWARE, null); measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height); loadUrl(Preview.url(page)) }
+        }
+        try {
+            // La última respuesta confirma que la página no se quedó en un bucle.
+            val ok = withTimeoutOrNull(timeout) { loaded.await(); delay(1_200); val alive = CompletableDeferred<Unit>(); withContext(Dispatchers.Main) { web.evaluateJavascript("1") { alive.complete(Unit) } }; alive.await(); true } == true
+            hung = !ok; if (ok && picture != null) withContext(Dispatchers.Main) { shot(web, width, height) }?.let { b -> withContext(Dispatchers.IO) { save(b, picture) } }
+            return synchronized(lock) { Look(page, errors.toList(), outside.toList(), ok) }
+        } finally { withContext(NonCancellable + Dispatchers.Main) { web.stopLoading(); if (hung) runCatching { web.webViewRenderProcess?.terminate() }; web.destroy() } }
+    }
+
+    private suspend fun shot(web: WebView, width: Int, height: Int): Bitmap? {
+        val painted = CompletableDeferred<Unit>(); web.postVisualStateCallback(1, object : WebView.VisualStateCallback() { override fun onComplete(id: Long) { painted.complete(Unit) } }); withTimeoutOrNull(2_000) { painted.await() }
+        val scale = 540f / width; val b = Bitmap.createBitmap(540, (height * scale).toInt(), Bitmap.Config.ARGB_8888); Canvas(b).apply { drawColor(android.graphics.Color.WHITE); scale(scale, scale); web.draw(this) }
+        // Una imagen lisa no enseña nada: mejor ninguna.
+        val first = b.getPixel(3, 3); return b.takeIf { (3 until b.height step 9).any { y -> (3 until b.width step 9).any { x -> b.getPixel(x, y) != first } } }
+    }
+    private fun save(b: Bitmap, to: File) { to.parentFile!!.mkdirs(); to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; to.parentFile!!.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(20).forEach { it.delete() } }
+    /** Sin su letra de internet, una página se ve igual de bien. */
+    private val FONTS = setOf("fonts.googleapis.com", "fonts.gstatic.com")
 
     /** Un «require» mínimo para archivos del proyecto, con node:test y node:assert de lo más usado. */
     private fun bootstrap(path: String, token: String, test: Boolean) = """

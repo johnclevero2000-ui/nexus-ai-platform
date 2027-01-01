@@ -39,17 +39,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,8 +65,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexus.os.code.CodeSection
 import com.nexus.os.code.CodeSettings
@@ -78,6 +84,7 @@ import com.nexus.os.core.code.Paths
 import com.nexus.os.core.code.Problem
 import com.nexus.os.core.code.RunWhere
 import com.nexus.os.core.code.Symbol
+import com.nexus.os.core.code.WebPages
 import com.nexus.os.core.terminal.Review
 import com.nexus.os.data.CodeProject
 import io.github.rosemoe.sora.event.ContentChangeEvent
@@ -192,19 +199,48 @@ private fun Minimap(text: String, line: Int, go: (Int) -> Unit) {
 
 // --- Vista previa ---
 
+/** Lo que va contando la página que se está viendo. */
+private class PageState { val lines = mutableStateListOf<ConsoleLine>(); var blocked by mutableStateOf<String?>(null); var tick by mutableStateOf(0); var life by mutableStateOf(0); var gone = false
+    fun reload() { if (gone) { gone = false; life++ } else tick++ } }
+
+/** La página, en vivo. Se vuelve a cargar cuando cambia un archivo del proyecto. */
+@Composable
+private fun PageView(ui: CodeUi, p: CodeProject, path: String, st: PageState, net: Boolean, desktop: Boolean, modifier: Modifier) {
+    val version by ui.projects.version.collectAsStateWithLifecycle(); val internet = rememberUpdatedState(net)
+    key(desktop, st.life) {
+        var web by remember { mutableStateOf<WebView?>(null) }
+        LaunchedEffect(version, path, web, st.tick, net) { val w = web ?: return@LaunchedEffect; if (path.isEmpty()) return@LaunchedEffect; delay(200); st.lines.clear(); st.blocked = null; w.loadUrl(Preview.url(path)) }
+        AndroidView(modifier = modifier, onRelease = { it.stopLoading(); it.destroy() }, factory = { c -> Preview.create(c, Preview.files(ui.projects.of(p.id).workspace), { internet.value }, { l -> ui.scope.launch(Dispatchers.Main) { if (st.lines.size < 300) st.lines += l } }, { h -> ui.scope.launch(Dispatchers.Main) { if (h.isNotEmpty()) st.blocked = h } }, desktop, { st.gone = true }).also { web = it } })
+    }
+}
+
 @Composable
 internal fun PreviewPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
-    val version by ui.projects.version.collectAsStateWithLifecycle(); val pages by produceState<List<String>?>(null, p.id, version) { value = withContext(Dispatchers.IO) { ui.projects.of(p.id).workspace.files().map { it.path }.filter(Preview::visible).sortedWith(compareBy({ Paths.ext(it) !in setOf("html", "htm") }, { Paths.name(it) != "index.html" }, { it })) } }
-    val path = ui.preview.ifEmpty { pages?.firstOrNull().orEmpty() }; val lines = remember { mutableStateListOf<ConsoleLine>() }; var web by remember { mutableStateOf<WebView?>(null) }; var picking by remember { mutableStateOf(false) }; var blocked by remember { mutableStateOf<String?>(null) }; val net = remember { mutableStateOf(s.previewNet) }; net.value = s.previewNet
-    var showConsole by rememberSaveable { mutableStateOf(false) }
+    val version by ui.projects.version.collectAsStateWithLifecycle(); val pages by produceState<List<String>?>(null, p.id, version) { value = withContext(Dispatchers.IO) { val all = ui.projects.of(p.id).workspace.files().map { it.path }.filter(Preview::visible); val main = WebPages.main(all); all.sortedWith(compareBy({ it != main }, { Paths.ext(it) !in setOf("html", "htm") }, { it })) } }
+    val path = ui.preview.ifEmpty { pages?.firstOrNull().orEmpty() }; val st = remember(p.id) { PageState() }; var picking by remember { mutableStateOf(false) }
+    var showConsole by rememberSaveable { mutableStateOf(false) }; var desktop by rememberSaveable { mutableStateOf(false) }; var full by rememberSaveable { mutableStateOf(false) }; val page = Paths.ext(path) in setOf("html", "htm"); val errors = st.lines.count { it.level == "ERROR" }
     if (pages != null && path.isEmpty()) { Column(Modifier.padding(16.dp)) { NexusCard { Text("Nada que mostrar todavía"); Hint("La vista previa enseña HTML, SVG, Markdown, JSON e imágenes del proyecto. Una aplicación Android nativa se compila en GitHub y se prueba con su APK.") } }; return }
-    LaunchedEffect(version, path, web) { val w = web ?: return@LaunchedEffect; if (path.isEmpty()) return@LaunchedEffect; delay(200); lines.clear(); blocked = null; w.loadUrl(Preview.url(path)) }
-    DisposableEffect(Unit) { onDispose { web?.let { it.stopLoading(); it.destroy() } } }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { picking = true }) { Text(Paths.name(path).ifEmpty { "Elegir" }) }; OutlinedButton(onClick = { lines.clear(); web?.reload() }) { Text("Recargar") }; FilterChip(showConsole, { showConsole = !showConsole }, { Text("Consola (${lines.size})") }); FilterChip(s.previewNet, { ui.graph.codeSettings.update { it.copy(previewNet = !it.previewNet) }; web?.reload() }, { Text("Internet") }) }
-        blocked?.let { Text("Se bloqueó una conexión a $it. Actívala con «Internet» si confías en este proyecto.", Modifier.padding(horizontal = 12.dp), color = Warn, style = MaterialTheme.typography.bodySmall) }
-        AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { c -> Preview.create(c, Preview.files(ui.projects.of(p.id).workspace), { net.value }, { l -> ui.scope.launch(Dispatchers.Main) { if (lines.size < 300) lines += l; if (l.level == "ERROR") showConsole = true } }, { h -> ui.scope.launch(Dispatchers.Main) { blocked = h } }).also { web = it } })
-        if (showConsole) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), contentPadding = PaddingValues(12.dp)) { if (lines.isEmpty()) item { Hint("La consola está vacía.") }; items(lines) { l -> Text((if (l.level == "LOG") "" else "${l.level}: ") + l.text + if (l.line > 0) "  (${l.source.substringAfterLast('/')}:${l.line})" else "", Modifier.clickable { val f = l.source.substringBefore('?'); if (Paths.ok(f) && ui.projects.of(p.id).workspace.exists(f)) ui.open(f, l.line) }, color = if (l.level == "ERROR") Alert else Mist, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { full = true }) { Text("Pantalla completa") }; OutlinedButton(onClick = st::reload) { Text("Recargar") }; if (page) FilterChip(desktop, { desktop = !desktop }, { Text("Computadora") })
+            OutlinedButton(onClick = { picking = true }) { Text(Paths.name(path).ifEmpty { "Elegir" }) }; FilterChip(showConsole, { showConsole = !showConsole }, { Text("Consola (${st.lines.size})") }); FilterChip(s.previewNet, { ui.graph.codeSettings.update { it.copy(previewNet = !it.previewNet) } }, { Text("Internet") }) }
+        st.blocked?.let { Text("La página quiere cargar algo de $it y está bloqueado. Actívalo con «Internet» si confías en este proyecto.", Modifier.padding(horizontal = 12.dp), color = Warn, style = MaterialTheme.typography.bodySmall) }
+        if (errors > 0 && !showConsole) Text("La página dio ${many(errors, "error", "errores")}. Toca para verlos.", Modifier.fillMaxWidth().clickable { showConsole = true }.padding(horizontal = 12.dp, vertical = 8.dp), color = Alert, style = MaterialTheme.typography.bodySmall)
+        if (!full) PageView(ui, p, path, st, s.previewNet, desktop && page, Modifier.weight(1f).fillMaxWidth())
+        if (showConsole) { if (errors > 0) TextButton(onClick = { ui.goal = "Corrige estos errores que da la página $path:\n" + st.lines.filter { it.level == "ERROR" }.distinct().take(5).joinToString("\n") { l -> l.text.take(300) + if (l.line > 0) " (${l.source}:${l.line})" else "" }; ui.mode = CodeMode.DEBUG; ui.section = CodeSection.AGENT }) { Text("Pedir al agente que los corrija") }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), contentPadding = PaddingValues(12.dp)) { if (st.lines.isEmpty()) item { Hint("La consola está vacía.") }; items(st.lines) { l -> Text((if (l.level == "LOG") "" else "${l.level}: ") + l.text + if (l.line > 0) "  (${l.source.substringAfterLast('/')}:${l.line})" else "", Modifier.clickable { val f = l.source.substringBefore('?'); if (Paths.ok(f) && ui.projects.of(p.id).workspace.exists(f)) ui.open(f, l.line) }, color = if (l.level == "ERROR") Alert else Mist, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } } }
     }
+    if (full) Dialog(onDismissRequest = { full = false }, DialogProperties(usePlatformDefaultWidth = false)) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = { full = false }) { Icon(Icons.Rounded.Close, "Salir de pantalla completa") }; Text(Paths.name(path), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); if (page) FilterChip(desktop, { desktop = !desktop }, { Text("Computadora") }) }
+        PageView(ui, p, path, st, s.previewNet, desktop && page, Modifier.weight(1f).fillMaxWidth())
+    } } }
     if (picking) AlertDialog(onDismissRequest = { picking = false }, title = { Text("Qué mostrar") }, text = { LazyColumn(Modifier.heightIn(max = 420.dp)) { items(pages.orEmpty()) { x -> Text(x, Modifier.fillMaxWidth().clickable { ui.preview = x; picking = false }.padding(vertical = 10.dp)) } } }, confirmButton = { TextButton(onClick = { picking = false }) { Text("Cerrar") } })
 }
+
+/** La página que corresponde a [changed], o la principal del proyecto si no se indica. */
+@Composable
+internal fun rememberPage(ui: CodeUi, project: Long, changed: Collection<String>? = null): String? {
+    val version by ui.projects.version.collectAsStateWithLifecycle()
+    return produceState<String?>(null, project, version, changed) { value = withContext(Dispatchers.IO) { runCatching { ui.projects.of(project).workspace.files().map { it.path }.let { if (changed == null) WebPages.main(it) else WebPages.of(it, changed) } }.getOrNull() } }.value
+}
+internal fun CodeUi.show(page: String) { preview = page; section = CodeSection.PREVIEW }
