@@ -100,6 +100,14 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
     fun locked(id: Long): Set<String> = File(dir(id), "protegidos").takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.toSet().orEmpty()
     suspend fun lock(id: Long, path: String, on: Boolean) = withContext(Dispatchers.IO) { of(id).lock.withLock { val all = locked(id).let { if (on) it + path else it - path }; File(dir(id), "protegidos").apply { parentFile!!.mkdirs(); writeText(all.joinToString("\n")) } }; bump() }
 
+    // --- Tu idea y sus permisos ---
+
+    private val plans = java.util.concurrent.ConcurrentHashMap<Long, com.nexus.os.core.code.Blueprint>(); private val planLock = Mutex()
+    private fun planFile(id: Long) = File(dir(id), "plan.json")
+    /** El plan por partes y lo que permitiste. Fuera del proyecto, como lo protegido: un agente no puede darse permisos ni un ZIP traerlos puestos. */
+    fun plan(id: Long): com.nexus.os.core.code.Blueprint = plans.getOrPut(id) { planFile(id).takeIf { it.exists() }?.let { f -> runCatching { com.nexus.os.core.code.Blueprints.decode(f.readText()) }.getOrNull() } ?: com.nexus.os.core.code.Blueprint() }
+    suspend fun plan(id: Long, change: (com.nexus.os.core.code.Blueprint) -> com.nexus.os.core.code.Blueprint): com.nexus.os.core.code.Blueprint = withContext(Dispatchers.IO + NonCancellable) { planLock.withLock { val b = change(plan(id)); val f = planFile(id); f.parentFile!!.mkdirs(); val tmp = File(f.path + ".nuevo"); tmp.writeText(com.nexus.os.core.code.Blueprints.encode(b)); if (!tmp.renameTo(f)) throw CodeException("No se pudo guardar el plan"); plans[id] = b; b } }.also { bump() }
+
     fun host(p: CodeProject) = Preview.host(p, settings.value.isolatedSince)
 
     private val limits get() = ZipLimits(total = minOf(500L, settings.value.maxZipMb * 4L) * 1024 * 1024)
@@ -135,7 +143,7 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
     }
 
     suspend fun duplicate(p: CodeProject): CodeProject = make(p.copy(id = 0, name = p.name + " (copia)", repo = "", branch = "", baseBranch = "", baseCommit = "", self = false)) { w ->
-        val from = of(p.id).workspace; from.walk(null) { n -> w.write(n.path, from.bytes(n.path)) }; locked(p.id).takeIf { it.isNotEmpty() }?.let { all -> File(w.root.parentFile, "protegidos").writeText(all.joinToString("\n")) }; p.copy(repo = "", branch = "", baseBranch = "", baseCommit = "", self = false)
+        val from = of(p.id).workspace; from.walk(null) { n -> w.write(n.path, from.bytes(n.path)) }; locked(p.id).takeIf { it.isNotEmpty() }?.let { all -> File(w.root.parentFile, "protegidos").writeText(all.joinToString("\n")) }; planFile(p.id).takeIf { it.exists() }?.copyTo(File(w.root.parentFile, "plan.json"), true); p.copy(repo = "", branch = "", baseBranch = "", baseCommit = "", self = false)
     }
 
     suspend fun exportZip(p: CodeProject, to: Uri): ZipReport = withContext(Dispatchers.IO) { (context.contentResolver.openOutputStream(to, "wt") ?: throw CodeException("No se pudo escribir ahí")).use { SafeZip.pack(of(p.id).workspace, it, exclusions(p)) }.also { log.add(EventLog.CODE, "Exportado: ${p.name}, ${it.files} archivos") } }
@@ -145,7 +153,7 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
     suspend fun activate(id: Long) { dao.project(id)?.let { dao.update(it.copy(openedAt = System.currentTimeMillis())); settings.update { s -> s.copy(active = id) }; release(id) } }
 
     suspend fun delete(p: CodeProject) = withContext(Dispatchers.IO + NonCancellable) {
-        dao.deleteProject(p.id); dao.deleteTasks(p.id); dao.deleteNotes(p.id); dao.deletePoints(p.id); dao.deleteRuns(p.id); wipe(p.id); withContext(Dispatchers.Main) { runCatching { Preview.forget(host(p)) } }
+        dao.deleteProject(p.id); dao.deleteTasks(p.id); dao.deleteNotes(p.id); dao.deletePoints(p.id); dao.deleteRuns(p.id); wipe(p.id); plans.remove(p.id); withContext(Dispatchers.Main) { runCatching { Preview.forget(host(p)) } }
         if (settings.value.active == p.id) { val next = dao.allProjects().firstOrNull()?.id ?: 0; settings.update { it.copy(active = next) } }; log.add(EventLog.CODE, "Proyecto borrado: ${p.name}"); bump()
     }
     private fun wipe(id: Long) { open.remove(id)?.let { (it.index as? AutoCloseable)?.close() }; dir(id).deleteRecursively() }

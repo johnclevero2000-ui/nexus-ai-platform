@@ -47,6 +47,7 @@ class CodeEngine(
     private val paused = MutableStateFlow(false); private var job: Job? = null
 
     init { scope.launch { // Lo que quedó a medias al cerrarse la aplicación se marca como interrumpido, listo para retomarse.
+        dao.allProjects().forEach { p -> if (projects.plan(p.id).parts.any { it.status == PartStatus.RUNNING }) projects.plan(p.id) { b -> b.copy(parts = b.parts.map { if (it.status == PartStatus.RUNNING) it.copy(status = PartStatus.FAILED, note = "Se interrumpió al cerrarse la aplicación. Puedes repetirla") else it }) } }
         dao.openTasks().forEach { t -> TaskCodec.decode(t.json)?.let { s -> store(t.id, s.copy(status = TaskStatus.CANCELLED, problem = "Se interrumpió al cerrarse la aplicación. Puedes continuarla")) } } } }
 
     // --- Tareas ---
@@ -151,7 +152,7 @@ class CodeEngine(
         override suspend fun look(changed: Set<String>): Look? { if (project.external || project.self) return null; return try {
             if (changed.any { Paths.ext(it) in setOf("js", "json") } && withContext(Dispatchers.IO) { Bots.simulable(w.files().map { it.path }) }) return botTests(project)
             val page = withContext(Dispatchers.IO) { WebPages.of(w.files().map { it.path }, changed)?.takeUnless { WebPages.needsBuild(w.textOrNull(it).orEmpty()) } }
-            page?.let { sandbox.look(it, w, sandbox.picture(taskId)) }
+            page?.let { sandbox.look(it, w, sandbox.picture(taskId), hosts = projects.plan(project.id).hosts) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Vista previa", e); null } }
         override suspend fun execute(c: Call, state: TaskState): Outcome { dao.project(project.id)?.let { project = it }; return tool(project, c) }
     }
@@ -166,7 +167,7 @@ class CodeEngine(
 
     /** Lo que el agente debe saber según el tipo de proyecto. */
     private suspend fun guide(p: CodeProject, goal: String): String = withContext(Dispatchers.IO) { val f = projects.of(p.id).workspace.files().map { it.path }
-        if (Bots.simulable(f)) Bots.GUIDE else if (WebPages.main(f) != null && f.none { it == "pubspec.yaml" || it.startsWith("app/build.gradle") } || f.size < 4 && Regex("(?i)p[aá]gina|web|tienda|cat[aá]logo").containsMatchIn(goal)) WebBrief.guide(settings.value.money) else "" }
+        if (Bots.simulable(f)) Bots.guide(f) else if (WebPages.main(f) != null && f.none { it == "pubspec.yaml" || it.startsWith("app/build.gradle") } || f.size < 4 && Regex("(?i)p[aá]gina|web|tienda|cat[aá]logo").containsMatchIn(goal)) WebBrief.guide(settings.value.money, WebStudio.hasServer(f)) + "\nInternet permitido: ${projects.plan(p.id).hosts.sorted().joinToString().ifEmpty { "ninguno" }}. Claves permitidas: ${projects.plan(p.id).keys.sorted().joinToString().ifEmpty { "ninguna" }}." else "" }
 
     // --- Una parte, con IA ---
 
@@ -182,9 +183,59 @@ class CodeEngine(
         if (a.truncated) throw CodeException("La respuesta se cortó. No se cambió nada; prueba con un trozo más pequeño"); return Assist.read(kind, a.text, part)
     }
 
+    // --- Construir por partes ---
+
+    suspend fun building(p: CodeProject): Building = withContext(Dispatchers.IO) { val f = projects.of(p.id).workspace.files().map { it.path }; if (Bots.simulable(f)) Building.BOT else if (WebPages.main(f) != null && f.none { it == "pubspec.yaml" || it.startsWith("app/build.gradle") }) Building.WEB else Building.OTHER }
+    private suspend fun planning(p: CodeProject, idea: String): Triple<Building, List<ChatMessage>, com.nexus.os.ai.Purse> { val kind = building(p); val spec = if (kind == Building.BOT) botSpec(p) else null
+        val files = withContext(Dispatchers.IO) { projects.of(p.id).workspace.files().map { it.path }.filter { !Exclusions.secret(it) && !it.startsWith(".github/") } }; val done = projects.plan(p.id).parts.filter { it.status == PartStatus.DONE }.joinToString("; ") { it.title }
+        val m = Blueprints.messages(kind, CodeRedactor.redact(idea), files, listOfNotNull(spec?.let { "Canal: ${it.channel.label}. ${BotFeature.entries.mapNotNull { f -> f.blocked(it.channel) }.distinct().joinToString(". ")}" }, if (done.isEmpty()) null else "Ya está hecho: $done").joinToString(" ").trim())
+        return Triple(kind, m, settings.value.purse(model(AgentRole.ARCHITECT, com.nexus.os.core.ai.Tokens.estimate(m) + Blueprints.ANSWER + 500).id)) }
+    suspend fun planCost(p: CodeProject, idea: String): AssistCost { val (_, m, purse) = planning(p, idea); return AssistCost(purse.model.orEmpty(), ai.estimate(m, Blueprints.ANSWER, purse, Role.AGENT).worstUsd, m.sumOf { it.text.length }) }
+    /** Una consulta. Solo divide la idea: no cambia archivos ni da permisos. Lo ya construido se queda. */
+    suspend fun makePlan(p: CodeProject, idea: String): Blueprint {
+        if (!secrets.hasApiKey()) throw CodeException("Falta la clave de OpenUncensored: ponla en Ajustes. También puedes añadir las partes tú, sin gastar"); if (_live.value.running) throw CodeException("El agente está trabajando. Espera a que termine")
+        val (_, m, purse) = planning(p, idea); val worst = ai.estimate(m, Blueprints.ANSWER, purse, Role.AGENT).worstUsd; if (worst > settings.value.taskUsd) throw CodeException("El plan podría costar ${AiEngine.usd(worst)}, más que tu límite por tarea (${AiEngine.usd(settings.value.taskUsd)})")
+        val a = try { ai.complete(Role.AGENT, m, Blueprints.ANSWER, json = purse.model !in plain, temperature = 0.3, purse = purse) } catch (e: AiException) { if (e.status !in setOf(400, 422) || purse.model in plain) throw e; plain += purse.model!!; ai.complete(Role.AGENT, m, Blueprints.ANSWER, json = false, temperature = 0.3, purse = purse) }
+        log.add(EventLog.CODE, "Plan de ${p.name}: ${AiEngine.usd(a.costUsd)}"); if (a.truncated) throw CodeException("El plan se cortó por largo. Cuenta la idea en menos pasos, o divídela en dos")
+        return projects.plan(p.id) { Blueprints.read(a.text, it.copy(idea = idea.trim().take(4_000))) }
+    }
+
+    /** Tu respuesta a los permisos. Es el único sitio que los concede: se guardan fuera del proyecto y se escriben en su permisos.json. */
+    suspend fun permit(p: CodeProject, hosts: Set<String> = emptySet(), keys: Set<String> = emptySet(), refuse: Set<String> = emptySet(), remove: Set<String> = emptySet()) {
+        val h = hosts.map { Permits.host(it) ?: throw CodeException("«$it» no es un sitio de internet. Escríbelo así: api.ejemplo.com") }.toSet(); val k = keys.map { Permits.key(it) ?: throw CodeException("«$it» no sirve como nombre. Escríbelo así: CLIMA_CLAVE") }.toSet()
+        val b = projects.plan(p.id) { it.copy(hosts = it.hosts + h - remove, keys = it.keys + k - remove, refused = it.refused + refuse - h - k) }; if (h.isNotEmpty() || k.isNotEmpty()) log.add(EventLog.CODE, "Permisos de ${p.name}: ${(h + k).joinToString()}"); writePermits(p, b)
+    }
+    private suspend fun writePermits(p: CodeProject, b: Blueprint) { val spec = botSpec(p)
+        if (spec != null) { val u = botUpdate(p, spec.copy(hosts = b.hosts, keys = b.keys)); if (u.changes.isNotEmpty()) projects.apply(p, u.changes, "Permisos del bot") }
+        else withContext(Dispatchers.IO) { val w = projects.of(p.id).workspace; if (!WebStudio.hasServer(w.files().map { it.path })) emptyList() else listOf(Permits.FILE to Permits.text(b.hosts, b.keys), ".env.example" to WebStudio.env(b.keys)).mapNotNull { (f, t) -> val now = if (w.exists(f)) w.text(f) else null; if (now == t) null else FileChange(f, now, t) } }.let { if (it.isNotEmpty()) projects.apply(p, it, "Permisos del servidor") } }
+    /** Añade el servidor propio, sin tocar lo que ya exista. */
+    suspend fun addServer(p: CodeProject) { val b = projects.plan(p.id); val l = withContext(Dispatchers.IO) { val w = projects.of(p.id).workspace; WebStudio.server(p.name, b.hosts, b.keys) { if (w.exists(it)) w.text(it) else null }.map { (f, t) -> FileChange(f, if (w.exists(f)) w.text(f) else null, t) } }; if (l.isNotEmpty()) projects.apply(p, l, "Servidor propio") }
+    suspend fun installServer(p: CodeProject): String { termux.ready()?.let { throw CodeException(it) }; termux.send(p.id, projects.of(p.id).workspace, projects.exclusions(p)); return termux.install(p.id, botFolder(p), "webs").also { log.add(EventLog.CODE, "Servidor copiado a Termux: ${p.name}") } }
+
+    private val _building = MutableStateFlow(0L); /** Proyecto cuyas partes se están construyendo; 0, ninguno. */ val buildingNow: StateFlow<Long> = _building.asStateFlow()
+    /** Construye estas partes, una tras otra. Se detiene en la primera que no quede bien, y cada una respeta tu límite por tarea. */
+    fun construct(p: CodeProject, ids: List<Int>) { check(); if (_building.value != 0L) throw CodeException("Ya se está construyendo un proyecto"); val first = projects.plan(p.id); ids.mapNotNull { i -> first.parts.firstOrNull { it.id == i } }.flatMap(first::missing).distinctBy { it.name }.let { if (it.isNotEmpty()) throw CodeException("Falta tu respuesta sobre: ${it.joinToString { n -> n.name }}") }
+        _building.value = p.id
+        scope.launch { try { for (id in ids) { val part = projects.plan(p.id).parts.firstOrNull { it.id == id } ?: continue; if (!constructOne(p, part)) break } } finally { _building.value = 0 } } }
+    private suspend fun constructOne(p: CodeProject, part: Part): Boolean {
+        suspend fun end(status: PartStatus, note: String, task: Long = part.task, cost: Double = 0.0, hosts: List<Need> = emptyList(), keys: List<Need> = emptyList()) { projects.plan(p.id) { b -> b.parts.firstOrNull { it.id == part.id }?.let { x -> b.set(x.copy(status = status, note = note.clip(400), task = task, costUsd = x.costUsd + cost, hosts = (x.hosts + hosts).distinctBy { it.name }, keys = (x.keys + keys).distinctBy { it.name })) } ?: b } }
+        var task = part.task
+        return try {
+            projects.plan(p.id) { it.set(part.copy(status = PartStatus.RUNNING, note = "")) }; val kind = building(p); if (kind == Building.WEB && part.server) addServer(p); if (kind == Building.BOT) writePermits(p, projects.plan(p.id))
+            task = start(dao.project(p.id) ?: throw CodeException("El proyecto ya no existe"), Blueprints.goal(projects.plan(p.id), part, kind), CodeMode.AGENT); live.first { it.taskId == task && !it.running }
+            val s = dao.task(task)?.let { TaskCodec.decode(it.json) } ?: throw CodeException("No se pudo leer el resultado"); val b = projects.plan(p.id); val (h, k) = Blueprints.asks(s.pending).let { (x, y) -> x.filter { it.name !in b.hosts && it.name !in b.refused } to y.filter { it.name !in b.keys && it.name !in b.refused } }
+            val seen = s.steps.lastOrNull { it.action == CodeAgent.LOOK || it.action == CodeAgent.BOT_TESTS }
+            when { s.status != TaskStatus.DONE -> { end(PartStatus.FAILED, s.problem.ifEmpty { s.status.label }, task, s.costUsd); false }
+                h.isNotEmpty() || k.isNotEmpty() -> { end(PartStatus.FAILED, "Le falta un permiso: ${(h + k).joinToString { it.name }}. Pulsa Repetir para decidir", task, s.costUsd, h, k); false }
+                s.changed.isEmpty() -> { end(PartStatus.FAILED, "Terminó sin cambiar ningún archivo. ${s.summary}", task, s.costUsd); false }
+                seen?.ok == false -> { end(PartStatus.FAILED, "Quedó escrita, pero ${seen.evidence}", task, s.costUsd); false }
+                else -> { end(PartStatus.DONE, s.summary.lineSequence().firstOrNull().orEmpty(), task, s.costUsd); true } }
+        } catch (e: CancellationException) { withContext(NonCancellable) { end(PartStatus.FAILED, "La cancelaste", task) }; throw e } catch (e: Exception) { end(PartStatus.FAILED, e.message ?: "No se pudo construir", task); false }
+    }
+
     // --- Bots ---
 
-    suspend fun createBot(s: BotSpec): CodeProject = projects.create(s.name, BOT, withContext(Dispatchers.Default) { Bots.create(s) }).also { log.add(EventLog.CODE, "Bot creado: ${s.name}, ${s.channel.label}") }
+    suspend fun createBot(s: BotSpec): CodeProject = projects.create(s.name, BOT, withContext(Dispatchers.Default) { Bots.create(s) }).also { p -> if (s.custom.isNotBlank()) projects.plan(p.id) { it.copy(idea = s.custom.trim()) }; log.add(EventLog.CODE, "Bot creado: ${s.name}, ${s.channel.label}") }
     suspend fun botSpec(p: CodeProject): BotSpec? = withContext(Dispatchers.IO) { projects.of(p.id).workspace.textOrNull(Bots.MANIFEST)?.let(Bots::read) }
     /** Qué cambiaría al reconfigurarlo. No escribe. */
     suspend fun botUpdate(p: CodeProject, s: BotSpec): Bots.Update = withContext(Dispatchers.IO) { val w = projects.of(p.id).workspace; Bots.update(s) { if (w.exists(it)) w.text(it) else null } }

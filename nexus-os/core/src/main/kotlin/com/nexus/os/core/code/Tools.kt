@@ -173,6 +173,7 @@ class ToolPolicy(private val mode: CodeMode, private val permissions: Map<ToolKi
         paths.firstOrNull(Exclusions::secret)?.let { return Verdict.Deny("«$it» guarda claves o credenciales: el agente no lo lee ni lo cambia") }
         if (kind == ToolKind.READ) return if (permissions[kind] == Permission.NEVER) Verdict.Deny("no autorizaste leer") else Verdict.Allow
         if (permissions[kind] == Permission.NEVER) return Verdict.Deny("en este proyecto no autorizaste ${kind.label.lowercase()}")
+        if (kind == ToolKind.WRITE && paths.any { it.equals(Permits.FILE, true) }) return Verdict.Deny("los permisos de internet y las claves los da la persona, en Construir → Permisos")
         if (kind == ToolKind.WRITE) paths.firstOrNull { p -> locked(p, locked) }?.let { return Verdict.Deny("protegiste «$it» de los cambios de la IA") }
         if (mode == CodeMode.EDIT && paths.any { it !in selected }) return Verdict.Deny("en el modo Edit solo se tocan los archivos elegidos (${selected.joinToString().ifEmpty { "ninguno" }})")
         if (tainted) return Verdict.Ask("el proyecto trae texto que intenta dar órdenes a la IA")

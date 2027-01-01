@@ -5,6 +5,7 @@ const path = require('node:path');
 const { leerEntorno, revisar } = require('./src/entorno.js');
 const { enArchivo } = require('./src/almacen.js');
 const { crearBot } = require('./src/nucleo.js');
+const { crearWeb } = require('./src/web.js');
 
 const RAIZ = __dirname;
 
@@ -27,9 +28,22 @@ function bloquear(carpeta) {
   };
 }
 
+function leerPermisos(archivo) {
+  let p = {};
+  try {
+    p = JSON.parse(fs.readFileSync(archivo, 'utf8'));
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('No se pudo leer permisos.json: el bot sigue sin internet para tus funciones.');
+  }
+  const lista = (x) => (Array.isArray(x) ? x.map(String) : []);
+  return { internet: lista(p.internet), claves: lista(p.claves) };
+}
+
 async function main() {
   const config = JSON.parse(fs.readFileSync(path.join(RAIZ, 'configuracion.json'), 'utf8'));
   const entorno = leerEntorno(path.join(RAIZ, '.env'));
+  // Lo que aprobaste en NEXUS: a qué sitios puede ir y qué claves puede usar tu código.
+  const permisos = leerPermisos(path.join(RAIZ, 'permisos.json'));
   const faltan = revisar(config, entorno);
   if (faltan.length) {
     console.error('Falta configurar: ' + faltan.join(', ') + '.');
@@ -48,7 +62,14 @@ async function main() {
   const ia = config.ia && config.ia.activa ? require('./src/ia.js').crearIA({ config: config.ia, entorno, almacen }) : null;
   const administradores = (entorno.ADMINISTRADORES || '').split(',').map((x) => x.trim()).filter(Boolean);
   const permitidos = (entorno.PERMITIDOS || '').split(',').map((x) => x.trim()).filter(Boolean);
-  const bot = crearBot({ config, almacen, ia, administradores, permitidos });
+  const web = crearWeb({ permitidos: permisos.internet });
+  const clave = (nombre) => {
+    if (!permisos.claves.includes(nombre)) throw new Error('la clave ' + nombre + ' no está en permisos.json: apruébala en NEXUS');
+    return entorno[nombre];
+  };
+  const sinClave = permisos.claves.filter((n) => !entorno[n]);
+  if (sinClave.length) console.log('Aviso: falta ' + sinClave.join(', ') + ' en .env. Lo que dependa de eso no funcionará; lo demás, sí.');
+  const bot = crearBot({ config, almacen, ia, administradores, permitidos, web, clave, avisar: (t) => console.log(t) });
   const canal = require('./src/canales/' + config.canal + '.js');
 
   const control = new AbortController();
@@ -59,7 +80,7 @@ async function main() {
   process.once('SIGINT', parar);
   process.once('SIGTERM', parar);
   try {
-    return (await canal.iniciar({ bot, entorno, almacen, raiz: RAIZ, senal: control.signal, avisar: (t) => console.log(t) })) || 0;
+    return (await canal.iniciar({ bot, entorno, almacen, web, raiz: RAIZ, senal: control.signal, avisar: (t) => console.log(t) })) || 0;
   } finally {
     almacen.cerrar();
     soltar();

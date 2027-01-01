@@ -207,7 +207,7 @@ private fun DesignView(ui: CodeUi, p: CodeProject, page: String, html: String, s
     AndroidView(modifier = modifier, onRelease = { st.web = null; it.stopLoading(); it.destroy() }, factory = { c ->
         val disk = Preview.files(ui.projects.of(p.id).workspace)
         Preview.create(c, { f -> if (f == page) (script(token) + shown.get()).toByteArray() else disk(f) }, { online.value }, { l -> if (l.text.startsWith(token)) runCatching { JSONObject(l.text.removePrefix(token)) }.getOrNull()?.let { o -> ui.scope.launch(Dispatchers.Main) {
-            if (o.has("ready")) { st.web?.scrollTo(0, st.scroll); st.ready = true } else tap.value(o.getInt("i").takeIf { it >= 0 }) } } }, host = ui.projects.host(p), nonce = token).also { st.web = it } })
+            if (o.has("ready")) { st.web?.scrollTo(0, st.scroll); st.ready = true } else tap.value(o.getInt("i").takeIf { it >= 0 }) } } }, host = ui.projects.host(p), nonce = token, hosts = { ui.projects.plan(p.id).hosts }).also { st.web = it } })
 }
 
 /** Lo único que se ejecuta al diseñar: avisar de qué se tocó y dibujar el borde. Va antes que la página, y la política solo deja correr lo que lleva la marca. */

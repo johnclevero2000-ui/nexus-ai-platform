@@ -91,7 +91,7 @@ class StudioTest {
     // --- Bots ---
 
     @Test fun botsCompletosYSinClaves() {
-        for (c in BotChannel.entries) for (all in listOf(false, true)) { val s = BotSpec("Café \"Ñandú\" & Co", c, features = if (all) BotFeature.entries.filter { it.blocked(c) == null }.toSet() else emptySet(), private = all, custom = "Saluda", sample = "¿cuál es \"la\" clave?", expected = "azul"); val f = Bots.create(s); dump("bots/${c.id}-${if (all) "todo" else "nada"}", f)
+        for (c in BotChannel.entries) for (all in listOf(false, true)) { val s = BotSpec("Café \"Ñandú\" & Co", c, features = if (all) BotFeature.entries.filter { it.blocked(c) == null }.toSet() else emptySet(), private = all, custom = "Saluda", sample = "¿cuál es \"la\" clave?", expected = "azul", hosts = setOf("api.ejemplo.com"), keys = setOf("MAPA_CLAVE")); val f = Bots.create(s); dump("bots/${c.id}-${if (all) "todo" else "nada"}", f)
             f.forEach { (p, t) -> assertTrue(p, Paths.ok(p)); assertNull("$c $p ${Checker.check(p, t)}", Checker.check(p, t).firstOrNull { it.error }); assertFalse(p, Exclusions.secret(p)); assertEquals(p, t, CodeRedactor.redact(t)) }
             assertEquals(all, "src/ia.js" in f); assertEquals("solo su canal", 1, f.keys.count { it.startsWith("src/canales/") && "enviar" !in it }); assertEquals(c == BotChannel.WHATSAPP_BAILEYS, "baileys" in f.getValue("package.json")); assertTrue(f.getValue(".env.example").lines().filter { "=" in it && !it.startsWith("#") }.all { it.endsWith("=") || it.startsWith("PUERTO") || it.startsWith("WHATSAPP_VERSION") }); assertEquals(s, Bots.read(f.getValue(Bots.MANIFEST))); assertEquals(s, Bots.draft(Bots.draft(s))); assertTrue(Bots.simulable(f.keys)); assertEquals("npm test", CodeCommands.tests(f.keys.toList(), f["package.json"])) }
         assertTrue(Bots.problems(BotSpec("x", BotChannel.WHATSAPP_CLOUD, features = setOf(BotFeature.MODERATION))).any { "no atiende grupos" in it }); assertTrue(Bots.problems(BotSpec("", prefix = "a")).size >= 2); assertTrue(Bots.problems(BotSpec("x", features = setOf(BotFeature.HOURS), from = "18:00", to = "9")).isNotEmpty())
@@ -111,7 +111,8 @@ class StudioTest {
         val u2 = Bots.update(a) { if (it == "index.js") "mío" else null }; assertEquals(listOf("index.js"), u2.kept)
     }
 
-    @Test fun entiendeLaIdea() { assertEquals(setOf(BotFeature.ANSWERS, BotFeature.CATALOG), Bots.named("un bot de Telegram para vender en mi tienda").features); assertEquals(BotChannel.WHATSAPP_BAILEYS, Bots.named("bot de WhatsApp que modere mi grupo").channel); assertTrue(BotFeature.MODERATION in Bots.named("bot de WhatsApp que modere mi grupo").features); assertFalse(BotFeature.AI in Bots.named("bot para mi familia").features) }
+    @Test fun entiendeLaIdea() { assertEquals(setOf(BotFeature.ANSWERS, BotFeature.CATALOG), Bots.named("un bot de Telegram para vender en mi tienda").features); assertEquals(BotChannel.WHATSAPP_BAILEYS, Bots.named("bot de WhatsApp que modere mi grupo").channel); assertTrue(BotFeature.MODERATION in Bots.named("bot de WhatsApp que modere mi grupo").features); assertFalse(BotFeature.AI in Bots.named("bot para mi familia").features)
+        assertEquals("sin forzar ventas", emptySet<BotFeature>(), Bots.named("un bot que cuente chistes").features); assertEquals(setOf(BotFeature.TRIVIA, BotFeature.WEATHER), Bots.named("trivia y el clima de Moquegua").features) }
 
     // --- IA sobre un trozo, protección y voz ---
 
@@ -132,7 +133,7 @@ class StudioTest {
 
     @Test fun ordenesDelEstudio() {
         for (o in listOf("diseña mi página", "abre el editor visual", "cambia los colores de mi página web")) assertEquals(o, CodeOrder.Design, CodeOrders.parse(o)); for (o in listOf("simula mi bot", "prueba el bot")) assertEquals(o, CodeOrder.Simulate, CodeOrders.parse(o))
-        for ((o, k) in listOf("crea una tienda para vender ropa" to ProjectKind.CATALOG, "hazme una página web con mis productos" to ProjectKind.CATALOG, "crea una página web" to ProjectKind.WEB, "crea un portafolio web" to ProjectKind.PORTFOLIO, "crea un bot de Telegram para mi negocio" to ProjectKind.BOT, "crea una aplicación de inventario" to ProjectKind.ANDROID, "crea una aplicación web de gastos" to ProjectKind.WEBAPP)) assertEquals(o, k, (CodeOrders.parse(o) as? CodeOrder.Create)?.kind)
+        for ((o, k) in listOf("crea una tienda para vender ropa" to ProjectKind.CATALOG, "hazme una página web con mis productos" to ProjectKind.CATALOG, "crea una página web" to ProjectKind.WEB, "crea una página web que dibuje fractales y los anime" to ProjectKind.IDEA, "crea un portafolio web" to ProjectKind.PORTFOLIO, "crea un bot de Telegram para mi negocio" to ProjectKind.BOT, "crea una aplicación de inventario" to ProjectKind.ANDROID, "crea una aplicación web de gastos" to ProjectKind.WEBAPP)) assertEquals(o, k, (CodeOrders.parse(o) as? CodeOrder.Create)?.kind)
         for (o in listOf("haz un catálogo de mis libros leídos", "prueba", "busca una tienda cerca")) assertFalse(o, CodeOrders.parse(o) is CodeOrder.Create)
     }
 }

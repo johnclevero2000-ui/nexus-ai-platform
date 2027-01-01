@@ -2,18 +2,31 @@
 // WhatsApp con Baileys: NO es oficial. WhatsApp puede bloquear el número. Usa uno que no sea el tuyo principal.
 const path = require('node:path');
 const { trozos } = require('../texto.js');
-const { abrir, esperar, reloj } = require('./enviar.js');
+const { numeradas } = require('../respuestas.js');
+const { medio, esperar, reloj, MAXIMO } = require('./enviar.js');
 
 const cifras = (jid) => String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
 
-/** El texto puede venir envuelto según cómo se envió. */
-function leerTexto(mensaje) {
+/** El mensaje puede venir envuelto según cómo se envió. */
+function abrirCapas(mensaje) {
   let m = mensaje || {};
   for (const capa of ['ephemeralMessage', 'viewOnceMessage', 'documentWithCaptionMessage']) if (m[capa] && m[capa].message) m = m[capa].message;
+  return m;
+}
+
+function leerTexto(mensaje) {
+  const m = abrirCapas(mensaje);
   return m.conversation || (m.extendedTextMessage || {}).text || (m.imageMessage || m.videoMessage || m.documentMessage || {}).caption || '';
 }
 
-async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, libreria }) {
+/** Qué trae de multimedia, con su clave en WhatsApp. */
+function multimedia(mensaje) {
+  const m = abrirCapas(mensaje);
+  const lista = [['foto', m.imageMessage], ['video', m.videoMessage], [m.audioMessage && m.audioMessage.ptt ? 'voz' : 'audio', m.audioMessage], ['sticker', m.stickerMessage], ['archivo', m.documentMessage]];
+  return lista.find((x) => x[1]);
+}
+
+async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, libreria, web }) {
   let b;
   try {
     b = libreria || (await import('@whiskeysockets/baileys'));
@@ -32,9 +45,16 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, libreria })
     pausa = pausa.then(async () => {
       for (const r of respuestas) {
         if (senal.aborted || !actual) return;
-        if (r.tipo === 'texto') for (const t of trozos(r.texto, 4000)) { await esperar(700 + Math.random() * 900, senal); await actual.sendMessage(chat, { text: t }); }
+        if (r.tipo === 'texto') for (const t of trozos(r.botones ? numeradas(r) : r.texto, 4000)) { await esperar(700 + Math.random() * 900, senal); await actual.sendMessage(chat, { text: t }); }
         else if (r.tipo === 'borrar' && origen) await actual.sendMessage(chat, { delete: origen }).catch(() => avisar('No pude borrar un mensaje: hazme administrador del grupo.'));
-        else if (r.tipo === 'archivo') { const a = abrir(raiz, r.ruta); await actual.sendMessage(chat, { document: a.datos, fileName: a.nombre, caption: r.pie, mimetype: 'application/octet-stream' }); }
+        else if (r.tipo === 'encuesta') await actual.sendMessage(chat, { poll: { name: r.pregunta, values: r.opciones, selectableCount: r.varias ? r.opciones.length : 1 } });
+        else if (r.tipo === 'ubicacion') await actual.sendMessage(chat, { location: { degreesLatitude: r.lat, degreesLongitude: r.lon, name: r.nombre || undefined } });
+        else if (r.tipo !== 'borrar') {
+          const a = await medio(raiz, r, web);
+          const forma = { foto: { image: a.datos, caption: r.pie, mimetype: a.mime }, video: { video: a.datos, caption: r.pie, mimetype: a.mime }, audio: { audio: a.datos, mimetype: a.mime }, voz: { audio: a.datos, ptt: true, mimetype: 'audio/ogg; codecs=opus' }, sticker: { sticker: a.datos }, archivo: { document: a.datos, fileName: a.nombre, caption: r.pie, mimetype: a.mime } };
+          await esperar(700 + Math.random() * 900, senal);
+          await actual.sendMessage(chat, forma[r.tipo]);
+        }
       }
     }).catch((e) => avisar('No se pudo enviar: ' + e.message));
     return pausa;
@@ -51,6 +71,20 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, libreria })
     return g.jefes.has(cifras(persona));
   }
 
+  /** Solo se descarga si tu función lo pide. */
+  function adjuntoDe(mensaje, entero) {
+    const uno = multimedia(mensaje);
+    if (!uno) return undefined;
+    const d = uno[1];
+    return {
+      tipo: uno[0], nombre: d.fileName || '', mime: d.mimetype || '', tamano: Number(d.fileLength || 0),
+      async bajar() {
+        if (Number(d.fileLength || 0) > MAXIMO) throw new Error('el archivo pesa más de 20 MB');
+        return new Uint8Array(await b.downloadMediaMessage(entero, 'buffer', {}));
+      },
+    };
+  }
+
   async function atender(m) {
     const k = m.key;
     if (!k || k.fromMe || !m.message || !k.remoteJid || k.remoteJid === 'status@broadcast' || k.remoteJid.endsWith('@newsletter')) return;
@@ -61,7 +95,16 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, libreria })
     // WhatsApp a veces da un identificador interno y deja el número aparte.
     const quien = grupo ? [k.participantAlt, k.participant] : [k.remoteJidAlt, k.remoteJid];
     const autor = quien.find((x) => x && !x.endsWith('@lid')) || quien.find(Boolean);
-    const respuestas = await bot.recibir({ chat: k.remoteJid, autor: cifras(autor), nombre: m.pushName || '', texto: leerTexto(m.message), grupo, ahora: Date.now(), admin: grupo && bot.config.moderacion && bot.config.moderacion.activa ? await administra(k.remoteJid, k.participant) : false });
+    const texto = leerTexto(m.message);
+    const dentro = abrirCapas(m.message);
+    const sitio = dentro.locationMessage;
+    const nota = Object.values(dentro).map((x) => x && x.contextInfo).find((x) => x && x.quotedMessage);
+    const respuestas = await bot.recibir({
+      chat: k.remoteJid, autor: cifras(autor), nombre: m.pushName || '', texto, grupo, ahora: Date.now(),
+      admin: grupo && ((bot.config.moderacion && bot.config.moderacion.activa) || texto.startsWith(bot.config.prefijo)) ? await administra(k.remoteJid, k.participant) : false,
+      adjunto: adjuntoDe(m.message, m), ubicacion: sitio ? { lat: sitio.degreesLatitude, lon: sitio.degreesLongitude } : undefined,
+      citado: nota ? { texto: leerTexto(nota.quotedMessage), adjunto: adjuntoDe(nota.quotedMessage, { key: { remoteJid: k.remoteJid, id: nota.stanzaId, participant: nota.participant }, message: nota.quotedMessage }) } : undefined,
+    });
     await mandar(k.remoteJid, respuestas, k);
   }
 

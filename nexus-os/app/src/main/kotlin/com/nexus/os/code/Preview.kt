@@ -47,7 +47,7 @@ object Preview {
     fun url(path: String, host: String = HOST) = "https://$host/" + path.split('/').joinToString("/") { android.net.Uri.encode(it) }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, files: (String) -> ByteArray?, internet: () -> Boolean, console: (ConsoleLine) -> Unit, blocked: (String) -> Unit = {}, desktop: Boolean = false, gone: () -> Unit = {}, missing: (String) -> Unit = {}, host: String = HOST, /** Para diseñar: no se ejecuta el código de la página, solo el de NEXUS que lleva esta marca. */ nonce: String? = null, leaving: (String) -> Unit = {}, finished: () -> Unit = {}): WebView = WebView(context).apply {
+    fun create(context: Context, files: (String) -> ByteArray?, internet: () -> Boolean, console: (ConsoleLine) -> Unit, blocked: (String) -> Unit = {}, desktop: Boolean = false, gone: () -> Unit = {}, missing: (String) -> Unit = {}, host: String = HOST, /** Para diseñar: no se ejecuta el código de la página, solo el de NEXUS que lleva esta marca. */ nonce: String? = null, leaving: (String) -> Unit = {}, finished: () -> Unit = {}, /** Los sitios que aprobaste para este proyecto. */ hosts: () -> Set<String> = { emptySet() }): WebView = WebView(context).apply {
         settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; setGeolocationEnabled(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; javaScriptCanOpenWindowsAutomatically = false; setSupportMultipleWindows(false); builtInZoomControls = true; displayZoomControls = false; cacheMode = WebSettings.LOAD_NO_CACHE; useWideViewPort = true; loadWithOverviewMode = true
@@ -58,18 +58,20 @@ object Preview {
             override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean { if (nonce != null) return true; val out = r.url.host != host && r.url.scheme !in setOf("data", "blob", "about"); if (out && r.isForMainFrame && r.hasGesture()) r.url.scheme?.lowercase()?.takeIf { it in setOf("http", "https", "tel", "mailto", "sms", "geo", "whatsapp") }?.let { leaving(r.url.toString().take(4_000)) }; return out }
             override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
                 if (r.url.scheme in setOf("data", "blob", "about")) return null
-                if (r.url.host != host) { if (internet() && r.url.scheme == "https") return null; blocked(r.url.host.orEmpty()); return reply(403, "Bloqueado", "text/plain", ByteArray(0)) }
-                val path = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }; val bytes = files(path) ?: run { if (Paths.name(path) != "favicon.ico") missing(path); return reply(404, "No existe", "text/plain", "No existe $path".toByteArray()) }
+                if (r.url.host != host) { if (r.url.scheme == "https" && (internet() || r.url.host?.lowercase() in hosts())) return null; blocked(r.url.host.orEmpty()); return reply(403, "Bloqueado", "text/plain", ByteArray(0)) }
+                val path = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }; val bytes = files(path) ?: (if (path.startsWith("api/")) files("ejemplos/$path.json") else null)?.let { b ->
+                    // Las rutas del servidor propio no existen aquí: se contesta con su ejemplo, y se dice.
+                    console(ConsoleLine("AVISO", "/$path: respuesta de ejemplo. La de verdad la dará tu servidor", 0, "")); return reply(200, "OK", "application/json", b) } ?: run { if (Paths.name(path) != "favicon.ico") missing(path); return reply(404, "No existe", "text/plain", "No existe $path".toByteArray()) }
                 val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), if (mime(path) != "text/html") bytes else (if (internet() || nonce != null) ByteArray(0) else NO_RTC) + if (desktop) wide(bytes) else bytes)
                 // Los WebSocket no pasan por esta función: los corta la política de la página. WebRTC tampoco, y se quita de la página.
-                return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to (nonce?.let { "default-src 'self' data: blob:; img-src 'self' data: blob:${if (internet()) " https:" else ""}; style-src 'self' 'unsafe-inline' data:; script-src 'nonce-$it'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'" } ?: policy(internet()))) }
+                return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to (nonce?.let { "default-src 'self' data: blob:; img-src 'self' data: blob:${if (internet()) " https:" else sites(hosts())}; style-src 'self' 'unsafe-inline' data:${sites(hosts())}; font-src 'self' data:${sites(hosts())}; script-src 'nonce-$it'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'" } ?: policy(internet(), hosts()))) }
             }
             override fun onRenderProcessGone(view: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { console(ConsoleLine("ERROR", "La página se bloqueó y se cerró. Pulsa Recargar", 0, "")); gone(); return true }
             override fun onPageFinished(view: WebView, url: String) = finished()
         }
         webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
-                if ("Content Security Policy" in m.message().orEmpty()) { Regex("'((?:https?|wss?):[^']+)'").find(m.message())?.let { android.net.Uri.parse(it.groupValues[1]).host?.let(blocked); console(ConsoleLine("AVISO", "Bloqueado ${it.groupValues[1].take(200)}: la vista previa no usa internet si no lo activas", m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$host/"))) }; return true }
+                if ("Content Security Policy" in m.message().orEmpty()) { Regex("'((?:https?|wss?):[^']+)'").find(m.message())?.let { android.net.Uri.parse(it.groupValues[1]).host?.let(blocked); console(ConsoleLine("AVISO", "Bloqueado ${it.groupValues[1].take(200)}: ese sitio no está permitido en este proyecto", m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$host/"))) }; return true }
                 console(ConsoleLine(when (m.messageLevel()) { ConsoleMessage.MessageLevel.ERROR -> "ERROR"; ConsoleMessage.MessageLevel.WARNING -> "AVISO"; else -> "LOG" }, m.message().orEmpty().take(4_000), m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$host/"))); return true }
             override fun onPermissionRequest(r: PermissionRequest) = r.deny()
             override fun onGeolocationPermissionsShowPrompt(origin: String, c: GeolocationPermissions.Callback) = c.invoke(origin, false, false)
@@ -85,7 +87,8 @@ object Preview {
     /** Como en una computadora: 1280 puntos de ancho, aunque la página pida el ancho del teléfono. */
     private val VIEWPORT = Regex("<meta[^>]*name\\s*=\\s*[\"']?viewport[^>]*>", RegexOption.IGNORE_CASE); private const val DESK = "<meta name=viewport content='width=1280'>"
     internal fun wide(b: ByteArray): ByteArray { val t = b.decodeToString(); return (if (VIEWPORT.containsMatchIn(t)) t.replace(VIEWPORT, DESK) else if (t.trimStart().startsWith("<!doctype", true)) t.replaceFirst(">", ">$DESK") else DESK + t).toByteArray() }
-    private fun policy(net: Boolean): String { val web = if (net) " https: wss:" else ""; return "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'$web; form-action 'self'" }
+    private fun sites(all: Set<String>) = all.joinToString("") { " https://$it" }
+    private fun policy(net: Boolean, all: Set<String>): String { val web = if (net) " https: wss:" else all.joinToString("") { " https://$it wss://$it" }; return "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'$web; form-action 'self'" }
 
     /** Lo que se sirve: archivos del proyecto, nunca sus claves. */
     fun files(w: Workspace): (String) -> ByteArray? = { p -> runCatching { val c = Paths.clean(p); if (Exclusions.secret(c)) null else if (w.isFolder(c)) w.bytes("$c/index.html") else w.bytes(c) }.getOrNull() }
@@ -136,12 +139,12 @@ class JsSandbox(private val context: Context) {
     fun picture(task: Long) = File(File(context.cacheDir, "vistas"), "$task.jpg")
 
     /** Abre una página del proyecto sin enseñarla, sin internet, y cuenta los errores que da. Si se pide, guarda cómo se ve en un teléfono. */
-    suspend fun look(page: String, w: Workspace, picture: File? = null, timeout: Long = 15_000): Look {
+    suspend fun look(page: String, w: Workspace, picture: File? = null, timeout: Long = 15_000, hosts: Set<String> = emptySet()): Look {
         val errors = LinkedHashSet<String>(); val outside = LinkedHashSet<String>(); val loaded = CompletableDeferred<Unit>(); val lock = Any(); val host = Preview.once()
         val d = context.resources.displayMetrics.density; val width = (360 * d).toInt(); val height = (560 * d).toInt(); var hung = true
         val web = withContext(Dispatchers.Main) {
             Preview.create(context, Preview.files(w), { false }, { m -> if (m.level == "ERROR" && !m.text.startsWith("Failed to load resource")) synchronized(lock) { if (errors.size < 8) errors += m.text.take(300) + if (m.line > 0) " (${m.source}:${m.line})" else "" } },
-                { h -> if (h.isNotEmpty() && h !in FONTS) synchronized(lock) { outside += h } }, host = host, missing = { f -> synchronized(lock) { if (errors.size < 8) errors += "No se encontró $f" } }, finished = { loaded.complete(Unit) }).apply {
+                { h -> if (h.isNotEmpty() && h !in FONTS) synchronized(lock) { outside += h } }, host = host, missing = { f -> synchronized(lock) { if (errors.size < 8) errors += "No se encontró $f" } }, finished = { loaded.complete(Unit) }, hosts = { hosts }).apply {
                 setLayerType(View.LAYER_TYPE_SOFTWARE, null); measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height); loadUrl(Preview.url(page, host)) }
         }
         try {
@@ -153,30 +156,48 @@ class JsSandbox(private val context: Context) {
     }
 
     /** Un mensaje del simulador. [clock]: solo avanza el reloj, para que salten los recordatorios. */
-    data class BotSay(val text: String, val at: Long, val group: Boolean = false, val admin: Boolean = false, val clock: Boolean = false)
+    data class BotSay(val text: String, val at: Long, val group: Boolean = false, val admin: Boolean = false, val clock: Boolean = false, /** «foto», «voz», «archivo» o «ubicacion», si en vez de escribir se envía eso. */ val kind: String = "")
+    /** Lo que contesta el bot. [buttons]: lo que se ve y lo que equivale a escribir. */
+    data class BotReply(val text: String, val buttons: List<Pair<String, String>> = emptyList())
     /** Repite la conversación entera con el código de ahora mismo, sin conexión ni cuentas. Devuelve las respuestas a cada mensaje, o el error. */
-    suspend fun simulate(w: Workspace, talk: List<BotSay>): Result<List<List<String>>> {
-        val mark = java.util.UUID.randomUUID().toString(); val list = org.json.JSONArray(talk.map { org.json.JSONObject().put("t", it.text).put("a", it.at).put("g", it.group).put("j", it.admin).put("r", it.clock) })
+    suspend fun simulate(w: Workspace, talk: List<BotSay>): Result<List<List<BotReply>>> {
+        val mark = java.util.UUID.randomUUID().toString(); val list = org.json.JSONArray(talk.map { org.json.JSONObject().put("t", it.text).put("a", it.at).put("g", it.group).put("j", it.admin).put("r", it.clock).put("k", it.kind) })
         val r = run(SIM, w, timeout = 15_000, extra = mapOf(SIM to """
 const { crearBot } = require('./src/nucleo.js');
 const { enMemoria } = require('./src/memoria.js');
 const config = Object.assign({}, require('./configuracion.json'), { soloAutorizados: false });
 const ia = config.ia && config.ia.activa ? { responder: async function () { return '(Aquí respondería la IA. El simulador no la consulta ni gasta.)'; } } : null;
-const bot = crearBot({ config: config, almacen: enMemoria(), ia: ia, administradores: ['jefe'], permitidos: [] });
-function ver(r) { return r.tipo === 'texto' ? r.texto : r.tipo === 'archivo' ? '📎 ' + r.ruta + (r.pie ? ' · ' + r.pie : '') : r.tipo === 'borrar' ? '🗑 Borra el mensaje' : JSON.stringify(r); }
+function leer(f, otro) { try { return require(f); } catch (e) { return otro; } }
+const permisos = leer('./permisos.json', { internet: [], claves: [] });
+const red = leer('./src/web.js', null);
+const web = red ? red.webDeEjemplo({ permitidos: permisos.internet, ejemplos: leer('./ejemplos/internet.json', {}) }) : undefined;
+if (ia) ia.pedir = async function () { return '(Aquí respondería la IA. El simulador no la consulta ni gasta.)'; };
+const bot = crearBot({ config: config, almacen: enMemoria(), ia: ia, administradores: ['jefe'], permitidos: [], web: web, estricto: true, clave: function (n) { if (permisos.claves.indexOf(n) < 0) throw new Error('la clave ' + n + ' no está permitida: apruébala en Construir, en Permisos'); return 'clave-de-ejemplo'; } });
+const PIXEL = [137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,96,96,96,248,15,0,1,4,1,0,95,229,195,75,0,0,0,0,73,69,78,68,174,66,96,130];
+function adjunto(k) { const d = { foto: ['foto.png', 'image/png', PIXEL], voz: ['', 'audio/ogg', [79, 103, 103, 83]], archivo: ['ejemplo.txt', 'text/plain', [104, 111, 108, 97]] }[k]; return d ? { tipo: k, nombre: d[0], mime: d[1], tamano: d[2].length, bajar: async function () { return new Uint8Array(d[2]); } } : undefined; }
+const NOMBRES = { foto: '🖼️ Foto', video: '🎬 Video', audio: '🎵 Audio', voz: '🎤 Nota de voz', sticker: '🏷️ Sticker', archivo: '📎 Archivo' };
+function ver(r) {
+  let t;
+  if (r.tipo === 'texto') t = r.texto;
+  else if (NOMBRES[r.tipo]) t = NOMBRES[r.tipo] + ': ' + (r.ruta || r.url || r.nombre || 'hecha por tu función') + (r.pie ? '\n' + r.pie : '');
+  else if (r.tipo === 'encuesta') t = '📊 ' + r.pregunta + '\n' + r.opciones.map(function (x) { return '○ ' + x; }).join('\n');
+  else if (r.tipo === 'ubicacion') t = '📍 ' + (r.nombre ? r.nombre + ' ' : '') + r.lat + ', ' + r.lon;
+  else t = r.tipo === 'borrar' ? '🗑 Borra el mensaje' : JSON.stringify(r);
+  return { t: t, b: (r.botones || []).map(function (b) { return [b.texto, b.valor]; }) };
+}
 module.exports = (async function () {
   const salida = [];
   for (const m of $list) {
     let r;
-    if (m.r) r = bot.pendientes(m.a).reduce(function (x, p) { return x.concat(p.respuestas); }, []);
-    else r = await bot.recibir({ chat: m.g ? 'grupo' : 'privado', autor: m.j ? 'jefe' : 'persona', nombre: 'Ana', texto: m.t, grupo: m.g, admin: m.j, ahora: m.a });
+    if (m.r) r = bot.pendientes(m.a).concat(bot.programadas ? await bot.programadas(m.a) : []).reduce(function (x, p) { return x.concat(p.respuestas); }, []);
+    else r = await bot.recibir({ chat: m.g ? 'grupo' : 'privado', autor: m.j ? 'jefe' : 'persona', nombre: 'Ana', texto: m.t, grupo: m.g, admin: m.j, ahora: m.a, adjunto: adjunto(m.k), ubicacion: m.k === 'ubicacion' ? { lat: -17.1936, lon: -70.9353 } : undefined });
     salida.push(r.map(ver));
   }
   console.log('$mark' + JSON.stringify(salida));
 })();
 """))
         val line = r.output.lineSequence().firstOrNull { it.startsWith(mark) } ?: return Result.failure(com.nexus.os.core.code.CodeException(failure(r.output)))
-        val a = org.json.JSONArray(line.removePrefix(mark)); return Result.success((0 until a.length()).map { i -> a.getJSONArray(i).let { x -> (0 until x.length()).map(x::getString) } })
+        val a = org.json.JSONArray(line.removePrefix(mark)); return Result.success((0 until a.length()).map { i -> a.getJSONArray(i).let { x -> (0 until x.length()).map { k -> x.getJSONObject(k).let { r -> val b = r.getJSONArray("b"); BotReply(r.getString("t"), (0 until b.length()).map { n -> b.getJSONArray(n).let { y -> y.getString(0) to y.getString(1) } }) } } } })
     }
 
     /** El error y por dónde pasó, sin la dirección inventada. */

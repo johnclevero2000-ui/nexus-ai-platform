@@ -39,6 +39,17 @@ object WebStudio {
     fun business(html: String, whatsapp: String, money: String): String { val n = whatsapp.filter(Char::isDigit); if (n.isNotEmpty() && n.length !in 8..15) fail("Escribe el número con el código de país y solo cifras. Por ejemplo, 51 y los nueve dígitos"); if (money.length > 5) fail("La moneda es un símbolo corto, como S/")
         val b = HtmlDoc(html).body ?: fail("Esta página no tiene «body»"); val one = HtmlEdit.attribute(html, b.index, "data-whatsapp", n); return HtmlEdit.attribute(one, b.index, "data-moneda", money.trim().ifEmpty { "S/" }) }
 
+    /** Un servidor propio en Node.js, sin dependencias: para claves que no pueden verse y datos de varias personas. Solo lo que falte. */
+    fun server(name: String, hosts: Collection<String>, keys: Collection<String>, read: (String) -> String?): Map<String, String> {
+        fun res(p: String) = (WebStudio::class.java.getResourceAsStream(p) ?: fail("Falta la plantilla $p")).use { it.readBytes().decodeToString() }
+        val all = linkedMapOf("servidor/index.js" to res("/nexus-web/servidor/index.js"), "servidor/rutas.js" to res("/nexus-web/servidor/rutas.js"), "servidor/web.js" to res("/nexus-bot/src/web.js"), "servidor/memoria.js" to res("/nexus-bot/src/memoria.js"), "servidor/almacen.js" to res("/nexus-bot/src/almacen.js"),
+            "pruebas/ayuda.js" to res("/nexus-web/pruebas/ayuda.js"), "pruebas/servidor.test.js" to res("/nexus-web/pruebas/servidor.test.js"), "ejemplos/internet.json" to "{}\n", "ejemplos/api/estado.json" to "{ \"bien\": true }\n", Permits.FILE to Permits.text(hosts, keys), ".env.example" to env(keys),
+            "package.json" to "{\n  \"name\": \"${Templates.slug(name)}\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"engines\": { \"node\": \">=20.3\" },\n  \"scripts\": { \"start\": \"node servidor/index.js\", \"test\": \"node --test\" }\n}\n")
+        val out = all.filterKeys { read(it) == null }.toMutableMap(); val ignore = read(".gitignore").orEmpty(); val need = listOf(".env", "memoria/", "node_modules/").filter { it !in ignore.lines() }; if (need.isNotEmpty()) out[".gitignore"] = ignore.trimEnd().let { if (it.isEmpty()) "" else "$it\n" } + need.joinToString("\n") + "\n"
+        return out }
+    fun env(keys: Collection<String>) = "# Copia este archivo como .env y complétalo ahí. El archivo .env no se sube ni se comparte.\nPUERTO=3000\n" + (if (keys.isEmpty()) "" else "# Te las da cada servicio\n" + keys.sorted().joinToString("") { "$it=\n" })
+    fun hasServer(files: Collection<String>) = "servidor/rutas.js" in files
+
     /** Ruta libre para una imagen nueva. */
     fun imagePath(page: String, name: String, ext: String, exists: (String) -> Boolean): Pair<String, String> { val base = Templates.slug(name).take(24).ifEmpty { "foto" }; var n = 1; while (true) { val f = "img/$base${if (n == 1) "" else "-$n"}.$ext"; val full = here(page, f); if (!exists(full)) return full to f; n++ } }
 }

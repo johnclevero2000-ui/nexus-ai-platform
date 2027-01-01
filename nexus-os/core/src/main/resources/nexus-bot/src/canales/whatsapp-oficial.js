@@ -3,7 +3,8 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { trozos } = require('../texto.js');
-const { abrir, reloj } = require('./enviar.js');
+const { numeradas } = require('../respuestas.js');
+const { medio, reloj, MAXIMO } = require('./enviar.js');
 
 const DIA = 24 * 3600000;
 
@@ -13,9 +14,21 @@ function firmaValida(cuerpo, firma, clave) {
   return esperada.length === recibida.length && crypto.timingSafeEqual(esperada, recibida);
 }
 
-async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
+const CLASES = { foto: 'image', video: 'video', audio: 'audio', voz: 'audio', sticker: 'sticker', archivo: 'document' };
+
+/** Meta admite 3 botones de 20 letras, o una lista de 10 filas de 24. Lo que no cabe se envía numerado. */
+function interactivo(r, texto) {
+  const b = r.botones;
+  if (texto.length > 1000) return null;
+  if (b.length <= 3 && b.every((x) => x.texto.length <= 20)) return { type: 'button', body: { text: texto }, action: { buttons: b.map((x) => ({ type: 'reply', reply: { id: x.valor, title: x.texto } })) } };
+  if (b.length <= 10 && b.every((x) => x.texto.length <= 24)) return { type: 'list', body: { text: texto }, action: { button: 'Ver opciones', sections: [{ rows: b.map((x) => ({ id: x.valor, title: x.texto })) }] } };
+  return null;
+}
+
+async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir, web }) {
   const buscar = pedir || fetch;
-  const base = 'https://graph.facebook.com/' + (entorno.WHATSAPP_VERSION || 'v27.0') + '/' + entorno.WHATSAPP_NUMERO_ID;
+  const meta = 'https://graph.facebook.com/' + (entorno.WHATSAPP_VERSION || 'v27.0') + '/';
+  const base = meta + entorno.WHATSAPP_NUMERO_ID;
 
   async function llamar(ruta, cuerpo) {
     const forma = cuerpo instanceof FormData;
@@ -29,16 +42,39 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
     // Meta solo deja escribir libremente durante las 24 horas que siguen al último mensaje de la persona.
     if (Date.now() - almacen.leer('ultimo:' + chat, 0) > DIA) throw new Error('pasaron más de 24 horas desde su último mensaje');
     for (const r of respuestas) {
-      if (r.tipo === 'texto') for (const t of trozos(r.texto, 4000)) await llamar('/messages', { messaging_product: 'whatsapp', to: chat, type: 'text', text: { body: t } });
-      else if (r.tipo === 'archivo') {
-        const a = abrir(raiz, r.ruta);
+      const botones = r.botones && interactivo(r, r.texto);
+      if (botones) await llamar('/messages', { messaging_product: 'whatsapp', to: chat, type: 'interactive', interactive: botones });
+      else if (r.tipo === 'texto' || r.tipo === 'encuesta') for (const t of trozos(r.botones || r.tipo === 'encuesta' ? numeradas(r) : r.texto, 4000)) await llamar('/messages', { messaging_product: 'whatsapp', to: chat, type: 'text', text: { body: t } });
+      else if (r.tipo === 'ubicacion') await llamar('/messages', { messaging_product: 'whatsapp', to: chat, type: 'location', location: { latitude: r.lat, longitude: r.lon, name: r.nombre || undefined } });
+      else if (CLASES[r.tipo]) {
+        const a = await medio(raiz, r, web);
+        const clase = CLASES[r.tipo];
         const f = new FormData();
         f.set('messaging_product', 'whatsapp');
-        f.set('file', new Blob([a.datos], { type: tipo(a.nombre) }), a.nombre);
+        f.set('file', new Blob([a.datos], { type: a.mime }), a.nombre);
         const { id } = await llamar('/media', f);
-        await llamar('/messages', { messaging_product: 'whatsapp', to: chat, type: 'document', document: { id, filename: a.nombre, caption: r.pie } });
+        await llamar('/messages', { messaging_product: 'whatsapp', to: chat, type: clase, [clase]: Object.assign({ id }, clase === 'document' ? { filename: a.nombre } : {}, r.pie && clase !== 'audio' && clase !== 'sticker' ? { caption: r.pie } : {}) });
       }
     }
+  }
+
+  /** Solo se descarga si tu función lo pide. Meta da una dirección temporal y exige la misma clave. */
+  function adjuntoDe(m) {
+    const uno = [['foto', m.image], ['video', m.video], [m.audio && m.audio.voice ? 'voz' : 'audio', m.audio], ['sticker', m.sticker], ['archivo', m.document]].find((x) => x[1]);
+    if (!uno) return undefined;
+    const clave = { authorization: 'Bearer ' + entorno.WHATSAPP_TOKEN };
+    return {
+      tipo: uno[0], nombre: uno[1].filename || '', mime: uno[1].mime_type || '', tamano: 0,
+      async bajar() {
+        const x = await (await buscar(meta + uno[1].id, { headers: clave, signal: AbortSignal.timeout(30000) })).json();
+        const u = new URL(x.url || 'about:blank');
+        if (u.protocol !== 'https:' || !/(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)$/.test(u.hostname)) throw new Error('Meta no dio el archivo');
+        if (Number(x.file_size) > MAXIMO) throw new Error('el archivo pesa más de 20 MB');
+        const r = await buscar(u.href, { headers: clave, signal: AbortSignal.timeout(120000) });
+        if (!r.ok) throw new Error('Meta no dio el archivo: ' + r.status);
+        return new Uint8Array(await r.arrayBuffer());
+      },
+    };
   }
 
   async function atender(datos) {
@@ -52,9 +88,10 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
         almacen.guardar('whatsapp:vistos', vistos.concat(m.id).slice(-500), true);
         almacen.guardar('ultimo:' + m.from, Date.now());
         const persona = (v.contacts || []).find((x) => x.wa_id === m.from);
-        const texto = (m.text && m.text.body) || (m.button && m.button.text) || ((m.image || m.document || m.video || {}).caption) || '';
+        const elegido = m.interactive && (m.interactive.button_reply || m.interactive.list_reply);
+        const texto = (elegido && elegido.id) || (m.text && m.text.body) || (m.button && m.button.text) || ((m.image || m.document || m.video || {}).caption) || '';
         try {
-          await mandar(m.from, await bot.recibir({ chat: m.from, autor: m.from, nombre: persona && persona.profile ? persona.profile.name : '', texto, grupo: false, ahora: Date.now() }));
+          await mandar(m.from, await bot.recibir({ chat: m.from, autor: m.from, nombre: persona && persona.profile ? persona.profile.name : '', texto, grupo: false, ahora: Date.now(), boton: Boolean(elegido), adjunto: adjuntoDe(m), ubicacion: m.location ? { lat: m.location.latitude, lon: m.location.longitude } : undefined }));
         } catch (x) {
           avisar('Un mensaje no se pudo atender: ' + x.message);
         }
@@ -90,11 +127,6 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
   servidor.close();
   servidor.closeAllConnections();
   return 0;
-}
-
-function tipo(nombre) {
-  const t = { pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
-  return t[nombre.split('.').pop().toLowerCase()] || 'application/octet-stream';
 }
 
 module.exports = { iniciar, firmaValida };

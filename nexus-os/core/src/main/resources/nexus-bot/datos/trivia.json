@@ -1,0 +1,7 @@
+[
+  { "pregunta": "¿Cuál es el río más caudaloso del mundo?", "opciones": ["Nilo", "Amazonas", "Misisipi"], "correcta": 1, "dato": "Lleva más agua que los siete siguientes juntos." },
+  { "pregunta": "¿Qué planeta tiene el día más largo?", "opciones": ["Venus", "Júpiter", "Marte"], "correcta": 0, "dato": "Un giro completo le toma unos 243 días de la Tierra." },
+  { "pregunta": "¿Cuántos huesos tiene un adulto?", "opciones": ["186", "206", "226"], "correcta": 1, "dato": "Al nacer son más: varios se unen al crecer." },
+  { "pregunta": "¿Qué gas respiramos en mayor cantidad?", "opciones": ["Oxígeno", "Dióxido de carbono", "Nitrógeno"], "correcta": 2, "dato": "Es cerca del 78 % del aire." },
+  { "pregunta": "¿En qué país está Machu Picchu?", "opciones": ["Perú", "Bolivia", "Ecuador"], "correcta": 0, "dato": "Está a unos 2.430 metros de altura." }
+]

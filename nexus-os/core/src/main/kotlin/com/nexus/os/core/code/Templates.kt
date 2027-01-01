@@ -3,6 +3,7 @@ package com.nexus.os.core.code
 /** Cada plantilla es un proyecto pequeño que funciona, no un decorado. Sirve sin IA; el agente parte de ella para lo que pidas. */
 enum class ProjectKind(val label: String, val detail: String, internal val cloud: Cloud?) {
     ANDROID("Aplicación Android", "Kotlin nativo. La APK se compila en GitHub", Cloud.ANDROID_KOTLIN),
+    IDEA("Lo que tú imagines", "Describe tu idea y se construye por partes: un juego, una herramienta, un sitio, un panel…", Cloud.WEB),
     WEB("Página web", "Presentación de un negocio o proyecto, lista para editar", Cloud.WEB),
     CATALOG("Tienda o catálogo", "Productos con precio, buscador, carrito y pedido por WhatsApp", Cloud.WEB),
     PORTFOLIO("Portafolio", "Tus trabajos en una galería, con formulario de contacto", Cloud.WEB),
@@ -50,15 +51,15 @@ object Templates {
     fun slug(name: String) = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), "").ifEmpty { "app" }.let { if (it[0].isDigit()) "a$it" else it }.take(30)
 
     private val PAGES = mapOf(ProjectKind.WEB to listOf(WebBlock.PORTADA, WebBlock.SERVICIOS, WebBlock.TEXTO, WebBlock.PREGUNTAS, WebBlock.CONTACTO), ProjectKind.CATALOG to listOf(WebBlock.PORTADA, WebBlock.CATALOGO, WebBlock.SERVICIOS, WebBlock.PREGUNTAS, WebBlock.CONTACTO),
-        ProjectKind.PORTFOLIO to listOf(WebBlock.PORTADA, WebBlock.GALERIA, WebBlock.TEXTO, WebBlock.FORMULARIO), ProjectKind.BLANK to listOf(WebBlock.PORTADA))
+        ProjectKind.PORTFOLIO to listOf(WebBlock.PORTADA, WebBlock.GALERIA, WebBlock.TEXTO, WebBlock.FORMULARIO), ProjectKind.BLANK to listOf(WebBlock.PORTADA), ProjectKind.IDEA to listOf(WebBlock.PORTADA))
     /** Las que se pueden elegir también para una página que ya existe. */
-    val pages get() = PAGES.keys
+    val pages get() = PAGES.keys - ProjectKind.IDEA
     fun page(kind: ProjectKind, site: Site): Map<String, String> = WebBlocks.page(site, PAGES.getValue(kind))
 
     fun files(kind: ProjectKind, name: String, site: Site = Site(name)): Map<String, String> {
         val title = name.replace(Regex("[<>&\"'\\\\$\\n]"), "").trim().ifEmpty { "Mi proyecto" }
-        val body = when (kind) { ProjectKind.ANDROID -> android(title); ProjectKind.WEB, ProjectKind.CATALOG, ProjectKind.PORTFOLIO, ProjectKind.BLANK -> page(kind, site.copy(name = name)); ProjectKind.WEBAPP -> webapp(title); ProjectKind.PYTHON -> python(title); ProjectKind.GAME -> game(title); ProjectKind.API -> api(title); ProjectKind.BOT -> bot(title); ProjectKind.AUTOMATION -> automation(title); ProjectKind.NODE -> node(title); ProjectKind.CUSTOM -> emptyMap() }
-        val run = when (kind) { ProjectKind.ANDROID -> "La APK de prueba se compila en GitHub Actions."; ProjectKind.WEB, ProjectKind.CATALOG, ProjectKind.PORTFOLIO, ProjectKind.BLANK -> "Pulsa **Diseñar** en NEXUS CODE para cambiar textos, fotos y colores con el dedo, o abre `index.html` en un navegador.\n\nTu número de WhatsApp va en `data-whatsapp`, en la etiqueta `<body>`, con código de país y solo cifras."; ProjectKind.WEBAPP, ProjectKind.GAME -> "Abre la Vista previa en NEXUS CODE, o `index.html` en un navegador."; ProjectKind.PYTHON -> "`python main.py`"; ProjectKind.API -> "`python servidor.py` y abre http://127.0.0.1:8000/tareas"; ProjectKind.BOT -> "Define la variable TELEGRAM_TOKEN y ejecuta `python bot.py`. El token no se escribe en el código."; ProjectKind.AUTOMATION -> "`python ordenar.py CARPETA` enseña lo que haría; añade `--hacer` para hacerlo."; ProjectKind.NODE -> "`node index.js` y `npm test`"; ProjectKind.CUSTOM -> "Por definir." }
+        val body = when (kind) { ProjectKind.ANDROID -> android(title); ProjectKind.WEB, ProjectKind.CATALOG, ProjectKind.PORTFOLIO, ProjectKind.BLANK, ProjectKind.IDEA -> page(kind, site.copy(name = name)); ProjectKind.WEBAPP -> webapp(title); ProjectKind.PYTHON -> python(title); ProjectKind.GAME -> game(title); ProjectKind.API -> api(title); ProjectKind.BOT -> bot(title); ProjectKind.AUTOMATION -> automation(title); ProjectKind.NODE -> node(title); ProjectKind.CUSTOM -> emptyMap() }
+        val run = when (kind) { ProjectKind.ANDROID -> "La APK de prueba se compila en GitHub Actions."; ProjectKind.WEB, ProjectKind.CATALOG, ProjectKind.PORTFOLIO, ProjectKind.BLANK, ProjectKind.IDEA -> "Pulsa **Diseñar** en NEXUS CODE para cambiar textos, fotos y colores con el dedo, o abre `index.html` en un navegador.\n\nTu número de WhatsApp va en `data-whatsapp`, en la etiqueta `<body>`, con código de país y solo cifras."; ProjectKind.WEBAPP, ProjectKind.GAME -> "Abre la Vista previa en NEXUS CODE, o `index.html` en un navegador."; ProjectKind.PYTHON -> "`python main.py`"; ProjectKind.API -> "`python servidor.py` y abre http://127.0.0.1:8000/tareas"; ProjectKind.BOT -> "Define la variable TELEGRAM_TOKEN y ejecuta `python bot.py`. El token no se escribe en el código."; ProjectKind.AUTOMATION -> "`python ordenar.py CARPETA` enseña lo que haría; añade `--hacer` para hacerlo."; ProjectKind.NODE -> "`node index.js` y `npm test`"; ProjectKind.CUSTOM -> "Por definir." }
         val ignore = when (kind) { ProjectKind.ANDROID -> "build/\n.gradle/\nlocal.properties\n*.jks\n*.keystore\n"; ProjectKind.NODE -> "node_modules/\n.env\n"; else -> "__pycache__/\n.venv/\n.env\n*.db\n" }
         return body + mapOf("README.md" to "# $title\n\n${kind.detail}.\n\n## Usarlo\n\n$run\n", ".gitignore" to ignore) + (kind.cloud?.let { mapOf(it.path to it.content) } ?: emptyMap())
     }

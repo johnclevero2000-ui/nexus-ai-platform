@@ -1,9 +1,23 @@
 'use strict';
 // Telegram Bot API. Pregunta si hay mensajes: no hace falta dirección pública ni abrir puertos.
 const { trozos } = require('../texto.js');
-const { abrir, esperar, reloj } = require('./enviar.js');
+const { medio, esperar, reloj, MAXIMO } = require('./enviar.js');
 
-async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
+const METODOS = { foto: ['sendPhoto', 'photo'], video: ['sendVideo', 'video'], audio: ['sendAudio', 'audio'], voz: ['sendVoice', 'voice'], sticker: ['sendSticker', 'sticker'], archivo: ['sendDocument', 'document'] };
+
+/** Dos botones por fila si son cortos; uno si no caben. */
+function filas(botones) {
+  const salida = [];
+  for (const b of botones) {
+    const uno = { text: b.texto.slice(0, 64), callback_data: b.valor };
+    const ultima = salida[salida.length - 1];
+    if (ultima && ultima.length < 2 && ultima[0].text.length <= 18 && uno.text.length <= 18) ultima.push(uno);
+    else salida.push([uno]);
+  }
+  return salida;
+}
+
+async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir, web }) {
   const buscar = pedir || fetch;
   const servidor = entorno.TELEGRAM_SERVIDOR || 'https://api.telegram.org';
 
@@ -29,18 +43,48 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
 
   async function mandar(chat, respuestas, origen) {
     for (const r of respuestas) {
-      if (r.tipo === 'texto') for (const t of trozos(r.texto, 4000)) await llamar('sendMessage', { chat_id: chat, text: t });
+      if (r.tipo === 'texto') {
+        const partes = trozos(r.texto, 4000);
+        for (let i = 0; i < partes.length; i += 1) await llamar('sendMessage', Object.assign({ chat_id: chat, text: partes[i] }, r.botones && i === partes.length - 1 ? { reply_markup: { inline_keyboard: filas(r.botones) } } : {}));
+      }
       else if (r.tipo === 'borrar' && origen) await llamar('deleteMessage', { chat_id: chat, message_id: origen }).catch(() => avisar('No pude borrar un mensaje: hazme administrador del grupo.'));
-      else if (r.tipo === 'archivo') {
-        const a = abrir(raiz, r.ruta);
+      else if (r.tipo === 'encuesta') await llamar('sendPoll', { chat_id: chat, question: r.pregunta, options: r.opciones.map((x) => ({ text: x })), allows_multiple_answers: r.varias });
+      else if (r.tipo === 'ubicacion') await llamar(r.nombre ? 'sendVenue' : 'sendLocation', Object.assign({ chat_id: chat, latitude: r.lat, longitude: r.lon }, r.nombre ? { title: r.nombre, address: r.nombre } : {}));
+      else if (METODOS[r.tipo]) {
+        const a = await medio(raiz, r, web);
+        const [metodo, campo] = METODOS[r.tipo];
         const f = new FormData();
         f.set('chat_id', String(chat));
-        if (r.pie) f.set('caption', r.pie);
-        f.set('document', new Blob([a.datos]), a.nombre);
-        await llamar('sendDocument', f, 120000);
+        if (r.pie && r.tipo !== 'sticker') f.set('caption', String(r.pie).slice(0, 1024));
+        f.set(campo, new Blob([a.datos], { type: a.mime }), a.nombre);
+        await llamar(metodo, f, 120000);
       }
     }
   }
+
+  /** La foto, el audio o el archivo que llega. Solo se descarga si tu función lo pide. */
+  function adjuntoDe(msg) {
+    const lista = [['foto', (msg.photo || []).slice(-1)[0]], ['video', msg.video || msg.video_note], ['audio', msg.audio], ['voz', msg.voice], ['sticker', msg.sticker], ['archivo', msg.document]];
+    const uno = lista.find((x) => x[1]);
+    if (!uno) return undefined;
+    const d = uno[1];
+    return {
+      tipo: uno[0], nombre: d.file_name || '', mime: d.mime_type || (uno[0] === 'foto' ? 'image/jpeg' : ''), tamano: d.file_size || 0,
+      async bajar() {
+        if (d.file_size > MAXIMO) throw new Error('el archivo pesa más de 20 MB');
+        const x = await llamar('getFile', { file_id: d.file_id });
+        let r;
+        try {
+          r = await buscar(servidor + '/file/bot' + entorno.TELEGRAM_TOKEN + '/' + x.file_path, { signal: AbortSignal.any([senal, AbortSignal.timeout(120000)]) });
+        } catch (e) {
+          throw new Error('no se pudo descargar el archivo');
+        }
+        if (!r.ok) throw new Error('Telegram no dio el archivo: ' + r.status);
+        return new Uint8Array(await r.arrayBuffer());
+      },
+    };
+  }
+  const textoDe = (msg) => msg.text || msg.caption || '';
 
   const jefes = new Map();
   async function administra(chat, persona) {
@@ -53,15 +97,16 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
     return si;
   }
 
-  async function atender(msg) {
+  async function atender(msg, de, texto) {
     const grupo = msg.chat.type !== 'private';
-    const de = msg.from || {};
     const respuestas = await bot.recibir({
-      chat: msg.chat.id, autor: de.id, nombre: de.first_name || '', texto: msg.text || msg.caption || '', grupo, ahora: Date.now(),
-      admin: grupo && bot.config.moderacion && bot.config.moderacion.activa ? await administra(msg.chat.id, de.id) : false,
+      chat: msg.chat.id, autor: de.id, nombre: de.first_name || '', texto: texto === undefined ? textoDe(msg) : texto, grupo, ahora: Date.now(), boton: texto !== undefined,
+      admin: grupo && ((bot.config.moderacion && bot.config.moderacion.activa) || (texto === undefined ? textoDe(msg) : texto).startsWith(bot.config.prefijo)) ? await administra(msg.chat.id, de.id) : false,
+      adjunto: texto === undefined ? adjuntoDe(msg) : undefined, ubicacion: texto === undefined && msg.location ? { lat: msg.location.latitude, lon: msg.location.longitude } : undefined,
+      citado: texto === undefined && msg.reply_to_message ? { texto: textoDe(msg.reply_to_message), adjunto: adjuntoDe(msg.reply_to_message) } : undefined,
       nuevos: (msg.new_chat_members || []).filter((x) => !x.is_bot).map((x) => x.first_name),
     });
-    await mandar(msg.chat.id, respuestas, msg.message_id);
+    await mandar(msg.chat.id, respuestas, texto === undefined ? msg.message_id : undefined);
   }
 
   const sinToken = (e) => e.codigo === 401 || e.codigo === 404;
@@ -87,7 +132,7 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
   while (!senal.aborted) {
     let lote;
     try {
-      lote = await llamar('getUpdates', { offset: siguiente, timeout: 25, allowed_updates: ['message'] }, 40000);
+      lote = await llamar('getUpdates', { offset: siguiente, timeout: 25, allowed_updates: ['message', 'callback_query'] }, 40000);
       espera = 2000;
       conectado = true;
     } catch (e) {
@@ -104,9 +149,14 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
       // Se apunta antes de responder: si algo falla, no se contesta dos veces.
       siguiente = u.update_id + 1;
       almacen.guardar('telegram:siguiente', siguiente, true);
-      if (!u.message || (u.message.from && u.message.from.is_bot)) continue;
+      const pulsado = u.callback_query;
+      if (!pulsado && (!u.message || (u.message.from && u.message.from.is_bot))) continue;
       try {
-        await atender(u.message);
+        if (pulsado) {
+          // Sin esto, el botón se queda girando en la pantalla de quien lo pulsó.
+          await llamar('answerCallbackQuery', { callback_query_id: pulsado.id }).catch(() => {});
+          if (pulsado.message && pulsado.message.chat && pulsado.data) await atender(pulsado.message, pulsado.from, pulsado.data);
+        } else await atender(u.message, u.message.from || {});
       } catch (e) {
         avisar('Un mensaje no se pudo atender: ' + e.message);
       }

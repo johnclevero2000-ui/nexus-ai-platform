@@ -160,6 +160,7 @@ fun CodeScreen(ui: CodeUi) {
                         CodeSection.CHANGES -> ChangesPane(ui, p)
                         CodeSection.PREVIEW -> PreviewPane(ui, p, s)
                         CodeSection.DESIGN -> DesignPane(ui, p, s)
+                        CodeSection.IDEA -> PlanPane(ui, p, s)
                         CodeSection.TERMINAL -> CodeTerminalPane(ui, p)
                         CodeSection.TESTS -> TestsPane(ui, p)
                         CodeSection.BUILDS -> BuildsPane(ui, p)
@@ -188,8 +189,8 @@ private fun ToolsPane(ui: CodeUi) = LazyColumn(Modifier.fillMaxSize(), contentPa
     item { Group { CodeSection.entries.filter { it.tool }.forEachIndexed { i, x -> if (i > 0) Divider(); NavRow(icon(x), x.label, x.detail) { ui.section = x; ui.message = null } } } }
 }
 private fun icon(s: CodeSection) = when (s) {
-    CodeSection.AGENT -> Icons.Rounded.SmartToy; CodeSection.FILES -> Icons.Rounded.Folder; CodeSection.CHANGES -> Icons.Rounded.Difference; CodeSection.PREVIEW -> Icons.Rounded.Visibility; CodeSection.DESIGN -> Icons.Rounded.Palette; CodeSection.BOTS -> Icons.Rounded.Forum; CodeSection.TERMINAL -> Icons.Rounded.Terminal; CodeSection.GITHUB -> Icons.Rounded.Cloud
-    CodeSection.TESTS -> Icons.Rounded.FactCheck; CodeSection.BUILDS -> Icons.Rounded.Build; CodeSection.HISTORY -> Icons.Rounded.History; CodeSection.SELF -> Icons.Rounded.AutoFixHigh; CodeSection.DIAGNOSTICS -> Icons.Rounded.HealthAndSafety; else -> Icons.Rounded.Settings
+    CodeSection.AGENT -> Icons.Rounded.SmartToy; CodeSection.FILES -> Icons.Rounded.Folder; CodeSection.CHANGES -> Icons.Rounded.Difference; CodeSection.PREVIEW -> Icons.Rounded.Visibility; CodeSection.DESIGN -> Icons.Rounded.Palette; CodeSection.IDEA -> Icons.Rounded.AutoFixHigh; CodeSection.BOTS -> Icons.Rounded.Forum; CodeSection.TERMINAL -> Icons.Rounded.Terminal; CodeSection.GITHUB -> Icons.Rounded.Cloud
+    CodeSection.TESTS -> Icons.Rounded.FactCheck; CodeSection.BUILDS -> Icons.Rounded.Build; CodeSection.HISTORY -> Icons.Rounded.History; CodeSection.SELF -> Icons.Rounded.Build; CodeSection.DIAGNOSTICS -> Icons.Rounded.HealthAndSafety; else -> Icons.Rounded.Settings
 }
 
 @Composable
@@ -218,7 +219,7 @@ private fun CodeHome(ui: CodeUi, p: CodeProject?, s: CodeSettings, ready: Boolea
             Expander("Última prueba", last(CodeEngine.TESTS) ?: "ninguna") { TextButton(onClick = { ui.section = CodeSection.TESTS }) { Text("Ver pruebas") } }
         } }
         item { SectionTitle("Ir a") }
-        item { Group { listOf(CodeSection.AGENT, CodeSection.FILES, CodeSection.PREVIEW, CodeSection.TERMINAL).forEachIndexed { i, x -> if (i > 0) Divider(); NavRow(icon(x), x.label, x.detail) { ui.section = x } } } }
+        item { Group { listOf(CodeSection.IDEA, CodeSection.AGENT, CodeSection.FILES, CodeSection.PREVIEW, CodeSection.TERMINAL).forEachIndexed { i, x -> if (i > 0) Divider(); NavRow(icon(x), x.label, x.detail) { ui.section = x } } } }
         item { ProjectMapCard(ui, p) }
     }
 }
@@ -272,21 +273,21 @@ private fun ProjectsPane(ui: CodeUi, all: List<CodeProject>, s: CodeSettings) {
     deleting?.let { p -> ConfirmDialog("Eliminar ${p.name}", "Se borran sus archivos, historial y memoria de este teléfono. No se puede deshacer." + if (p.repo.isEmpty()) " Este proyecto no está en GitHub." else " Lo que ya publicaste en GitHub sigue allí.", "Eliminar", { deleting = null }) { ui.work("Eliminando…") { ui.projects.delete(p) } } }
 }
 
-private val KINDS = listOf("Página web" to listOf(ProjectKind.CATALOG, ProjectKind.WEB, ProjectKind.PORTFOLIO, ProjectKind.BLANK), "Aplicación" to listOf(ProjectKind.ANDROID, ProjectKind.WEBAPP, ProjectKind.GAME), "Programa" to listOf(ProjectKind.PYTHON, ProjectKind.NODE, ProjectKind.API, ProjectKind.AUTOMATION, ProjectKind.BOT), "Vacío" to listOf(ProjectKind.CUSTOM))
+private val KINDS = listOf("Desde tu idea" to listOf(ProjectKind.IDEA), "Página web" to listOf(ProjectKind.CATALOG, ProjectKind.WEB, ProjectKind.PORTFOLIO, ProjectKind.BLANK), "Aplicación" to listOf(ProjectKind.ANDROID, ProjectKind.WEBAPP, ProjectKind.GAME), "Programa" to listOf(ProjectKind.PYTHON, ProjectKind.NODE, ProjectKind.API, ProjectKind.AUTOMATION, ProjectKind.BOT), "Vacío" to listOf(ProjectKind.CUSTOM))
 
 @Composable
 private fun NewProject(ui: CodeUi, close: () -> Unit) {
-    var kind by rememberSaveable { mutableStateOf(ProjectKind.CATALOG) }; var name by rememberSaveable { mutableStateOf("") }; var idea by rememberSaveable { mutableStateOf("") }; var palette by rememberSaveable { mutableStateOf(com.nexus.os.core.code.Palette.NIGHT) }; var phone by rememberSaveable { mutableStateOf("") }; val web = kind in com.nexus.os.core.code.Templates.pages; val digits = phone.filter(Char::isDigit); val badPhone = digits.isNotEmpty() && digits.length !in 8..15
+    var kind by rememberSaveable { mutableStateOf(ProjectKind.IDEA) }; var name by rememberSaveable { mutableStateOf("") }; var idea by rememberSaveable { mutableStateOf("") }; var palette by rememberSaveable { mutableStateOf(com.nexus.os.core.code.Palette.NIGHT) }; var phone by rememberSaveable { mutableStateOf("") }; val web = kind == ProjectKind.IDEA || kind in com.nexus.os.core.code.Templates.pages; val digits = phone.filter(Char::isDigit); val badPhone = digits.isNotEmpty() && digits.length !in 8..15
     AlertDialog(onDismissRequest = close, title = { Text("CREAR PROYECTO") }, text = {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Nombre") }, singleLine = true) }
-            item { NavRow(Icons.Rounded.Forum, "Bot de Telegram o WhatsApp", "Con asistente y simulador") { close(); ui.section = CodeSection.BOTS } }
+            item { OutlinedTextField(idea, { idea = it.take(4_000) }, Modifier.fillMaxWidth(), label = { Text("¿Qué imaginas?") }, placeholder = { Text("Un juego, una herramienta, un sitio, un panel… con tus palabras") }, minLines = 3, maxLines = 8) }
+            item { NavRow(Icons.Rounded.Forum, "Bot de Telegram o WhatsApp", "También lo que tú imagines") { close(); ui.section = CodeSection.BOTS } }
             KINDS.forEach { (title, all) -> item(key = title) { SectionTitle(title) }; items(all, key = { it.name }) { k -> Row(Modifier.fillMaxWidth().clickable { kind = k }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { androidx.compose.material3.RadioButton(kind == k, onClick = null); Column(Modifier.padding(start = 10.dp)) { Text(k.label); Text(k.detail, color = Mist, style = MaterialTheme.typography.bodySmall) } } } }
-            if (web) { item { SectionTitle("Colores"); Chips { com.nexus.os.core.code.Palette.entries.forEach { x -> FilterChip(palette == x, { palette = x }, { Text(x.label) }) } } }; item { OutlinedTextField(phone, { phone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("WhatsApp para pedidos (opcional)") }, placeholder = { Text("51987654321") }, singleLine = true, isError = badPhone, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone)) } }
-            item { OutlinedTextField(idea, { idea = it }, Modifier.fillMaxWidth(), label = { Text("Tu idea (opcional)") }, placeholder = { Text("Controlar las ventas de mi negocio…") }, minLines = 2) }
-            item { Text(if (web) "La página ya funciona y no gasta: después cambias textos, fotos y precios con el dedo en Diseñar. Si escribes una idea, el agente la adapta cuando tú lo ejecutes." else "La plantilla ya funciona y no gasta. Si escribes una idea, el agente la adapta después, cuando tú lo ejecutes.", color = Mist, style = MaterialTheme.typography.bodySmall) }
+            if (web) { item { SectionTitle("Colores"); Chips { com.nexus.os.core.code.Palette.entries.forEach { x -> FilterChip(palette == x, { palette = x }, { Text(x.label) }) } } }; if (kind != ProjectKind.IDEA) item { OutlinedTextField(phone, { phone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("WhatsApp para pedidos (opcional)") }, placeholder = { Text("51987654321") }, singleLine = true, isError = badPhone, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone)) } }
+            item { Text("Crear no gasta. " + if (kind == ProjectKind.IDEA) "Después, tu idea se divide en partes: ves qué hará cada una y cuánto puede costar antes de construirla." else "La plantilla ya funciona" + (if (web) " y cambias textos, fotos y precios con el dedo en Diseñar" else "") + ". Si escribes una idea, se construye por partes encima de ella, cuando tú digas.", color = Mist, style = MaterialTheme.typography.bodySmall) }
         }
-    }, confirmButton = { Button(enabled = name.isNotBlank() && !(web && badPhone), onClick = { close(); ui.work("Creando…") { ui.projects.create(kind, name, com.nexus.os.core.code.Site(name, palette, whatsapp = digits, money = ui.graph.codeSettings.value.money)); kotlinx.coroutines.delay(80); if (idea.isNotBlank()) { ui.goal = idea.trim(); ui.mode = CodeMode.AGENT; ui.section = CodeSection.AGENT } else if (web) ui.section = CodeSection.DESIGN else ui.section = CodeSection.HOME } }) { Text("Crear") } }, dismissButton = { TextButton(onClick = close) { Text("Cancelar") } })
+    }, confirmButton = { Button(enabled = name.isNotBlank() && !(web && badPhone), onClick = { close(); ui.work("Creando…") { ui.projects.create(kind, name, com.nexus.os.core.code.Site(name, palette, whatsapp = digits, money = ui.graph.codeSettings.value.money)); kotlinx.coroutines.delay(80); if (idea.isNotBlank() || kind == ProjectKind.IDEA) { ui.projects.plan(ui.graph.codeSettings.value.active) { it.copy(idea = idea.trim()) }; ui.section = CodeSection.IDEA } else if (web) ui.section = CodeSection.DESIGN else ui.section = CodeSection.HOME } }) { Text("Crear") } }, dismissButton = { TextButton(onClick = close) { Text("Cancelar") } })
 }
 
 @Composable

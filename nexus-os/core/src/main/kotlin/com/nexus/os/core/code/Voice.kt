@@ -67,7 +67,8 @@ object CodeOrders {
         "web" in noun && noun.startsWith("a") -> ProjectKind.WEBAPP
         noun.startsWith("tienda") || noun == "catalogo" || (noun.startsWith("pagina") || noun == "web") && Regex("\\b(?:tienda|catalogo|productos?|vender|ventas)\\b").containsMatchIn(rest) -> ProjectKind.CATALOG
         noun == "portafolio" || (noun.startsWith("pagina") || noun == "web") && Regex("\\b(?:portafolio|trabajos|fotografo|disenador)\\b").containsMatchIn(rest) -> ProjectKind.PORTFOLIO
-        noun.startsWith("pagina") || noun == "web" -> ProjectKind.WEB
+        // Con una descripción propia se parte de la idea, no de una plantilla de negocio.
+        noun.startsWith("pagina") || noun == "web" -> if (rest.split(' ').count { it.length > 2 } >= 3) ProjectKind.IDEA else ProjectKind.WEB
         noun == "juego" -> ProjectKind.GAME
         noun == "api" || noun == "servidor" -> ProjectKind.API
         noun == "bot" -> ProjectKind.BOT
