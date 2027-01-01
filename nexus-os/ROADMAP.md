@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 31 de diciembre de 2026: versión oficial 0.8.99; versión de prueba 0.9.109, con el diseño rojo y negro.
+Estado al 1 de enero de 2027: versión oficial 0.8.99; versión de prueba 0.9.111, con el diseño rojo y negro y los arreglos de la [auditoría](docs/AUDITORIA.md).
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente

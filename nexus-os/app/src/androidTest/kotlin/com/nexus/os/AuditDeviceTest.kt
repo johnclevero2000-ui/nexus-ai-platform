@@ -44,7 +44,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Fallos encontrados en la auditoría del 1 de enero de 2027. Cada prueba fallaba antes de su arreglo. */
+/** Fallos encontrados en la auditoría del 1 de enero de 2027. «Antes» describe lo que hacía el código anterior, no una ejecución. */
 @RunWith(AndroidJUnit4::class)
 class AuditDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
