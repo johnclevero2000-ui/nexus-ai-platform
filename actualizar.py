@@ -28,9 +28,20 @@ print("INSTALAR", adb("install", "-g", "vieja.apk").strip()); print("ANTES", ver
 adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity"); find("¿Qué hacemos?", 60)
 say("recuerdame%sregar%sen%s5%shoras", "~^Te recordaré"); say("que%shora%ses", "~^Son las")
 print("ACTUALIZA", adb("install", "-r", "nueva.apk").strip()); print("DESPUES", ver())
-adb("logcat", "-c"); adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity"); find("CODE", 60)
-tap("Historial"); print("HISTORIAL", find("~(?i)regar")[1]); tap("Rutinas"); print("RECORDATORIO", find("~(?i)regar")[1]); tap("CODE"); print("CODE", find("Crear o importar un proyecto")[1])
-tap("NEXUS"); tap("~^ ?Agentes$"); print("AGENTS", find("Especialistas")[1]); tap("Especialistas"); print("AGENTS", find("~de 42$")[1])
+adb("logcat", "-c"); adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity"); find("¿Qué hacemos hoy?", 60)
+def more(t): tap("Más"); time.sleep(1); tap(t)
+more("Historial"); print("HISTORIAL", find("~(?i)regar")[1]); more("Rutinas")
+for i in range(6):
+    if any(re.search("(?i)regar", n.get("text", "")) for n in nodes()): break
+    adb("shell", "input", "swipe", "500", "1500", "500", "900", "300"); time.sleep(1)
+print("RECORDATORIO", find("~(?i)regar")[1]); tap("Code"); print("CODE", find("~(?i)proyecto")[1])
+more("Agentes"); tap("Especialistas"); print("AGENTS", find("~de 42$")[1]); more("Consumo"); print("CONSUMO", find("Este mes")[1])
 print("ALARMA", adb("shell", "dumpsys", "alarm").count("automation.ReminderReceiver"))
 if "com.nexus.os" in adb("logcat", "-d", "-b", "crash"): sys.exit("ACTUALIZAR FALLO: se cerró")
 print("ACTUALIZAR OK")
+# Un vídeo corto con las animaciones de Android encendidas.
+for k in ("animator_duration_scale", "transition_animation_scale", "window_animation_scale"): adb("shell", "settings", "put", "global", k, "1")
+adb("shell", "am", "force-stop", "com.nexus.os"); adb("shell", "am", "start", "-W", "-n", "com.nexus.os/.MainActivity"); find("¿Qué hacemos hoy?", 60)
+rec = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "24", "--size", "720x1600", "/sdcard/clip.mp4"]); time.sleep(8)
+for x in ("Radar", "Code", "Ajustes", "Más"): tap(x); time.sleep(1)
+rec.wait(); print("VIDEO", adb("pull", "/sdcard/clip.mp4", "clip.mp4").strip())
