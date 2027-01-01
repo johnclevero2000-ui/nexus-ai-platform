@@ -29,7 +29,8 @@ El mismo NEXUS OS con otra cara: no cambian las funciones, los datos, la base (v
 5. **Reposo**
 
 Se dibuja en el teléfono, sin GIF, vídeo ni red. Se detiene si la pantalla no se ve, si Android tiene las animaciones apagadas, con el ahorro de
-batería y con *Ajustes → Reducir movimiento*. Si el teléfono va justo, baja una vez de 90 a 56 líneas. El estado también se dice con texto.
+batería y con *Ajustes → Reducir movimiento*. Si el teléfono va justo, baja una vez de 90 a 56 líneas. El tamaño
+pequeño, junto a «Pensando…», se dibuja en memoria y no con la GPU: con ella, el emulador de Android 15 y 16 llegaba a cerrarse. El estado también se dice con texto.
 
 ## Piezas
 
@@ -50,5 +51,31 @@ batería y con *Ajustes → Reducir movimiento*. Si el teléfono va justo, baja 
 
 - Si Android desconectaba el servicio de pantalla justo al mostrar el panel flotante, la aplicación se cerraba. Ahora sigue. Una pregunta de permiso que
   no se puede enseñar cuenta como «no», y una tarea se detiene si no se puede mostrar DETENER.
+- El Radar borraba el aviso de una fuente que había fallado si el paso siguiente no tenía nada que consultar.
+- Al crear una rutina, el teclado tapaba Guardar y Cancelar.
+- El panel de NEXUS aparecía en su propia captura y empeoraba la lectura del texto. Ahora se tapa antes de leer.
 - El Radar anotaba como «última actualización correcta» un intento en el que ninguna fuente había contestado.
 
+## Pruebas (31 de diciembre de 2026, versión 0.9.109)
+
+| Prueba | Resultado |
+| --- | --- |
+| Pruebas del núcleo lógico, sin teléfono | 176 de 176 |
+| Diseño en Android 14, 15 y 16 emulados | 11 de 11 en cada uno |
+| Resto de funciones en Android 14, 15 y 16 emulados | Pasan. En Android 14 una del Radar falló a la primera y pasó al repetirla |
+| Anchos de 320, 360, 400 y 430 dp con letra al 100, 130 y 200 % | Barra, escritura y acciones enteras en las 12 combinaciones |
+| Los cinco estados, su prioridad, cancelar y error | Pasan, y también 60 cambios seguidos |
+| Núcleo parado | Fuera de la pantalla, con «Reducir movimiento», con ahorro de batería y sin animaciones en Android |
+| Consumo del núcleo | 0 bytes de red y ningún micrófono abierto |
+| Rendimiento en el emulador, sin GPU real | De 8 a 9 dibujos por segundo; de 2 a 3 ms por dibujo en el hilo de la pantalla, y de 4 a 7 ms el pequeño |
+| APK que se entrega: recorrido, reinicio y recordatorios | Pasa en las tres versiones |
+| Permisos, identificador y firma frente a la 0.8.99 | Iguales |
+| Actualizar encima desde la 0.8.99 | Conserva historial, recordatorio y alarma, en Android 15 |
+
+## Pendiente de comprobar en un Samsung real
+
+- Fluidez del núcleo y batería con la pantalla abierta un rato
+- Movimiento con tu voz al dictar
+- TalkBack hablado: las etiquetas están puestas, pero no se ha escuchado
+- Cómo se ve con la letra y el tamaño de pantalla que uses
+- Una consulta real con tu clave: las pruebas usan un proveedor simulado y no gastan

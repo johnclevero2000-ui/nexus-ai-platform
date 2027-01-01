@@ -4,6 +4,10 @@
 
 | Error | Cómo se detectó | Solución |
 |---|---|---|
+| La app se cerraba si Android desconectaba el servicio de pantalla al mostrar el panel flotante | Android 16 emulado | No se muestra y sigue; una confirmación que no se puede enseñar cuenta como «no» |
+| El núcleo pequeño cerraba el emulador de Android 15 y 16 al cambiar de estado | Android emulado, registro en vivo | Se dibuja en memoria y no con la GPU; 60 cambios seguidos sin fallos |
+| El Radar borraba el aviso de una fuente caída y movía la hora de la última actualización correcta | Android emulado | El fallo se conserva y solo cuentan las respuestas de verdad |
+| El teclado tapaba Guardar y Cancelar al crear una rutina | Revisión de capturas | Se abre sin teclado |
 | El agente de CODE podía quedarse esperando si pedía dos permisos seguidos | Android emulado | La pregunta se retira antes de contestarla |
 | CODE se quedaba con «analiza este repositorio», que es una orden del Radar | Android emulado | Lo que dice «este repositorio» o «me conviene» vuelve al Radar |
 | «Los mejores proyectos de hoy» salía vacío de madrugada | Android emulado, pasada la medianoche | «Hoy» incluye las últimas seis horas |

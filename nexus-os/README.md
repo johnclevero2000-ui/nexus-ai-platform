@@ -8,6 +8,7 @@ prueba y publica programas desde el teléfono.
 - **Configurar el radar:** [docs/MANUAL_RADAR.md](docs/MANUAL_RADAR.md)
 - **Pruebas y consumo del radar:** [docs/INFORME_RADAR.md](docs/INFORME_RADAR.md)
 - **Evaluación de MM-Freefall y Stark Vision:** [docs/EVALUACION_PROYECTOS.md](docs/EVALUACION_PROYECTOS.md)
+- **Diseño rojo y negro:** [rutas antes y después, pruebas y pendientes](docs/DISENO_ROJO.md)
 - **NEXUS AGENTS:** [manual, seguridad, pruebas y pendientes](docs/NEXUS_AGENTS.md)
 - **NEXUS CODE:** [manual](docs/MANUAL_NEXUS_CODE.md), [seguridad](docs/SEGURIDAD_CODE.md), [consumo](docs/CONSUMO_CODE.md), [pruebas](docs/PRUEBAS_CODE.md), [arquitectura](docs/ARQUITECTURA_CODE.md) y [estado](docs/ROADMAP_CODE.md)
 - **Cómo está hecho:** [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
@@ -30,5 +31,6 @@ El mensaje del commit decide lo que tarda más:
 - `[radar]`, junto a `[device]`: solo las pruebas del radar, para iterar; nunca publica
 - `[final]`, junto a `[release]` en `nexus-agents`: publica como versión normal en vez de «de prueba»
 - `[agents]`, junto a `[device]`: solo las pruebas de NEXUS AGENTS; nunca publica
+- `[rojo]`, junto a `[device]`: solo las pruebas del diseño; nunca publica
 - `[code]`, junto a `[device]`: solo las pruebas de NEXUS CODE; nunca publica
 - `[release]`, junto a `[device]` o `[device-all]`: publica la APK si todo pasa

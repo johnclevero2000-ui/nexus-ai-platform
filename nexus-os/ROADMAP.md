@@ -1,9 +1,13 @@
 # Hoja de ruta
 
-Estado al 31 de diciembre de 2026, versión 0.8.99.
+Estado al 31 de diciembre de 2026: versión oficial 0.8.99; versión de prueba 0.9.109, con el diseño rojo y negro.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
+
+## Diseño rojo y negro
+
+Hecho y probado en Android 14, 15 y 16 emulados; falta verlo en un Samsung real. Detalle en [docs/DISENO_ROJO.md](docs/DISENO_ROJO.md).
 
 ## NEXUS AGENTS
 
