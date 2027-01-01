@@ -12,7 +12,7 @@ Todo se ejecutó en Android emulado, en los servidores de GitHub, no en un Samsu
 |---|---|---|---|
 | 1 | Proyecto Python que calcula | Real, en Termux auténtico | Instaló Python desde NEXUS, calculó «IGV de 250: 45.0» y pasaron sus pruebas |
 | 2 | HTML, CSS y JavaScript con vista previa | Real | Se ve, la consola funciona y no sale a internet |
-| 2b | Abrir la página al terminar (`x18`, después de la 0.9.111) | Página real; simulada la IA | El error de JavaScript vuelve al agente, lo corrige y la página abre bien; miniatura, botón del carrito, pantalla completa y modo computadora |
+| 2b | Abrir la página al terminar (`x18`, 0.9.114) | Página real; simulada la IA | El error de JavaScript vuelve al agente, lo corrige y la página abre bien; miniatura, botón del carrito, pantalla completa y modo computadora |
 | 3 | Kotlin modificado por parche | Simulada la IA | Cambió después de aprobarlo en pantalla |
 | 4 | Error controlado | Simulada la IA; pruebas reales | Falló, se corrigió y pasó. Un fallo repetido se detiene a los 3 intentos |
 | 5 | Comparar y restaurar | Real | El archivo vuelve exactamente a como estaba |
@@ -29,6 +29,8 @@ Todo se ejecutó en Android emulado, en los servidores de GitHub, no en un Samsu
 | 16 | Radar, agente visual, habilidades, voz y chat | Real y simulada | Sus pruebas de siempre, repetidas con esta versión |
 | 17 | No sale del proyecto | Simulada la IA | Rutas con `..`, absolutas y enlaces: rechazadas |
 | 18 | Cancelar y recuperar | Simulada la IA | Se detiene al momento y no deja cambios a medias |
+
+La 0.9.114 pasó en Android 14, 15 y 16 emulados y se instaló encima de la 0.9.111 en Android 15 sin perder historial, recordatorio ni alarma. Dos incidencias: en Android 14, la consulta real a GitHub agotó la cuota del servidor y pasó al repetirla; en Android 16, el emulador se apagó al abrir Chrome y se repitió la batería entera, que pasó. Falta verlo en un Samsung y con un modelo real.
 
 También se compiló de verdad el flujo de «Self Development», en una rama aparte y sin secretos.
 
