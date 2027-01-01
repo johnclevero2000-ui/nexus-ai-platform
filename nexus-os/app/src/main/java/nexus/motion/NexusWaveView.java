@@ -67,7 +67,12 @@ public final class NexusWaveView extends View {
     public NexusWaveView(Context c,AttributeSet attrs){this(c,attrs,0);}
     public NexusWaveView(Context c,AttributeSet attrs,int style){this(c,attrs,style,90,160);}
     /** Menos líneas para el tamaño compacto, donde no se distinguirían. */
-    public NexusWaveView(Context c,int lines,int steps){this(c,null,0,lines,steps);}
+    public NexusWaveView(Context c,int lines,int steps){
+        this(c,null,0,lines,steps);
+        // Decenas de trazos distintos en unos 100 píxeles obligan a la GPU a rehacer sus máscaras en cada dibujo: el emulador de Android 15 y 16
+        // llegaba a cerrarse. A este tamaño, dibujarlo en memoria cuesta muy poco y evita ese riesgo.
+        setLayerType(LAYER_TYPE_SOFTWARE,null);
+    }
     private NexusWaveView(Context c,AttributeSet attrs,int style,int lines,int steps){
         super(c,attrs,style);
         flow=new NexusFlow(lines,steps);

@@ -413,7 +413,8 @@ class DeviceTest {
     @Test fun g1_variosPasosSinGastar() {
         // Proveedor caído y sin clave: la tarea tiene que salir solo con el planificador local.
         graph.secrets.clear()
-        shell("input keyevent 3")
+        // Ajustes recuerda su última pantalla: la prueba empieza siempre en la primera.
+        shell("am force-stop com.android.settings"); shell("input keyevent 3")
         val r = begin("abre Ajustes y busca battery").get(90)
         shot("g1-local")
         assertTrue("$r", r is AgentResult.Completed)

@@ -140,6 +140,19 @@ class LookDeviceTest {
         graph.assistant.open(null); log("v04 paso 11"); expect(Mode.IDLE, "chat nuevo"); find("¿Qué hacemos hoy?")
     }
 
+    /** Sesenta cambios seguidos con las animaciones encendidas, en el tamaño compacto: es lo que tumbaba el emulador. */
+    @Test fun v11_cambiosRapidosDeEstado(): Unit = runBlocking {
+        shell("settings put global animator_duration_scale 1")
+        try {
+            val gate = java.util.concurrent.CountDownLatch(1); provider.answer = { gate.await(60, java.util.concurrent.TimeUnit.SECONDS); "Ya está" }
+            device.pressHome(); Thread.sleep(600); home(); graph.assistant.send("cuéntame algo", com.nexus.os.assistant.Mode.CHAT); expect(Mode.THINKING, "pensando"); val chat = graph.assistant.conversation.value
+            val voice = state<ListenState>(graph.listener, "state"); val agent = state<AgentState>(graph.agent, "_state"); val v = wave()!!
+            repeat(20) { agent.value = AgentState(running = true, task = "Prueba", chat = chat, acting = true); Thread.sleep(110); voice.value = ListenState(listening = true, level = 0.7f); Thread.sleep(110); voice.value = ListenState(); agent.value = AgentState(); Thread.sleep(110) }
+            expect(Mode.THINKING, "tras los cambios"); val n = frames(v, 2_000); log("compacto: $n dibujos en 2 s, ${"%.2f".format(v.averageDrawMs())} ms de media"); assertTrue("sigue moviéndose: $n", n > 5)
+            gate.countDown(); find("Ya está")
+        } finally { shell("settings put global animator_duration_scale 0") }
+    }
+
     @Test fun v05_soloSeMueveCuandoSeVe(): Unit = runBlocking {
         home(); val v = wave() ?: lost("sin núcleo"); Thread.sleep(1_500); val seenFrames = frames(v, 3_000); log("ondas a la vista: $seenFrames dibujos en 3 s, ${"%.2f".format(v.averageDrawMs())} ms de media en el hilo de la pantalla, ${v.lines()} líneas"); assertTrue("se mueve: $seenFrames", seenFrames > 15)
         val mine = android.os.Process.myUid(); val rx = TrafficStats.getUidRxBytes(mine); val tx = TrafficStats.getUidTxBytes(mine); val asked = provider.chats.size; Thread.sleep(3_000); log("tráfico en 3 s: ${TrafficStats.getUidRxBytes(mine) - rx} y ${TrafficStats.getUidTxBytes(mine) - tx} bytes"); assertEquals(asked, provider.chats.size); assertTrue("las ondas no usan la red", TrafficStats.getUidTxBytes(mine) - tx < 2_000)
