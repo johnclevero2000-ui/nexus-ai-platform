@@ -3,12 +3,15 @@ package com.nexus.os.core.code
 /** Cada plantilla es un proyecto pequeño que funciona, no un decorado. Sirve sin IA; el agente parte de ella para lo que pidas. */
 enum class ProjectKind(val label: String, val detail: String, internal val cloud: Cloud?) {
     ANDROID("Aplicación Android", "Kotlin nativo. La APK se compila en GitHub", Cloud.ANDROID_KOTLIN),
-    WEB("Página web", "HTML, CSS y JavaScript, con vista previa", Cloud.WEB),
+    WEB("Página web", "Presentación de un negocio o proyecto, lista para editar", Cloud.WEB),
+    CATALOG("Tienda o catálogo", "Productos con precio, buscador, carrito y pedido por WhatsApp", Cloud.WEB),
+    PORTFOLIO("Portafolio", "Tus trabajos en una galería, con formulario de contacto", Cloud.WEB),
+    BLANK("Página vacía", "Solo la portada: añades las secciones que quieras", Cloud.WEB),
     WEBAPP("Aplicación web", "Guarda datos en el navegador y exporta a CSV", Cloud.WEB),
     PYTHON("Programa Python", "Con pruebas. Se ejecuta en Termux", Cloud.PYTHON),
     GAME("Juego", "Juego táctil en HTML5, se juega en la vista previa", Cloud.WEB),
     API("API", "Servidor en Python con SQLite, sin dependencias", Cloud.PYTHON),
-    BOT("Bot autorizado", "Bot de Telegram para tu propia cuenta de bot", Cloud.PYTHON),
+    BOT("Bot de Telegram en Python", "Uno sencillo, para tu propia cuenta de bot", Cloud.PYTHON),
     AUTOMATION("Automatización", "Script de Python que ordena archivos, con ensayo previo", Cloud.PYTHON),
     NODE("Proyecto Node.js", "JavaScript con pruebas incluidas en Node", Cloud.NODE),
     CUSTOM("Proyecto vacío", "Empieza de cero o deja que el agente lo prepare", null)
@@ -46,10 +49,16 @@ enum class Cloud(val label: String, val file: String) {
 object Templates {
     fun slug(name: String) = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), "").ifEmpty { "app" }.let { if (it[0].isDigit()) "a$it" else it }.take(30)
 
-    fun files(kind: ProjectKind, name: String): Map<String, String> {
+    private val PAGES = mapOf(ProjectKind.WEB to listOf(WebBlock.PORTADA, WebBlock.SERVICIOS, WebBlock.TEXTO, WebBlock.PREGUNTAS, WebBlock.CONTACTO), ProjectKind.CATALOG to listOf(WebBlock.PORTADA, WebBlock.CATALOGO, WebBlock.SERVICIOS, WebBlock.PREGUNTAS, WebBlock.CONTACTO),
+        ProjectKind.PORTFOLIO to listOf(WebBlock.PORTADA, WebBlock.GALERIA, WebBlock.TEXTO, WebBlock.FORMULARIO), ProjectKind.BLANK to listOf(WebBlock.PORTADA))
+    /** Las que se pueden elegir también para una página que ya existe. */
+    val pages get() = PAGES.keys
+    fun page(kind: ProjectKind, site: Site): Map<String, String> = WebBlocks.page(site, PAGES.getValue(kind))
+
+    fun files(kind: ProjectKind, name: String, site: Site = Site(name)): Map<String, String> {
         val title = name.replace(Regex("[<>&\"'\\\\$\\n]"), "").trim().ifEmpty { "Mi proyecto" }
-        val body = when (kind) { ProjectKind.ANDROID -> android(title); ProjectKind.WEB -> web(title); ProjectKind.WEBAPP -> webapp(title); ProjectKind.PYTHON -> python(title); ProjectKind.GAME -> game(title); ProjectKind.API -> api(title); ProjectKind.BOT -> bot(title); ProjectKind.AUTOMATION -> automation(title); ProjectKind.NODE -> node(title); ProjectKind.CUSTOM -> emptyMap() }
-        val run = when (kind) { ProjectKind.ANDROID -> "La APK de prueba se compila en GitHub Actions."; ProjectKind.WEB, ProjectKind.WEBAPP, ProjectKind.GAME -> "Abre la Vista previa en NEXUS CODE, o `index.html` en un navegador."; ProjectKind.PYTHON -> "`python main.py`"; ProjectKind.API -> "`python servidor.py` y abre http://127.0.0.1:8000/tareas"; ProjectKind.BOT -> "Define la variable TELEGRAM_TOKEN y ejecuta `python bot.py`. El token no se escribe en el código."; ProjectKind.AUTOMATION -> "`python ordenar.py CARPETA` enseña lo que haría; añade `--hacer` para hacerlo."; ProjectKind.NODE -> "`node index.js` y `npm test`"; ProjectKind.CUSTOM -> "Por definir." }
+        val body = when (kind) { ProjectKind.ANDROID -> android(title); ProjectKind.WEB, ProjectKind.CATALOG, ProjectKind.PORTFOLIO, ProjectKind.BLANK -> page(kind, site.copy(name = name)); ProjectKind.WEBAPP -> webapp(title); ProjectKind.PYTHON -> python(title); ProjectKind.GAME -> game(title); ProjectKind.API -> api(title); ProjectKind.BOT -> bot(title); ProjectKind.AUTOMATION -> automation(title); ProjectKind.NODE -> node(title); ProjectKind.CUSTOM -> emptyMap() }
+        val run = when (kind) { ProjectKind.ANDROID -> "La APK de prueba se compila en GitHub Actions."; ProjectKind.WEB, ProjectKind.CATALOG, ProjectKind.PORTFOLIO, ProjectKind.BLANK -> "Pulsa **Diseñar** en NEXUS CODE para cambiar textos, fotos y colores con el dedo, o abre `index.html` en un navegador.\n\nTu número de WhatsApp va en `data-whatsapp`, en la etiqueta `<body>`, con código de país y solo cifras."; ProjectKind.WEBAPP, ProjectKind.GAME -> "Abre la Vista previa en NEXUS CODE, o `index.html` en un navegador."; ProjectKind.PYTHON -> "`python main.py`"; ProjectKind.API -> "`python servidor.py` y abre http://127.0.0.1:8000/tareas"; ProjectKind.BOT -> "Define la variable TELEGRAM_TOKEN y ejecuta `python bot.py`. El token no se escribe en el código."; ProjectKind.AUTOMATION -> "`python ordenar.py CARPETA` enseña lo que haría; añade `--hacer` para hacerlo."; ProjectKind.NODE -> "`node index.js` y `npm test`"; ProjectKind.CUSTOM -> "Por definir." }
         val ignore = when (kind) { ProjectKind.ANDROID -> "build/\n.gradle/\nlocal.properties\n*.jks\n*.keystore\n"; ProjectKind.NODE -> "node_modules/\n.env\n"; else -> "__pycache__/\n.venv/\n.env\n*.db\n" }
         return body + mapOf("README.md" to "# $title\n\n${kind.detail}.\n\n## Usarlo\n\n$run\n", ".gitignore" to ignore) + (kind.cloud?.let { mapOf(it.path to it.content) } ?: emptyMap())
     }
@@ -68,10 +77,6 @@ object Templates {
 
     private fun page(t: String, body: String, script: String = "app.js") = "<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>$t</title>\n  <link rel=\"stylesheet\" href=\"estilo.css\">\n</head>\n<body>\n$body  <script src=\"$script\"></script>\n</body>\n</html>\n"
     private const val CSS = ":root {\n  --fondo: #0b1020;\n  --tarjeta: #151d35;\n  --texto: #eaf1ff;\n  --acento: #1fe5d0;\n}\n\n* {\n  box-sizing: border-box;\n}\n\nbody {\n  margin: 0;\n  padding: 24px;\n  background: var(--fondo);\n  color: var(--texto);\n  font-family: system-ui, sans-serif;\n}\n\nmain {\n  max-width: 640px;\n  margin: 0 auto;\n}\n\nbutton {\n  padding: 12px 18px;\n  border: 0;\n  border-radius: 12px;\n  background: var(--acento);\n  color: #05080f;\n  font-size: 1rem;\n}\n"
-
-    private fun web(t: String) = mapOf(
-        "index.html" to page(t, "  <main>\n    <h1>$t</h1>\n    <p>Pulsaste <strong id=\"veces\">0</strong> veces.</p>\n    <button id=\"boton\">Púlsame</button>\n  </main>\n"),
-        "estilo.css" to CSS, "app.js" to "const veces = document.getElementById('veces');\nlet total = 0;\n\ndocument.getElementById('boton').addEventListener('click', () => {\n  total += 1;\n  veces.textContent = String(total);\n});\n")
 
     private fun webapp(t: String) = mapOf(
         "index.html" to page(t, "  <main>\n    <h1>$t</h1>\n    <form id=\"nuevo\">\n      <input id=\"nombre\" placeholder=\"Concepto\" required maxlength=\"80\">\n      <input id=\"importe\" type=\"number\" step=\"0.01\" placeholder=\"Importe\" required>\n      <button>Añadir</button>\n    </form>\n    <ul id=\"lista\"></ul>\n    <p>Total: <strong id=\"total\">0.00</strong></p>\n    <button id=\"exportar\" type=\"button\">Exportar CSV</button>\n  </main>\n  <script src=\"datos.js\"></script>\n"),

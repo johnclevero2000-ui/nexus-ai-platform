@@ -135,6 +135,10 @@ object Protocol {
         }
         return null
     }
+    /** El primer objeto completo, sea cual sea su forma. */
+    internal fun loose(s: String): JsonObject? { var from = s.indexOf('{'); while (from >= 0) { var depth = 0; var quoted = false; var i = from
+            while (i < s.length) { val c = s[i]; if (quoted) { if (c == '\\') i++ else if (c == '"') quoted = false } else when (c) { '"' -> quoted = true; '{' -> depth++; '}' -> if (--depth == 0) break }; i++ }
+            if (i < s.length) runCatching { json.parseToJsonElement(controls(s.substring(from, i + 1))) as? JsonObject }.getOrNull()?.let { return it }; from = s.indexOf('{', from + 1) }; return null }
     /** Un salto de línea real dentro de una cadena no es JSON válido, pero se entiende sin ambigüedad. */
     private fun controls(s: String): String { val b = StringBuilder(s.length); var q = false; var i = 0; while (i < s.length) { val c = s[i]; if (q && c == '\\' && i + 1 < s.length) { b.append(c).append(s[++i]) } else { if (c == '"') q = !q; if (q && c == '\n') b.append("\\n") else if (q && c == '\t') b.append("\\t") else if (q && c == '\r') Unit else b.append(c) }; i++ }; return b.toString() }
 }
@@ -161,7 +165,7 @@ sealed interface Verdict { data object Allow : Verdict; data class Ask(val reaso
  * Lo que de verdad manda. Las reglas viven en el código de la aplicación: ni la respuesta de un modelo ni un archivo del proyecto pueden cambiarlas.
  * [tainted]: el contexto traía texto ajeno que intentaba dar órdenes; desde entonces todo se pregunta.
  */
-class ToolPolicy(private val mode: CodeMode, private val permissions: Map<ToolKind, Permission>, private val selected: Set<String> = emptySet(), private val external: Boolean = false, private val self: Boolean = false) {
+class ToolPolicy(private val mode: CodeMode, private val permissions: Map<ToolKind, Permission>, private val selected: Set<String> = emptySet(), private val external: Boolean = false, private val self: Boolean = false, /** Archivos o carpetas que protegiste de la IA. */ private val locked: Set<String> = emptySet()) {
     fun decide(c: Call, tainted: Boolean): Verdict {
         val kind = c.tool.kind
         if (kind !in mode.kinds) return Verdict.Deny("el modo ${mode.label} no permite ${kind.label.lowercase()}")
@@ -169,6 +173,7 @@ class ToolPolicy(private val mode: CodeMode, private val permissions: Map<ToolKi
         paths.firstOrNull(Exclusions::secret)?.let { return Verdict.Deny("«$it» guarda claves o credenciales: el agente no lo lee ni lo cambia") }
         if (kind == ToolKind.READ) return if (permissions[kind] == Permission.NEVER) Verdict.Deny("no autorizaste leer") else Verdict.Allow
         if (permissions[kind] == Permission.NEVER) return Verdict.Deny("en este proyecto no autorizaste ${kind.label.lowercase()}")
+        if (kind == ToolKind.WRITE) paths.firstOrNull { p -> locked(p, locked) }?.let { return Verdict.Deny("protegiste «$it» de los cambios de la IA") }
         if (mode == CodeMode.EDIT && paths.any { it !in selected }) return Verdict.Deny("en el modo Edit solo se tocan los archivos elegidos (${selected.joinToString().ifEmpty { "ninguno" }})")
         if (tainted) return Verdict.Ask("el proyecto trae texto que intenta dar órdenes a la IA")
         if (kind == ToolKind.PUBLISH) return Verdict.Ask("se publica en GitHub")
@@ -179,6 +184,7 @@ class ToolPolicy(private val mode: CodeMode, private val permissions: Map<ToolKi
     }
 
     companion object {
+        fun locked(path: String, all: Set<String>) = all.any { path == it || path.startsWith("$it/") || it.startsWith("$path/") }
         val DEFAULT = mapOf(ToolKind.READ to Permission.AUTO, ToolKind.WRITE to Permission.ASK, ToolKind.RUN to Permission.ASK, ToolKind.PUBLISH to Permission.ASK)
 
         /** Archivos cuyo cambio merece mirarse aunque autorizaras escribir. */

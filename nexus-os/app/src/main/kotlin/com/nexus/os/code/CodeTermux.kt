@@ -40,6 +40,9 @@ class CodeTermux(private val termux: Termux) {
 
     /** Ejecuta una orden ya revisada y aprobada, dentro de la copia del proyecto. */
     suspend fun run(id: Long, c: Review.Accepted, timeout: Long = if (c.program in INSTALLERS) 40 * 60_000L else 10 * 60_000L): TerminalResult = termux.raw("bash", listOf("-c", (if (c.program in INSTALLERS) "export DEBIAN_FRONTEND=noninteractive DPKG_FORCE=confdef,confold; exec </dev/null; " else "") + "echo $$ > \"$0.pid\"; exec \"$@\"", folder(id), c.program) + c.args, folder(id), timeout = timeout, title = (listOf(c.program) + c.args).joinToString(" "))
+    /** Deja el bot en su propia carpeta, ~/bots/nombre. Lo que ya hubiera allí —claves, sesión, memoria— se conserva: la copia no lo lleva. */
+    suspend fun install(id: Long, name: String): String { val r = shell("mkdir -p \"$HOME/bots/$2\" && cp -R \"$1/.\" \"$HOME/bots/$2/\" && rm -f \"$HOME/bots/$2/.nexus-listo\"", id, extra = listOf(name)); check(r, "copiar el bot"); return "~/bots/$name" }
+
     /** Pide a la orden en marcha, y a lo que ella lanzó, que terminen. */
     suspend fun cancel(id: Long) { runCatching { shell("p=$(cat \"$1.pid\") && pkill -TERM -P \"\$p\"; kill -TERM \"\$p\"; rm -f \"$1.pid\"", id) } }
 

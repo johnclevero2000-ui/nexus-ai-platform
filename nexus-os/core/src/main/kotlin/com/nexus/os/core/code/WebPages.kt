@@ -1,9 +1,10 @@
 package com.nexus.os.core.code
 
 /** Qué pasó al abrir la página. [errors] son de la propia página; [outside], servidores de internet que quiso usar y se cortaron. */
-data class Look(val page: String, val errors: List<String>, val outside: List<String> = emptyList(), val loaded: Boolean = true) {
+data class Look(val page: String, val errors: List<String>, val outside: List<String> = emptyList(), val loaded: Boolean = true, /** Si en vez de una página se ejecutaron pruebas, cuántas pasaron. */ val tests: Int? = null) {
     val clean get() = loaded && errors.isEmpty()
     fun evidence(): String = when {
+        tests != null -> if (errors.isEmpty()) "pasaron $tests, sin conexión y sin tu cuenta" else errors.joinToString("; ").take(600)
         !loaded -> "$page no terminó de cargar"
         errors.isNotEmpty() -> "$page dio errores: ${errors.joinToString("; ").take(600)}"
         else -> "$page se abrió sin errores"

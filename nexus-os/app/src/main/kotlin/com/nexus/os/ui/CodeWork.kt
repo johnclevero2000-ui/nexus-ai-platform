@@ -65,6 +65,7 @@ import com.nexus.os.core.code.TaskCodec
 import com.nexus.os.core.code.TaskReport
 import com.nexus.os.core.code.TaskState
 import com.nexus.os.core.code.TaskStatus
+import com.nexus.os.core.code.WebBrief
 import com.nexus.os.core.radar.Ago
 import com.nexus.os.core.terminal.Review
 import com.nexus.os.core.terminal.Risk
@@ -90,6 +91,8 @@ internal fun AgentPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
     var cost by remember { mutableStateOf<Estimate?>(null) }; var why by remember { mutableStateOf("") }; var resuming by remember { mutableStateOf<Pair<CodeTask, List<String>>?>(null) }
     LaunchedEffect(ui.goal, ui.mode, ui.selected.toList(), s) { cost = null; why = ""; if (ui.goal.trim().length < 4) return@LaunchedEffect; delay(600); try { cost = ui.engine.estimate(p, ui.goal, ui.mode, ui.selected.toList()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { why = e.message.orEmpty() } }
 
+    var brief by remember { mutableStateOf(false) }; fun begin(g: String) = ui.work("Preparando…") { shown = ui.engine.start(p, g, ui.mode, ui.selected.toList()); ui.goal = "" }
+    if (brief) BriefDialog(ui.goal, { brief = false }, { brief = false; begin(ui.goal) }) { g -> brief = false; ui.goal = g; begin(g) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         pending?.let { x -> item(key = "permiso") { ApprovalCard(ui, x.approval) } }
         if (live.running) item { Controls(ui, p) }
@@ -100,7 +103,7 @@ internal fun AgentPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
             cost?.let { c -> Hint("Modelo: ${c.model}\nPrimera consulta: hasta ${AiEngine.usd(c.firstUsd)} con ${c.tokens} tokens del proyecto" + (if (c.files.isEmpty()) "" else " (${c.files.take(4).joinToString { it.substringAfterLast('/') }}${if (c.files.size > 4) " y ${c.files.size - 4} más" else ""})") + "\nLa tarea se detiene antes de pasar de ${AiEngine.usd(c.taskUsd)}" + if (s.team && !c.simple) ". Con arquitecto y revisor" else "") }
             if (why.isNotEmpty()) Hint(why, Alert)
             if (ui.graph.agentSettings.value.enabled) TextButton(enabled = ui.goal.isNotBlank() && ui.busy.isEmpty(), onClick = { ui.work("Preparando…") { val g = ui.goal; ui.graph.agents.form.value = com.nexus.os.agents.AgentForm(g, if (p.kind == "ANDROID") "android" else "software"); if (ui.selected.isNotEmpty()) ui.graph.agentTools.code(g, ui.selected.toList()); ui.graph.openAgents() } }) { Text("Preguntar antes a un especialista") }
-            Button(enabled = ui.goal.isNotBlank() && ui.busy.isEmpty(), onClick = { ui.work("Preparando…") { shown = ui.engine.start(p, ui.goal, ui.mode, ui.selected.toList()); ui.goal = "" } }) { Text("Ejecutar") }
+            Button(enabled = ui.goal.isNotBlank() && ui.busy.isEmpty(), onClick = { if (ui.mode == CodeMode.AGENT && WebBrief.thin(ui.goal)) brief = true else begin(ui.goal) }) { Text("Ejecutar") }
         } }
         current?.let { t -> if (state != null) taskItems(ui, t, state, live.running && live.taskId == t.id) { ui.work("Comprobando qué cambió…") { val c = ui.engine.changesSince(t); if (c.isEmpty()) ui.engine.resume(t) else resuming = t to c } } }
         if (tasks.size > 1) { item { SectionTitle("Tareas anteriores") }; items(tasks.filter { it.id != current?.id }.take(20), key = { "t${it.id}" }) { t -> NexusCard(Modifier.clickable { shown = t.id }) { Text(t.goal.clip(120), maxLines = 2); val x = TaskStatus.entries.firstOrNull { it.name == t.status } ?: TaskStatus.PENDING; Text("${x.label} · ${CodeMode.entries.firstOrNull { it.name == t.mode }?.label} · ${AiEngine.usd(t.costUsd)} · hace ${Ago.text(System.currentTimeMillis() - t.updatedAt)}", color = statusColor(x), style = MaterialTheme.typography.bodySmall) } } }
@@ -119,10 +122,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.taskItems(ui: CodeUi,
         if (s.tainted) Hint("Este proyecto trae texto que intenta dar órdenes a la IA. Se ignoró, y cada acción te pide permiso.", Alert)
         val page = if (running || s.changed.isEmpty()) null else rememberPage(ui, t.projectId, s.changed)
         if (page != null) PagePicture(ui, t.id, page)
-        if (!running) { val context = LocalContext.current; Wrap { if (s.status == TaskStatus.CANCELLED || s.status == TaskStatus.ERROR) Button(onClick = resume) { Text("Continuar tarea") }; if (page != null) Button(onClick = { ui.show(page) }) { Text("Ver página") }; if (s.changed.isNotEmpty()) OutlinedButton(onClick = { ui.section = CodeSection.CHANGES }) { Text("Revisar cambios") }; OutlinedButton(onClick = { copy(context, TaskReport.text(s)); ui.say("Informe copiado") }) { Text("Copiar informe") }; OutlinedButton(onClick = { ui.goal = s.goal; ui.mode = s.mode }) { Text("Usar de nuevo") } } }
+        if (!running) { val context = LocalContext.current; Wrap { if (s.status == TaskStatus.CANCELLED || s.status == TaskStatus.ERROR) Button(onClick = resume) { Text("Continuar tarea") }; if (page != null) { Button(onClick = { ui.show(page) }) { Text("Ver página") }; OutlinedButton(onClick = { ui.preview = page; ui.section = CodeSection.DESIGN }) { Text("Diseñar") } }; if (s.changed.isNotEmpty()) OutlinedButton(onClick = { ui.section = CodeSection.CHANGES }) { Text("Revisar cambios") }; OutlinedButton(onClick = { copy(context, TaskReport.text(s)); ui.say("Informe copiado") }) { Text("Copiar informe") }; OutlinedButton(onClick = { ui.goal = s.goal; ui.mode = s.mode }) { Text("Usar de nuevo") } } }
     } }
     if (s.plan.isNotEmpty()) item(key = "plan") { NexusCard { Text("Plan", fontWeight = FontWeight.Bold); s.plan.forEachIndexed { i, x -> Text("${i + 1}. $x") } } }
     if (s.steps.isNotEmpty()) { item(key = "pasos") { SectionTitle("Qué ha hecho") }; items(s.steps.reversed().take(60)) { x -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (x.ok) "✓" else "✗", color = if (x.ok) Good else Alert); Column { Text(x.action, style = MaterialTheme.typography.bodyMedium); if (x.evidence.isNotEmpty()) Text(x.evidence, color = Mist, style = MaterialTheme.typography.bodySmall) } } } }
+}
+
+/** La petición es muy corta: se pregunta lo que falta antes de gastar. Todo es opcional. */
+@Composable
+private fun BriefDialog(goal: String, close: () -> Unit, plain: () -> Unit, full: (String) -> Unit) {
+    var about by rememberSaveable { mutableStateOf("") }; var items by rememberSaveable { mutableStateOf("") }; var look by rememberSaveable { mutableStateOf("") }; var phone by rememberSaveable { mutableStateOf("") }
+    AlertDialog(onDismissRequest = close, title = { Text("Cuéntame un poco más") }, text = { LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) { item { Hint("Con «${goal.clip(80)}» el modelo tendría que inventarse casi todo. Rellena lo que sepas: preguntarte no gasta.") }
+        item { OutlinedTextField(about, { about = it }, Modifier.fillMaxWidth(), label = { Text("De qué trata") }, placeholder = { Text("Vendo ropa deportiva en Moquegua") }) }; item { OutlinedTextField(items, { items = it }, Modifier.fillMaxWidth(), label = { Text("Productos o secciones, con precios") }, placeholder = { Text("Polo 39.90, gorra 29.90, zapatillas 189") }, minLines = 3) }
+        item { OutlinedTextField(look, { look = it }, Modifier.fillMaxWidth(), label = { Text("Colores o estilo") }, placeholder = { Text("Fondo negro con rojo, moderno") }) }; item { OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("WhatsApp para pedidos") }, singleLine = true) } } },
+        confirmButton = { TextButton(enabled = (about + items + look + phone).isNotBlank(), onClick = { full(WebBrief.join(goal, about, items, look, phone)) }) { Text("Ejecutar con esto") } }, dismissButton = { TextButton(onClick = plain) { Text("Ejecutar así") } })
 }
 
 /** Cómo se veía la página al terminar la tarea. Es una imagen: enseñarla no ejecuta nada. */

@@ -20,10 +20,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Difference
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,18 +52,6 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab as MaterialTab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.Difference
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.FactCheck
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -105,6 +108,8 @@ class CodeUi(val graph: AppGraph, val scope: CoroutineScope) {
     /** Archivos abiertos en el editor y cuál se ve. */
     val tabs = mutableStateListOf<String>(); var file by mutableStateOf(""); var line by mutableStateOf(0)
     var folder by mutableStateOf(""); var query by mutableStateOf(""); var repo by mutableStateOf(""); var preview by mutableStateOf("")
+    /** Una idea de bot dicha en el chat, la conversación del simulador y cuánto se adelantó su reloj. */
+    var idea by mutableStateOf(""); val talk = mutableStateListOf<com.nexus.os.code.JsSandbox.BotSay>(); var ahead = 0L
     /** Proyecto al que pertenece lo que está abierto. */
     var owner = -1L
     var busy by mutableStateOf(""); var message by mutableStateOf<String?>(null); var bad by mutableStateOf(false)
@@ -115,7 +120,7 @@ class CodeUi(val graph: AppGraph, val scope: CoroutineScope) {
         scope.launch { try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { message = e.message ?: "No se pudo completar"; bad = true } finally { busy = "" } } }
     fun say(t: String) { message = t; bad = false }
     fun open(path: String, at: Int = 0) { if (path !in tabs) tabs += path; file = path; line = at; section = CodeSection.EDITOR }
-    fun reset() { tabs.clear(); file = ""; folder = ""; selected.clear(); preview = ""; query = "" }
+    fun reset() { tabs.clear(); file = ""; folder = ""; selected.clear(); preview = ""; query = ""; talk.clear(); ahead = 0 }
 }
 
 @Composable
@@ -126,7 +131,7 @@ fun CodeScreen(ui: CodeUi) {
     LaunchedEffect(s.active) { if (ui.owner != s.active) { ui.reset(); ui.owner = s.active } }
     val go by graph.codeGo.collectAsStateWithLifecycle()
     LaunchedEffect(go, all != null) { val g = go ?: return@LaunchedEffect; if (all == null) return@LaunchedEffect; graph.codeGo.value = null; ui.scope.launch { kotlinx.coroutines.delay(60) // Fuera de este efecto: al vaciar la orden se reinicia y se perdería.
-        if (g.goal.isNotEmpty()) ui.goal = g.goal; g.mode?.let { ui.mode = it }; if (g.selected.isNotEmpty()) { ui.selected.clear(); ui.selected += g.selected }; if (g.repo.isNotEmpty()) ui.repo = g.repo; if (g.query.isNotEmpty()) ui.query = g.query; if (g.section == CodeSection.PREVIEW && g.file.isNotEmpty()) ui.show(g.file) else if (g.file.isNotEmpty()) ui.open(g.file, g.line) else ui.section = g.section } }
+        if (g.section == CodeSection.BOTS) ui.idea = g.goal else if (g.goal.isNotEmpty()) ui.goal = g.goal; g.mode?.let { ui.mode = it }; if (g.selected.isNotEmpty()) { ui.selected.clear(); ui.selected += g.selected }; if (g.repo.isNotEmpty()) ui.repo = g.repo; if (g.query.isNotEmpty()) ui.query = g.query; if (g.section in setOf(CodeSection.PREVIEW, CodeSection.DESIGN) && g.file.isNotEmpty()) { ui.preview = g.file; ui.section = g.section } else if (g.file.isNotEmpty()) ui.open(g.file, g.line) else ui.section = g.section } }
     BackHandler(enabled = ui.section != CodeSection.HOME) { ui.back() }
     val holder = rememberSaveableStateHolder(); val pending by graph.code.pending.collectAsStateWithLifecycle()
 
@@ -144,6 +149,7 @@ fun CodeScreen(ui: CodeUi) {
                     CodeSection.TOOLS -> ToolsPane(ui)
                     CodeSection.PROJECTS -> ProjectsPane(ui, all.orEmpty(), s)
                     CodeSection.GITHUB -> GitHubPane(ui, p, s)
+                    CodeSection.BOTS -> BotsPane(ui, p, s)
                     CodeSection.SELF -> SelfPane(ui, all.orEmpty(), p)
                     CodeSection.DIAGNOSTICS -> CodeDiagnostics(ui, p, s)
                     CodeSection.SETTINGS -> CodeSettingsPane(ui, p, s)
@@ -153,6 +159,7 @@ fun CodeScreen(ui: CodeUi) {
                         CodeSection.AGENT -> AgentPane(ui, p, s)
                         CodeSection.CHANGES -> ChangesPane(ui, p)
                         CodeSection.PREVIEW -> PreviewPane(ui, p, s)
+                        CodeSection.DESIGN -> DesignPane(ui, p, s)
                         CodeSection.TERMINAL -> CodeTerminalPane(ui, p)
                         CodeSection.TESTS -> TestsPane(ui, p)
                         CodeSection.BUILDS -> BuildsPane(ui, p)
@@ -181,7 +188,7 @@ private fun ToolsPane(ui: CodeUi) = LazyColumn(Modifier.fillMaxSize(), contentPa
     item { Group { CodeSection.entries.filter { it.tool }.forEachIndexed { i, x -> if (i > 0) Divider(); NavRow(icon(x), x.label, x.detail) { ui.section = x; ui.message = null } } } }
 }
 private fun icon(s: CodeSection) = when (s) {
-    CodeSection.AGENT -> Icons.Rounded.SmartToy; CodeSection.FILES -> Icons.Rounded.Folder; CodeSection.CHANGES -> Icons.Rounded.Difference; CodeSection.PREVIEW -> Icons.Rounded.Visibility; CodeSection.TERMINAL -> Icons.Rounded.Terminal; CodeSection.GITHUB -> Icons.Rounded.Cloud
+    CodeSection.AGENT -> Icons.Rounded.SmartToy; CodeSection.FILES -> Icons.Rounded.Folder; CodeSection.CHANGES -> Icons.Rounded.Difference; CodeSection.PREVIEW -> Icons.Rounded.Visibility; CodeSection.DESIGN -> Icons.Rounded.Palette; CodeSection.BOTS -> Icons.Rounded.Forum; CodeSection.TERMINAL -> Icons.Rounded.Terminal; CodeSection.GITHUB -> Icons.Rounded.Cloud
     CodeSection.TESTS -> Icons.Rounded.FactCheck; CodeSection.BUILDS -> Icons.Rounded.Build; CodeSection.HISTORY -> Icons.Rounded.History; CodeSection.SELF -> Icons.Rounded.AutoFixHigh; CodeSection.DIAGNOSTICS -> Icons.Rounded.HealthAndSafety; else -> Icons.Rounded.Settings
 }
 
@@ -198,7 +205,7 @@ private fun CodeHome(ui: CodeUi, p: CodeProject?, s: CodeSettings, ready: Boolea
                 Row2("Rama", p.branch.ifEmpty { "sin repositorio" }); Row2("Código", size?.let { (f, l) -> "${many(f, "archivo", "archivos")}, $l líneas" } ?: "…")
                 Row2("Cambios", if (st == null) "comprobando…" else if (st.clean) "ninguno" else many(st.all.size, "archivo modificado", "archivos modificados"), if (st?.clean == false) Warn else Color.Unspecified)
                 Row2("Tarea activa", if (live.running) "${live.goal.clip(60)} (${live.status.label.lowercase()})" else "ninguna", if (live.running) statusColor(live.status) else Color.Unspecified)
-                Controls(ui, p); rememberPage(ui, p.id)?.let { x -> OutlinedButton(onClick = { ui.show(x) }, Modifier.fillMaxWidth()) { Text("Ver página") } }
+                Controls(ui, p); rememberPage(ui, p.id)?.let { x -> if (tight()) { OutlinedButton(onClick = { ui.show(x) }, Modifier.fillMaxWidth()) { Text("Ver página") }; OutlinedButton(onClick = { ui.preview = x; ui.section = CodeSection.DESIGN }, Modifier.fillMaxWidth()) { Text("Diseñar") } } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { ui.show(x) }, Modifier.weight(1f)) { Text("Ver página", maxLines = 1) }; OutlinedButton(onClick = { ui.preview = x; ui.section = CodeSection.DESIGN }, Modifier.weight(1f)) { Text("Diseñar", maxLines = 1) } } }; if (p.kind == CodeEngine.BOT) OutlinedButton(onClick = { ui.section = CodeSection.BOTS }, Modifier.fillMaxWidth()) { Text("Simular y configurar") }
             }
         }
         item { NexusCard {
@@ -257,7 +264,7 @@ private fun ProjectsPane(ui: CodeUi, all: List<CodeProject>, s: CodeSettings) {
         if (all.isEmpty()) item { Hint("Todavía no hay proyectos.") }
         items(all, key = { it.id }) { p -> var menu by remember { mutableStateOf(false) }
             NexusCard(Modifier.clickable { ui.scope.launch { ui.projects.activate(p.id); ui.section = CodeSection.HOME } }, highlight = p.id == s.active) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.Code, null, tint = if (p.id == s.active) Accent else Mist)
-                Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Hint((if (p.repo.isEmpty()) ProjectKind.entries.firstOrNull { it.name == p.kind }?.label ?: "Importado" else "${p.repo} · ${p.branch}") + " · hace ${Ago.text(System.currentTimeMillis() - p.openedAt)}") }
+                Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Hint((if (p.repo.isEmpty()) CodeEngine.kindLabel(p) else "${p.repo} · ${p.branch}") + " · hace ${Ago.text(System.currentTimeMillis() - p.openedAt)}") }
                 Box { IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Más opciones", tint = Mist) }; DropdownMenu(menu, { menu = false }) { DropdownMenuItem({ Text("Cambiar nombre") }, { menu = false; renaming = p }); DropdownMenuItem({ Text("Duplicar") }, { menu = false; ui.work("Duplicando…") { ui.projects.duplicate(p) } }); DropdownMenuItem({ Text("Exportar ZIP") }, { menu = false; exporting = p; save.launch(p.name.replace(Regex("[^\\p{L}\\d _-]"), "") + ".zip") }); DropdownMenuItem({ Text("Eliminar", color = Alert) }, { menu = false; deleting = p }) } } } } }
     }
     if (creating) NewProject(ui) { creating = false }
@@ -265,17 +272,21 @@ private fun ProjectsPane(ui: CodeUi, all: List<CodeProject>, s: CodeSettings) {
     deleting?.let { p -> ConfirmDialog("Eliminar ${p.name}", "Se borran sus archivos, historial y memoria de este teléfono. No se puede deshacer." + if (p.repo.isEmpty()) " Este proyecto no está en GitHub." else " Lo que ya publicaste en GitHub sigue allí.", "Eliminar", { deleting = null }) { ui.work("Eliminando…") { ui.projects.delete(p) } } }
 }
 
+private val KINDS = listOf("Página web" to listOf(ProjectKind.CATALOG, ProjectKind.WEB, ProjectKind.PORTFOLIO, ProjectKind.BLANK), "Aplicación" to listOf(ProjectKind.ANDROID, ProjectKind.WEBAPP, ProjectKind.GAME), "Programa" to listOf(ProjectKind.PYTHON, ProjectKind.NODE, ProjectKind.API, ProjectKind.AUTOMATION, ProjectKind.BOT), "Vacío" to listOf(ProjectKind.CUSTOM))
+
 @Composable
 private fun NewProject(ui: CodeUi, close: () -> Unit) {
-    var kind by remember { mutableStateOf(ProjectKind.WEB) }; var name by remember { mutableStateOf("") }; var idea by remember { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf(ProjectKind.CATALOG) }; var name by rememberSaveable { mutableStateOf("") }; var idea by rememberSaveable { mutableStateOf("") }; var palette by rememberSaveable { mutableStateOf(com.nexus.os.core.code.Palette.NIGHT) }; var phone by rememberSaveable { mutableStateOf("") }; val web = kind in com.nexus.os.core.code.Templates.pages; val digits = phone.filter(Char::isDigit); val badPhone = digits.isNotEmpty() && digits.length !in 8..15
     AlertDialog(onDismissRequest = close, title = { Text("CREAR PROYECTO") }, text = {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Nombre") }, singleLine = true) }
-            items(ProjectKind.entries.toList()) { k -> Row(Modifier.fillMaxWidth().clickable { kind = k }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { androidx.compose.material3.RadioButton(kind == k, onClick = null); Column(Modifier.padding(start = 10.dp)) { Text(k.label); Text(k.detail, color = Mist, style = MaterialTheme.typography.bodySmall) } } }
+            item { NavRow(Icons.Rounded.Forum, "Bot de Telegram o WhatsApp", "Con asistente y simulador") { close(); ui.section = CodeSection.BOTS } }
+            KINDS.forEach { (title, all) -> item(key = title) { SectionTitle(title) }; items(all, key = { it.name }) { k -> Row(Modifier.fillMaxWidth().clickable { kind = k }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { androidx.compose.material3.RadioButton(kind == k, onClick = null); Column(Modifier.padding(start = 10.dp)) { Text(k.label); Text(k.detail, color = Mist, style = MaterialTheme.typography.bodySmall) } } } }
+            if (web) { item { SectionTitle("Colores"); Chips { com.nexus.os.core.code.Palette.entries.forEach { x -> FilterChip(palette == x, { palette = x }, { Text(x.label) }) } } }; item { OutlinedTextField(phone, { phone = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("WhatsApp para pedidos (opcional)") }, placeholder = { Text("51987654321") }, singleLine = true, isError = badPhone, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone)) } }
             item { OutlinedTextField(idea, { idea = it }, Modifier.fillMaxWidth(), label = { Text("Tu idea (opcional)") }, placeholder = { Text("Controlar las ventas de mi negocio…") }, minLines = 2) }
-            item { Text("La plantilla ya funciona y no gasta. Si escribes una idea, el agente la adapta después, cuando tú lo ejecutes.", color = Mist, style = MaterialTheme.typography.bodySmall) }
+            item { Text(if (web) "La página ya funciona y no gasta: después cambias textos, fotos y precios con el dedo en Diseñar. Si escribes una idea, el agente la adapta cuando tú lo ejecutes." else "La plantilla ya funciona y no gasta. Si escribes una idea, el agente la adapta después, cuando tú lo ejecutes.", color = Mist, style = MaterialTheme.typography.bodySmall) }
         }
-    }, confirmButton = { Button(enabled = name.isNotBlank(), onClick = { close(); ui.work("Creando…") { ui.projects.create(kind, name); if (idea.isNotBlank()) { kotlinx.coroutines.delay(80); ui.goal = idea.trim(); ui.mode = CodeMode.AGENT; ui.section = CodeSection.AGENT } else ui.section = CodeSection.HOME } }) { Text("Crear") } }, dismissButton = { TextButton(onClick = close) { Text("Cancelar") } })
+    }, confirmButton = { Button(enabled = name.isNotBlank() && !(web && badPhone), onClick = { close(); ui.work("Creando…") { ui.projects.create(kind, name, com.nexus.os.core.code.Site(name, palette, whatsapp = digits, money = ui.graph.codeSettings.value.money)); kotlinx.coroutines.delay(80); if (idea.isNotBlank()) { ui.goal = idea.trim(); ui.mode = CodeMode.AGENT; ui.section = CodeSection.AGENT } else if (web) ui.section = CodeSection.DESIGN else ui.section = CodeSection.HOME } }) { Text("Crear") } }, dismissButton = { TextButton(onClick = close) { Text("Cancelar") } })
 }
 
 @Composable
@@ -293,7 +304,7 @@ private fun ExplorerPane(ui: CodeUi, p: CodeProject) {
     val hits by produceState<List<CodeEngine.Hit>?>(null, p.id, ui.query, inText, v) { value = null; val q = ui.query.trim(); if (q.length < 2) return@produceState; kotlinx.coroutines.delay(250)
         value = if (inText) ui.engine.search(p, q, max = 200) else withContext(Dispatchers.IO) { ui.projects.of(p.id).index.files().filter { q.lowercase() in it.path.lowercase() }.take(200).map { CodeEngine.Hit(it.path, 0, "") } } }
     BackHandler(enabled = ui.query.isNotEmpty() || ui.folder.isNotEmpty()) { if (ui.query.isNotEmpty()) ui.query = "" else ui.folder = Paths.folder(ui.folder) }
-    val here = if (ui.folder.isEmpty()) "" else ui.folder + "/"
+    val here = if (ui.folder.isEmpty()) "" else ui.folder + "/"; val locked by produceState(emptySet<String>(), p.id, v) { value = withContext(Dispatchers.IO) { ui.projects.locked(p.id) } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { OutlinedTextField(ui.query, { ui.query = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (inText) "Buscar texto en los archivos" else "Buscar un archivo") }, singleLine = true); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(!inText, { inText = false }, { Text("Nombre") }); FilterChip(inText, { inText = true }, { Text("Contenido") }) } }
         if (ui.query.trim().length >= 2) { val h = hits; if (h == null) item { Hint("Buscando…") } else { item { Hint("${h.size} resultados") }; items(h) { x -> Column(Modifier.fillMaxWidth().clickable { ui.open(x.path, x.line) }.padding(vertical = 6.dp)) { Text(x.path + if (x.line > 0) ":${x.line}" else "", color = Accent, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace); if (x.text.isNotEmpty()) Text(x.text.trim(), maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } } }; return@LazyColumn }
@@ -304,12 +315,14 @@ private fun ExplorerPane(ui: CodeUi, p: CodeProject) {
             Row(Modifier.fillMaxWidth().clickable { if (n.folder) ui.folder = n.path else if (Paths.ext(n.path) in Exclusions.IMAGES) { ui.preview = n.path; ui.section = CodeSection.PREVIEW } else ui.open(n.path) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(if (n.folder) Icons.Rounded.Folder else Icons.Rounded.Description, null, Modifier.size(22.dp), tint = if (n.folder) Accent else if (secret) Alert else Mist)
                 Column(Modifier.weight(1f)) { Text(n.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (!n.folder) Text((if (secret) "Claves: ni la IA ni GitHub lo ven" else Lang.of(n.path).label) + " · " + (if (n.size < 1024) "${n.size} B" else "${n.size / 1024} KB"), color = if (secret) Alert else Mist, style = MaterialTheme.typography.bodySmall) }
+                if (com.nexus.os.core.code.ToolPolicy.locked(n.path, locked)) Icon(Icons.Rounded.Lock, if (n.path in locked) "Protegido de la IA" else "Contiene algo protegido de la IA", Modifier.size(18.dp), tint = Rose)
                 mark?.let { Text(it, color = Warn, style = MaterialTheme.typography.labelSmall) }
                 Box { IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Opciones de ${n.name}", tint = Mist) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Cambiar nombre o mover") }, { menu = false; ask = Ask("Cambiar nombre o mover", n.path, "Ruta completa dentro del proyecto") { to -> if (to != n.path) { ui.projects.move(p, n.path, Paths.clean(to)); ui.tabs.removeAll { it == n.path || it.startsWith(n.path + "/") } } } })
                         DropdownMenuItem({ Text("Copiar") }, { menu = false; ask = Ask("Copiar a", copyName(n), "Ruta completa dentro del proyecto") { to -> ui.projects.copy(p, n.path, Paths.clean(to)) } })
                         if (!n.folder && !secret) DropdownMenuItem({ Text(if (n.path in ui.selected) "Quitar de la petición" else "Elegir para el agente") }, { menu = false; if (n.path in ui.selected) ui.selected -= n.path else { ui.selected += n.path; ui.say("${n.name} elegido para el agente") } })
+                        if (!secret) { val on = n.path in locked; DropdownMenuItem({ Text(if (on) "Quitar protección" else "Proteger de la IA") }, { menu = false; ui.work("Guardando…") { ui.projects.lock(p.id, n.path, !on); ui.say(if (on) "${n.name}: la IA vuelve a poder cambiarlo" else "${n.name}: a partir de ahora solo lo cambias tú. La IA aún puede leerlo") } }) }
                         DropdownMenuItem({ Text("Eliminar", color = Alert) }, { menu = false; deleting = n }) } } } }
     }
     ask?.let { a -> AskText(a.title, a.initial, { ask = null }, a.hint) { t -> ui.work("Un momento…") { a.done(t) } } }

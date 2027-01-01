@@ -70,9 +70,9 @@ class CodeEngine(
             keepAlive(true); log.add(EventLog.CODE, "Tarea (${s.mode.label}): ${s.goal.clip(120)}")
             try {
                 projects.reindex(p); val memory = ContinuityDocs.forModel(projects.notes(p.id))
-                val end = CodeAgent(World(p, id), ToolPolicy(s.mode, p.permissionMap(), s.selected.toSet(), p.external, p.self), settings.value.limits, memory).run(s)
+                val end = CodeAgent(World(p, id), ToolPolicy(s.mode, p.permissionMap(), s.selected.toSet(), p.external, p.self, projects.locked(p.id)), settings.value.limits, memory, guide(p, s.goal)).run(s)
                 if (end.status == TaskStatus.DONE && end.changed.isNotEmpty()) projects.note(p, NoteKind.CHANGE, "${end.summary.lineSequence().firstOrNull().orEmpty().ifEmpty { end.goal }.clip(200)} (${end.changed.take(5).joinToString()})")
-                if (end.status == TaskStatus.DONE) end.pending.take(4).filter { "no se han probado" !in it && "La página se abre sin errores" !in it }.forEach { projects.note(p, NoteKind.TASK, it) }
+                if (end.status == TaskStatus.DONE) end.pending.take(4).filter { "no se han probado" !in it && "Las pruebas simuladas pasan" !in it && "La página se abre sin errores" !in it }.forEach { projects.note(p, NoteKind.TASK, it) }
                 if (end.status == TaskStatus.DONE && s.mode == CodeMode.DEBUG && end.changed.isNotEmpty()) projects.note(p, NoteKind.FIXED, "${end.goal.lineSequence().first().clip(150)}: ${end.summary.clip(200)}")
                 log.add(EventLog.CODE, "Tarea ${end.status.label.lowercase()}: ${end.changed.size} archivos, ${AiEngine.usd(end.costUsd)}")
             } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("NEXUS CODE", e); withContext(NonCancellable) { dao.task(id)?.let { t -> TaskCodec.decode(t.json)?.let { store(id, it.copy(status = TaskStatus.ERROR, problem = e.message ?: "Falló")) } } } }
@@ -149,12 +149,46 @@ class CodeEngine(
         override suspend fun save(s: TaskState) { store(taskId, s); _live.value = _live.value.copy(status = s.status, costUsd = s.costUsd, steps = s.steps.size); if (!s.finished) keepAlive(true) }
         /** La página se abre sola solo si el proyecto es tuyo: el código traído de fuera espera a que pulses «Ver página». */
         override suspend fun look(changed: Set<String>): Look? = if (project.external || project.self) null else try {
+            if (changed.any { Paths.ext(it) in setOf("js", "json") } && withContext(Dispatchers.IO) { Bots.simulable(w.files().map { it.path }) }) return@look botTests(project)
             val page = withContext(Dispatchers.IO) { WebPages.of(w.files().map { it.path }, changed)?.takeUnless { WebPages.needsBuild(w.textOrNull(it).orEmpty()) } }
             page?.let { sandbox.look(it, w, sandbox.picture(taskId)) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Vista previa", e); null }
         override suspend fun execute(c: Call, state: TaskState): Outcome { dao.project(project.id)?.let { project = it }; return tool(project, c) }
     }
     private val plain = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Las pruebas del bot, en el proceso aislado del navegador: sin red, sin Termux y sin tu cuenta. */
+    private suspend fun botTests(p: CodeProject): Look? {
+        val w = projects.of(p.id).workspace; val all = withContext(Dispatchers.IO) { w.files().map { it.path }.filter { Regex("\\.test\\.js$").containsMatchIn(it) }.take(20) }; if (all.isEmpty()) return null
+        val r = all.map { it to sandbox.run(it, w, test = true) }; val bad = r.filter { !it.second.ok }.flatMap { (f, x) -> x.output.lines().filter { it.startsWith("✗") || it.startsWith("ERROR") }.ifEmpty { listOf("no terminó bien") }.take(4).map { "$f: ${CodeRedactor.redact(it).take(300)}" } }
+        return Look("pruebas", bad, tests = r.sumOf { it.second.passed ?: 0 })
+    }
+
+    /** Lo que el agente debe saber según el tipo de proyecto. */
+    private suspend fun guide(p: CodeProject, goal: String): String = withContext(Dispatchers.IO) { val f = projects.of(p.id).workspace.files().map { it.path }
+        if (Bots.simulable(f)) Bots.GUIDE else if (WebPages.main(f) != null && f.none { it == "pubspec.yaml" || it.startsWith("app/build.gradle") } || f.size < 4 && Regex("(?i)p[aá]gina|web|tienda|cat[aá]logo").containsMatchIn(goal)) WebBrief.guide(settings.value.money) else "" }
+
+    // --- Una parte, con IA ---
+
+    class AssistCost(val model: String, val usd: Double, val letters: Int)
+    private suspend fun assistPurse(kind: AssistKind, messages: List<ChatMessage>, part: String): Pair<com.nexus.os.ai.Purse, Int> { val max = Assist.answer(kind, part); val m = model(need = com.nexus.os.core.ai.Tokens.estimate(messages) + max + 500); return settings.value.purse(m.id) to max }
+    suspend fun assistCost(p: CodeProject, kind: AssistKind, ask: String, path: String, text: String, from: Int, to: Int): AssistCost { val m = Assist.messages(kind, ask, path, text, from, to, guide(p, ask)); val (purse, max) = assistPurse(kind, m, text.substring(from, to)); return AssistCost(purse.model.orEmpty(), ai.estimate(m, max, purse, Role.AGENT).worstUsd, m.sumOf { it.text.length }) }
+    /** Una consulta. Devuelve una propuesta; aplicarla es cosa tuya. */
+    suspend fun assist(p: CodeProject, kind: AssistKind, ask: String, path: String, text: String, from: Int, to: Int): Proposal {
+        if (!secrets.hasApiKey()) throw CodeException("Falta la clave de OpenUncensored: ponla en Ajustes. Editar a mano funciona sin ella"); if (kind.changes && ToolPolicy.locked(path, projects.locked(p.id))) throw CodeException("Protegiste «${Paths.name(path)}» de los cambios de la IA. Quita la protección en el Explorador si quieres cambiarlo con ella")
+        if (_live.value.running) throw CodeException("El agente está trabajando. Espera a que termine"); val m = Assist.messages(kind, ask, path, text, from, to, guide(p, ask)); val part = text.substring(from, to); val (purse, max) = assistPurse(kind, m, part); val worst = ai.estimate(m, max, purse, Role.AGENT).worstUsd
+        if (worst > settings.value.taskUsd) throw CodeException("Podría costar ${AiEngine.usd(worst)}, más que tu límite por tarea (${AiEngine.usd(settings.value.taskUsd)}). Elige un trozo más pequeño")
+        val a = ai.complete(Role.AGENT, m, max, json = kind.changes && purse.model !in plain, temperature = 0.2, purse = purse); log.add(EventLog.CODE, "IA sobre un trozo de ${Paths.name(path)}: ${kind.label.lowercase()}, ${AiEngine.usd(a.costUsd)}")
+        if (a.truncated) throw CodeException("La respuesta se cortó. No se cambió nada; prueba con un trozo más pequeño"); return Assist.read(kind, a.text, part)
+    }
+
+    // --- Bots ---
+
+    suspend fun createBot(s: BotSpec): CodeProject = projects.create(s.name, BOT, withContext(Dispatchers.Default) { Bots.create(s) }).also { log.add(EventLog.CODE, "Bot creado: ${s.name}, ${s.channel.label}") }
+    suspend fun botSpec(p: CodeProject): BotSpec? = withContext(Dispatchers.IO) { projects.of(p.id).workspace.textOrNull(Bots.MANIFEST)?.let(Bots::read) }
+    /** Qué cambiaría al reconfigurarlo. No escribe. */
+    suspend fun botUpdate(p: CodeProject, s: BotSpec): Bots.Update = withContext(Dispatchers.IO) { val w = projects.of(p.id).workspace; Bots.update(s) { if (w.exists(it)) w.text(it) else null } }
+    suspend fun installBot(p: CodeProject): String { termux.ready()?.let { throw CodeException(it) }; termux.send(p.id, projects.of(p.id).workspace, projects.exclusions(p)); return termux.install(p.id, Templates.slug(p.name)).also { log.add(EventLog.CODE, "Bot copiado a Termux: ${p.name}") } }
 
     // --- Herramientas ---
 
@@ -296,5 +330,6 @@ class CodeEngine(
 
     suspend fun lastTask() = dao.lastTask()
 
-    companion object { const val COMMAND = "ORDEN"; const val TESTS = "PRUEBAS"; const val BUILD = "COMPILACION" }
+    companion object { const val COMMAND = "ORDEN"; const val TESTS = "PRUEBAS"; const val BUILD = "COMPILACION"; const val BOT = "BOTJS"
+        fun kindLabel(p: CodeProject) = if (p.kind == BOT) "Bot" else ProjectKind.entries.firstOrNull { it.name == p.kind }?.label ?: "Importado" }
 }

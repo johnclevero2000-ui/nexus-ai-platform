@@ -87,9 +87,20 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
         } catch (e: Throwable) { withContext(NonCancellable) { dao.deleteProject(id); wipe(id) }; throw e }
     }
 
-    suspend fun create(kind: ProjectKind, name: String): CodeProject = make(CodeProject(name = name, kind = kind.name, createdAt = 0, openedAt = 0)) { w ->
-        Templates.files(kind, name).forEach { (path, text) -> w.write(path, text) }; if (kind == ProjectKind.CUSTOM) w.write("README.md", "# $name\n"); CodeProject(name = name, kind = kind.name, createdAt = 0, openedAt = 0)
+    suspend fun create(kind: ProjectKind, name: String, site: com.nexus.os.core.code.Site = com.nexus.os.core.code.Site(name, money = settings.value.money)): CodeProject = make(CodeProject(name = name, kind = kind.name, createdAt = 0, openedAt = 0)) { w ->
+        Templates.files(kind, name, site).forEach { (path, text) -> w.write(path, text) }; if (kind == ProjectKind.CUSTOM) w.write("README.md", "# $name\n"); CodeProject(name = name, kind = kind.name, createdAt = 0, openedAt = 0)
     }
+
+    /** Un proyecto con archivos ya preparados, como un bot o una página con tus datos. */
+    suspend fun create(name: String, kind: String, files: Map<String, String>): CodeProject = make(CodeProject(name = name, kind = kind, createdAt = 0, openedAt = 0)) { w -> files.forEach { (p, t) -> w.write(p, t) }; CodeProject(name = name, kind = kind, createdAt = 0, openedAt = 0) }
+
+    // --- Protegido de la IA ---
+
+    /** Archivos y carpetas que solo cambias tú. Está fuera del proyecto: ni se exporta ni lo puede editar un agente. */
+    fun locked(id: Long): Set<String> = File(dir(id), "protegidos").takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.toSet().orEmpty()
+    suspend fun lock(id: Long, path: String, on: Boolean) = withContext(Dispatchers.IO) { of(id).lock.withLock { val all = locked(id).let { if (on) it + path else it - path }; File(dir(id), "protegidos").apply { parentFile!!.mkdirs(); writeText(all.joinToString("\n")) } }; bump() }
+
+    fun host(p: CodeProject) = Preview.host(p, settings.value.isolatedSince)
 
     private val limits get() = ZipLimits(total = minOf(500L, settings.value.maxZipMb * 4L) * 1024 * 1024)
 
@@ -124,7 +135,7 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
     }
 
     suspend fun duplicate(p: CodeProject): CodeProject = make(p.copy(id = 0, name = p.name + " (copia)", repo = "", branch = "", baseBranch = "", baseCommit = "", self = false)) { w ->
-        val from = of(p.id).workspace; from.walk(null) { n -> w.write(n.path, from.bytes(n.path)) }; p.copy(repo = "", branch = "", baseBranch = "", baseCommit = "", self = false)
+        val from = of(p.id).workspace; from.walk(null) { n -> w.write(n.path, from.bytes(n.path)) }; locked(p.id).takeIf { it.isNotEmpty() }?.let { all -> File(w.root.parentFile, "protegidos").writeText(all.joinToString("\n")) }; p.copy(repo = "", branch = "", baseBranch = "", baseCommit = "", self = false)
     }
 
     suspend fun exportZip(p: CodeProject, to: Uri): ZipReport = withContext(Dispatchers.IO) { (context.contentResolver.openOutputStream(to, "wt") ?: throw CodeException("No se pudo escribir ahí")).use { SafeZip.pack(of(p.id).workspace, it, exclusions(p)) }.also { log.add(EventLog.CODE, "Exportado: ${p.name}, ${it.files} archivos") } }
@@ -134,7 +145,7 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
     suspend fun activate(id: Long) { dao.project(id)?.let { dao.update(it.copy(openedAt = System.currentTimeMillis())); settings.update { s -> s.copy(active = id) }; release(id) } }
 
     suspend fun delete(p: CodeProject) = withContext(Dispatchers.IO + NonCancellable) {
-        dao.deleteProject(p.id); dao.deleteTasks(p.id); dao.deleteNotes(p.id); dao.deletePoints(p.id); dao.deleteRuns(p.id); wipe(p.id)
+        dao.deleteProject(p.id); dao.deleteTasks(p.id); dao.deleteNotes(p.id); dao.deletePoints(p.id); dao.deleteRuns(p.id); wipe(p.id); withContext(Dispatchers.Main) { runCatching { Preview.forget(host(p)) } }
         if (settings.value.active == p.id) { val next = dao.allProjects().firstOrNull()?.id ?: 0; settings.update { it.copy(active = next) } }; log.add(EventLog.CODE, "Proyecto borrado: ${p.name}"); bump()
     }
     private fun wipe(id: Long) { open.remove(id)?.let { (it.index as? AutoCloseable)?.close() }; dir(id).deleteRecursively() }
@@ -178,7 +189,8 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
         val list = paths.distinct(); val id = dao.insert(CodePoint(projectId = p.id, at = System.currentTimeMillis(), label = label.take(120), files = list.joinToString("\n") { (if (o.workspace.file(it).isFile) "" else "+") + it }))
         val d = File(o.points, "$id").also { it.mkdirs() }
         list.forEachIndexed { i, path -> val f = o.workspace.file(path); if (f.isFile) f.copyTo(File(d, "$i"), overwrite = true) }
-        dao.pointsNow(p.id).drop(MAX_POINTS).forEach { old -> dao.deletePoint(old.id); File(o.points, "${old.id}").deleteRecursively() }
+        // Los toques del editor visual son muchos y pequeños: que no echen a los demás.
+        val all = dao.pointsNow(p.id); (all.drop(MAX_POINTS) + all.filter { it.label.startsWith(DESIGN) }.drop(MAX_DESIGN)).distinctBy { it.id }.forEach { old -> dao.deletePoint(old.id); File(o.points, "${old.id}").deleteRecursively() }
         return id
     }
     private suspend fun put(o: OpenProject, id: Long): List<String> { val x = dao.point(id) ?: throw CodeException("Ese punto de restauración ya no existe"); val d = File(o.points, "$id")
@@ -240,5 +252,5 @@ class Projects(private val context: Context, private val dao: CodeDao, private v
     /** Prepara los documentos de continuidad. No escribe: devuelve los cambios para que los apruebes. */
     suspend fun docs(p: CodeProject): List<FileChange> = withContext(Dispatchers.IO) { val w = of(p.id).workspace; ContinuityDocs.build(p.name, notes(p.id), facts(p), ProjectMap.text(of(p.id).index, 900)) { w.textOrNull(it) }.map { (f, t) -> FileChange(f, w.textOrNull(f), t) } }
 
-    companion object { private const val MAX_POINTS = 60 }
+    companion object { private const val MAX_POINTS = 60; private const val MAX_DESIGN = 30; const val DESIGN = "Diseño: " }
 }

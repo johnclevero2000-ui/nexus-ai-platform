@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -76,9 +77,11 @@ import com.nexus.os.code.CodeSettings
 import com.nexus.os.code.ConsoleLine
 import com.nexus.os.code.NexusLanguage
 import com.nexus.os.code.Preview
+import com.nexus.os.core.code.Assist
 import com.nexus.os.core.code.CodeCommands
 import com.nexus.os.core.code.CodeException
 import com.nexus.os.core.code.CodeMode
+import com.nexus.os.core.code.Exclusions
 import com.nexus.os.core.code.Lang
 import com.nexus.os.core.code.Paths
 import com.nexus.os.core.code.Problem
@@ -110,7 +113,7 @@ internal fun EditorPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
 private fun OpenFile(ui: CodeUi, p: CodeProject, s: CodeSettings, path: String) {
     val context = LocalContext.current; val lang = remember(path) { Lang.of(path) }; var editor by remember { mutableStateOf<CodeEditor?>(null) }; var loaded by remember { mutableStateOf<String?>(null) }; var problem by remember { mutableStateOf<String?>(null) }
     var dirty by remember { mutableStateOf(false) }; var edits by remember { mutableIntStateOf(0) }; var errors by remember { mutableStateOf(emptyList<Problem>()) }; var at by remember { mutableStateOf(1 to 1) }; var menu by remember { mutableStateOf(false) }; var searching by remember { mutableStateOf(false) }; var recovered by remember { mutableStateOf<String?>(null) }
-    var outline by remember { mutableStateOf<List<Symbol>?>(null) }; var uses by remember { mutableStateOf<Pair<String, List<com.nexus.os.code.CodeEngine.Hit>>?>(null) }; var output by remember { mutableStateOf<String?>(null) }; var confirm by remember { mutableStateOf<Review.Accepted?>(null) }; val marks = remember { mutableStateListOf<Int>() }; val version by ui.projects.version.collectAsStateWithLifecycle()
+    var outline by remember { mutableStateOf<List<Symbol>?>(null) }; var uses by remember { mutableStateOf<Pair<String, List<com.nexus.os.code.CodeEngine.Hit>>?>(null) }; var output by remember { mutableStateOf<String?>(null) }; var confirm by remember { mutableStateOf<Review.Accepted?>(null) }; var assist by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }; val marks = remember { mutableStateListOf<Int>() }; val version by ui.projects.version.collectAsStateWithLifecycle()
     val names by produceState(emptyList<String>(), p.id, version) { value = withContext(Dispatchers.IO) { runCatching { ui.projects.of(p.id).index.find("", false, 1_500).map { it.second.name }.distinct() }.getOrDefault(emptyList()) } }
 
     fun text() = editor?.text?.toString().orEmpty()
@@ -136,6 +139,7 @@ private fun OpenFile(ui: CodeUi, p: CodeProject, s: CodeSettings, path: String) 
         IconButton(onClick = { editor?.undo() }) { Icon(Icons.AutoMirrored.Rounded.Undo, "Deshacer") }; IconButton(onClick = { editor?.redo() }) { Icon(Icons.AutoMirrored.Rounded.Redo, "Rehacer") }
         IconButton(onClick = { searching = !searching; if (!searching) editor?.searcher?.stopSearch() }) { Icon(Icons.Rounded.Search, "Buscar y reemplazar") }
         if (lang.run != setOf(RunWhere.NONE)) IconButton(onClick = ::runIt) { Icon(Icons.Rounded.PlayArrow, "Ejecutar archivo", tint = Accent) }
+        if (!Exclusions.secret(path)) IconButton(enabled = loaded != null, onClick = { val e = editor; if (e != null) { val t = text(); val c = e.cursor; val r = Assist.range(path, t, c.left, c.right); if (t.substring(r.first, r.last + 1).isBlank()) { ui.message = "Pon el cursor en una línea con código, o selecciona un trozo"; ui.bad = false } else assist = Triple(t, r.first, r.last + 1) } }) { Icon(Icons.Rounded.AutoAwesome, "Pedir a la IA", tint = Rose) }
         Box { IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Más del editor") }
             DropdownMenu(menu, { menu = false }) {
                 fun item(t: String, f: () -> Unit): Pair<String, () -> Unit> = t to f
@@ -164,6 +168,9 @@ private fun OpenFile(ui: CodeUi, p: CodeProject, s: CodeSettings, path: String) 
     Text((bad?.let { "⚠ $it" } ?: "Sin errores a simple vista") + " · ${lang.label} · ${at.first}:${at.second}", Modifier.fillMaxWidth().clickable { bad?.let { ui.line = it.line } }.padding(horizontal = 12.dp, vertical = 4.dp), color = if (bad?.error == true) Alert else Mist, style = MaterialTheme.typography.bodySmall, maxLines = 2)
     }
 
+    assist?.let { (t, from, to) -> AssistDialog(ui, p, path, t, from, to, "${Paths.name(path)}, líneas ${t.take(from).count { it == '\n' } + 1} a ${t.take(to).trimEnd('\n').count { it == '\n' } + 1}", { assist = null }) { code -> val e = editor; val part = t.substring(from, to); val now = text()
+        // Se cambia dentro del editor: se puede deshacer, y el archivo no cambia hasta que guardes.
+        if (e == null || Assist.place(now, part, from, code) == null) false else { val at = if (now.startsWith(part, from)) from else now.indexOf(part); val a = e.text.indexer.getCharPosition(at); val b = e.text.indexer.getCharPosition(at + part.length); e.text.replace(a.line, a.column, b.line, b.column, code); ui.say("Aplicado en el editor. Guarda para conservarlo, o pulsa Deshacer"); true } } }
     outline?.let { l -> HitList("Esquema de ${Paths.name(path)}", l.map { "${"  ".repeat(if (it.parent.isEmpty()) 0 else 1)}${it.kind.label} ${it.name}" to it.line }, { outline = null }) { n -> outline = null; ui.line = n } }
     uses?.let { (t, l) -> HitOpen(t, l, { uses = null }) { h -> uses = null; ui.open(h.path, h.line) } }
     output?.let { o -> AlertDialog(onDismissRequest = { output = null }, title = { Text("Resultado") }, text = { SelectionContainer { LazyColumn(Modifier.heightIn(max = 420.dp)) { item { Text(o, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } } } }, confirmButton = { TextButton(onClick = { output = null }) { Text("Cerrar") } }) }
@@ -200,7 +207,7 @@ private fun Minimap(text: String, line: Int, go: (Int) -> Unit) {
 // --- Vista previa ---
 
 /** Lo que va contando la página que se está viendo. */
-private class PageState { val lines = mutableStateListOf<ConsoleLine>(); var blocked by mutableStateOf<String?>(null); var tick by mutableStateOf(0); var life by mutableStateOf(0); var gone = false
+private class PageState { val lines = mutableStateListOf<ConsoleLine>(); var blocked by mutableStateOf<String?>(null); var tick by mutableStateOf(0); var life by mutableStateOf(0); var gone = false; /** Una dirección de fuera que la página quiso abrir al tocarla. */ var leaving by mutableStateOf<String?>(null)
     fun reload() { if (gone) { gone = false; life++ } else tick++ } }
 
 /** La página, en vivo. Se vuelve a cargar cuando cambia un archivo del proyecto. */
@@ -209,8 +216,8 @@ private fun PageView(ui: CodeUi, p: CodeProject, path: String, st: PageState, ne
     val version by ui.projects.version.collectAsStateWithLifecycle(); val internet = rememberUpdatedState(net)
     key(desktop, st.life) {
         var web by remember { mutableStateOf<WebView?>(null) }
-        LaunchedEffect(version, path, web, st.tick, net) { val w = web ?: return@LaunchedEffect; if (path.isEmpty()) return@LaunchedEffect; delay(200); st.lines.clear(); st.blocked = null; w.loadUrl(Preview.url(path)) }
-        AndroidView(modifier = modifier, onRelease = { it.stopLoading(); it.destroy() }, factory = { c -> Preview.create(c, Preview.files(ui.projects.of(p.id).workspace), { internet.value }, { l -> ui.scope.launch(Dispatchers.Main) { if (st.lines.size < 300) st.lines += l } }, { h -> ui.scope.launch(Dispatchers.Main) { if (h.isNotEmpty()) st.blocked = h } }, desktop, { st.gone = true }, { f -> ui.scope.launch(Dispatchers.Main) { if (st.lines.size < 300) st.lines += ConsoleLine("ERROR", "No se encontró $f", 0, "") } }).also { web = it } })
+        LaunchedEffect(version, path, web, st.tick, net) { val w = web ?: return@LaunchedEffect; if (path.isEmpty()) return@LaunchedEffect; delay(200); st.lines.clear(); st.blocked = null; w.loadUrl(Preview.url(path, ui.projects.host(p))) }
+        AndroidView(modifier = modifier, onRelease = { it.stopLoading(); it.destroy() }, factory = { c -> Preview.create(c, Preview.files(ui.projects.of(p.id).workspace), { internet.value }, { l -> ui.scope.launch(Dispatchers.Main) { if (st.lines.size < 300) st.lines += l } }, { h -> ui.scope.launch(Dispatchers.Main) { if (h.isNotEmpty()) st.blocked = h } }, desktop, { st.gone = true }, host = ui.projects.host(p), leaving = { u -> ui.scope.launch(Dispatchers.Main) { st.leaving = u } }, missing = { f -> ui.scope.launch(Dispatchers.Main) { if (st.lines.size < 300) st.lines += ConsoleLine("ERROR", "No se encontró $f", 0, "") } }).also { web = it } })
     }
 }
 
@@ -218,11 +225,11 @@ private fun PageView(ui: CodeUi, p: CodeProject, path: String, st: PageState, ne
 internal fun PreviewPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
     val version by ui.projects.version.collectAsStateWithLifecycle(); val pages by produceState<List<String>?>(null, p.id, version) { value = withContext(Dispatchers.IO) { val all = ui.projects.of(p.id).workspace.files().map { it.path }.filter(Preview::visible); val main = WebPages.main(all); all.sortedWith(compareBy({ it != main }, { Paths.ext(it) !in setOf("html", "htm") }, { it })) } }
     val path = ui.preview.ifEmpty { pages?.firstOrNull().orEmpty() }; val st = remember(p.id) { PageState() }; var picking by remember { mutableStateOf(false) }
-    var showConsole by rememberSaveable { mutableStateOf(false) }; var desktop by rememberSaveable { mutableStateOf(false) }; var full by rememberSaveable { mutableStateOf(false) }; val page = Paths.ext(path) in setOf("html", "htm"); val errors = st.lines.count { it.level == "ERROR" }
+    val context = LocalContext.current; var showConsole by rememberSaveable { mutableStateOf(false) }; var desktop by rememberSaveable { mutableStateOf(false) }; var full by rememberSaveable { mutableStateOf(false) }; val page = Paths.ext(path) in setOf("html", "htm"); val errors = st.lines.count { it.level == "ERROR" }
     if (pages != null && path.isEmpty()) { Column(Modifier.padding(16.dp)) { NexusCard { Text("Nada que mostrar todavía"); Hint("La vista previa enseña HTML, SVG, Markdown, JSON e imágenes del proyecto. Una aplicación Android nativa se compila en GitHub y se prueba con su APK.") } }; return }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { full = true }) { Text("Pantalla completa") }; OutlinedButton(onClick = st::reload) { Text("Recargar") }; if (page) FilterChip(desktop, { desktop = !desktop }, { Text("Computadora") })
+            OutlinedButton(onClick = { full = true }) { Text("Pantalla completa") }; OutlinedButton(onClick = st::reload) { Text("Recargar") }; if (page) OutlinedButton(onClick = { ui.preview = path; ui.section = CodeSection.DESIGN }) { Text("Diseñar") }; if (page) FilterChip(desktop, { desktop = !desktop }, { Text("Computadora") })
             OutlinedButton(onClick = { picking = true }) { Text(Paths.name(path).ifEmpty { "Elegir" }) }; FilterChip(showConsole, { showConsole = !showConsole }, { Text("Consola (${st.lines.size})") }); FilterChip(s.previewNet, { ui.graph.codeSettings.update { it.copy(previewNet = !it.previewNet) } }, { Text("Internet") }) }
         st.blocked?.let { Text("La página quiere cargar algo de $it y está bloqueado. Actívalo con «Internet» si confías en este proyecto.", Modifier.padding(horizontal = 12.dp), color = Warn, style = MaterialTheme.typography.bodySmall) }
         if (errors > 0 && !showConsole) Text("La página dio ${many(errors, "error", "errores")}. Toca para verlos.", Modifier.fillMaxWidth().clickable { showConsole = true }.padding(horizontal = 12.dp, vertical = 8.dp), color = Alert, style = MaterialTheme.typography.bodySmall)
@@ -234,6 +241,7 @@ internal fun PreviewPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = { full = false }) { Icon(Icons.Rounded.Close, "Salir de pantalla completa") }; Text(Paths.name(path), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); if (page) FilterChip(desktop, { desktop = !desktop }, { Text("Computadora") }) }
         PageView(ui, p, path, st, s.previewNet, desktop && page, Modifier.weight(1f).fillMaxWidth())
     } } }
+    st.leaving?.let { u -> val host = android.net.Uri.parse(u).host.orEmpty(); ConfirmDialog(if (host == "wa.me") "Abrir WhatsApp" else "Abrir $host", "Tu página quiere salir a:\n${java.net.URLDecoder.decode(u.replace(Regex("%(?![0-9a-fA-F]{2})"), "%25").replace("+", "%2B"), "UTF-8").take(700)}\n\n" + (if (host == "wa.me") "Así lo vería quien compra. WhatsApp se abre con el mensaje escrito y nada se envía hasta que tú lo hagas." else "Se abre fuera de NEXUS."), "Abrir", { st.leaving = null }) { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { ui.message = "No hay una aplicación que abra eso"; ui.bad = true } } }
     if (picking) AlertDialog(onDismissRequest = { picking = false }, title = { Text("Qué mostrar") }, text = { LazyColumn(Modifier.heightIn(max = 420.dp)) { items(pages.orEmpty()) { x -> Text(x, Modifier.fillMaxWidth().clickable { ui.preview = x; picking = false }.padding(vertical = 10.dp)) } } }, confirmButton = { TextButton(onClick = { picking = false }) { Text("Cerrar") } })
 }
 

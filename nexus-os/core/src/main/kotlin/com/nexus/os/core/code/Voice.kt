@@ -12,6 +12,8 @@ sealed interface CodeOrder {
     data class Import(val repo: String) : CodeOrder
     data object Changes : CodeOrder
     data object See : CodeOrder
+    data object Design : CodeOrder
+    data object Simulate : CodeOrder
     data object Tests : CodeOrder
     data object Build : CodeOrder
     data object Status : CodeOrder
@@ -31,6 +33,8 @@ object CodeOrders {
         if (all("(?:abre |ve a |ir a )?(?:nexus )?code")) return CodeOrder.Open
         if (all("(?:muestrame|ensename|ver|revisa|que) (?:los |mis )?(?:ultimos )?cambios(?: del (?:codigo|proyecto))?")) return CodeOrder.Changes
         if (all("(?:abre|muestra|muestrame|ensename|ver|quiero ver|dejame ver|visualiza) (?:(?:la |mi )?vista previa|(?:la |mi )?pagina(?: web)?)(?: (?:de mi|del|de este) (?:proyecto|codigo))?") || all("(?:muestrame |ensename |quiero ver |ver )?como (?:quedo|se ve) (?:la |mi )pagina(?: web)?")) return CodeOrder.See
+        if (all("(?:disena|edita|personaliza) (?:la |mi )pagina(?: web)?") || all("(?:abre|ve a) (?:el )?(?:diseno|editor visual)(?: de (?:la |mi )pagina(?: web)?)?") || all("cambia (?:los colores|las fotos|los textos) de (?:la |mi )pagina(?: web)?")) return CodeOrder.Design
+        if (all("(?:simula|prueba|conversa con|habla con|abre el simulador de) (?:mi |el )?bot")) return CodeOrder.Simulate
         if (all("(?:ejecuta|corre|lanza|pasa) (?:todas )?(?:las )?pruebas(?: del (?:codigo|proyecto))?")) return CodeOrder.Tests
         if (all("(?:genera|crea|compila|hazme|prepara) (?:una |la |mi )?(?:nueva )?apk(?: de prueba)?(?: del proyecto)?") || all("compila(?: (?:el|la|mi) (?:proyecto|codigo|app|aplicacion|programa))?")) return CodeOrder.Build
         if (all("(?:corrige|arregla|soluciona|repara) (?:el |los )?errore?s? de (?:la )?compilacion")) return CodeOrder.FixBuild
@@ -42,7 +46,7 @@ object CodeOrders {
             // «Busca el archivo contrato» son tus documentos, no un proyecto.
             if (!t.contains(Regex("^\\w+ (?:el |la |en que |esta )*archivo")) || Regex("\\b(error|fallo|proyecto|codigo|clase|funcion|define)\\b").containsMatchIn(t)) return CodeOrder.Find(m.groupValues[1]) }
         if (Regex("^(?:analiza|importa|abre|descarga|explora) (?:mi |el )?(?:repositorio|repo)\\b").containsMatchIn(t)) { REPO.find(raw)?.let { m -> return CodeOrder.Import(m.groupValues[1].ifEmpty { m.groupValues[2] }) }; return if (t.startsWith("analiza")) CodeOrder.Task(CodeMode.REVIEW, "Analiza la arquitectura del proyecto, sus puntos débiles y qué mejorarías primero") else CodeOrder.Open }
-        Regex("^(?:crea|crear|haz|hazme|programa|desarrolla|construye) (?:un |una )?(?:nuev[oa] )?(aplicacion web|app web|pagina web|pagina|web|aplicacion|app|juego|programa(?= que | para | en | python| de python)|script|api|servidor|bot|herramienta|automatizacion|proyecto)\\b(.*)$").find(t)?.let { m ->
+        Regex("^(?:crea|crear|haz|hazme|programa|desarrolla|construye) (?:un |una )?(?:nuev[oa] )?(aplicacion web|app web|pagina web|pagina|web|aplicacion|app|tienda(?: web| online| virtual)?(?= |$)|catalogo(?= web| de productos| online)|portafolio(?= web|$)|juego|programa(?= que | para | en | python| de python)|script|api|servidor|bot|herramienta|automatizacion|proyecto)\\b(.*)$").find(t)?.let { m ->
             // «Crea una aplicación de…» es programar; «haz una página de notas» también. «Crea una nota» no llega aquí.
             return CodeOrder.Create(kind(m.groupValues[1], m.groupValues[2]), raw.trim()) }
         Regex("^(?:agregale|agrega|anade|implementa|mejora|corrige|arregla|cambia) .*\\b(?:a |de |en |del )(?:nexus(?: os)?|mi radar|agente visual|tu codigo|tu propi[oa] \\w+)\\b").find(t)?.let { return CodeOrder.Improve(raw.trim()) }
@@ -61,6 +65,8 @@ object CodeOrders {
 
     fun kind(noun: String, rest: String): ProjectKind = when {
         "web" in noun && noun.startsWith("a") -> ProjectKind.WEBAPP
+        noun.startsWith("tienda") || noun == "catalogo" || (noun.startsWith("pagina") || noun == "web") && Regex("\\b(?:tienda|catalogo|productos?|vender|ventas)\\b").containsMatchIn(rest) -> ProjectKind.CATALOG
+        noun == "portafolio" || (noun.startsWith("pagina") || noun == "web") && Regex("\\b(?:portafolio|trabajos|fotografo|disenador)\\b").containsMatchIn(rest) -> ProjectKind.PORTFOLIO
         noun.startsWith("pagina") || noun == "web" -> ProjectKind.WEB
         noun == "juego" -> ProjectKind.GAME
         noun == "api" || noun == "servidor" -> ProjectKind.API

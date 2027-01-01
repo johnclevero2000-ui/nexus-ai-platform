@@ -39,10 +39,15 @@ data class ConsoleLine(val level: String, val text: String, val line: Int, val s
  */
 object Preview {
     const val HOST = "proyecto.nexus.invalid"
-    fun url(path: String) = "https://$HOST/" + path.split('/').joinToString("/") { android.net.Uri.encode(it) }
+    /** Cada proyecto tiene su dirección: lo que una página guarda no lo ve la de otro. Los tuyos anteriores a este cambio conservan la que tenían, para no perder lo que guardaron. */
+    fun host(p: com.nexus.os.data.CodeProject, since: Long) = if (!p.external && p.createdAt < since) HOST else "p${p.id}.nexus.invalid"
+    /** Para pruebas: una dirección de un solo uso, sin nada guardado. */
+    internal fun once() = "u" + java.util.UUID.randomUUID().toString().take(18).replace("-", "") + ".nexus.invalid"
+    fun forget(host: String) { if (host != HOST) android.webkit.WebStorage.getInstance().deleteOrigin("https://$host") }
+    fun url(path: String, host: String = HOST) = "https://$host/" + path.split('/').joinToString("/") { android.net.Uri.encode(it) }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, files: (String) -> ByteArray?, internet: () -> Boolean, console: (ConsoleLine) -> Unit, blocked: (String) -> Unit = {}, desktop: Boolean = false, gone: () -> Unit = {}, missing: (String) -> Unit = {}, finished: () -> Unit = {}): WebView = WebView(context).apply {
+    fun create(context: Context, files: (String) -> ByteArray?, internet: () -> Boolean, console: (ConsoleLine) -> Unit, blocked: (String) -> Unit = {}, desktop: Boolean = false, gone: () -> Unit = {}, missing: (String) -> Unit = {}, host: String = HOST, /** Para diseñar: no se ejecuta el código de la página, solo el de NEXUS que lleva esta marca. */ nonce: String? = null, leaving: (String) -> Unit = {}, finished: () -> Unit = {}): WebView = WebView(context).apply {
         settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; setGeolocationEnabled(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; javaScriptCanOpenWindowsAutomatically = false; setSupportMultipleWindows(false); builtInZoomControls = true; displayZoomControls = false; cacheMode = WebSettings.LOAD_NO_CACHE; useWideViewPort = true; loadWithOverviewMode = true
@@ -50,22 +55,22 @@ object Preview {
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
         setDownloadListener { _, _, name, _, _ -> console(ConsoleLine("AVISO", "La página quiso descargar un archivo (${name.orEmpty().take(80)}). La vista previa no descarga", 0, "")) }
         webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean = r.url.host != HOST && r.url.scheme !in setOf("data", "blob", "about")
+            override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean { if (nonce != null) return true; val out = r.url.host != host && r.url.scheme !in setOf("data", "blob", "about"); if (out && r.isForMainFrame && r.hasGesture()) leaving(r.url.toString().take(4_000)); return out }
             override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
                 if (r.url.scheme in setOf("data", "blob", "about")) return null
-                if (r.url.host != HOST) { if (internet() && r.url.scheme == "https") return null; blocked(r.url.host.orEmpty()); return reply(403, "Bloqueado", "text/plain", ByteArray(0)) }
+                if (r.url.host != host) { if (internet() && r.url.scheme == "https") return null; blocked(r.url.host.orEmpty()); return reply(403, "Bloqueado", "text/plain", ByteArray(0)) }
                 val path = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }; val bytes = files(path) ?: run { if (Paths.name(path) != "favicon.ico") missing(path); return reply(404, "No existe", "text/plain", "No existe $path".toByteArray()) }
-                val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), if (mime(path) != "text/html") bytes else (if (internet()) ByteArray(0) else NO_RTC) + if (desktop) wide(bytes) else bytes)
+                val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), if (mime(path) != "text/html") bytes else (if (internet() || nonce != null) ByteArray(0) else NO_RTC) + if (desktop) wide(bytes) else bytes)
                 // Los WebSocket no pasan por esta función: los corta la política de la página. WebRTC tampoco, y se quita de la página.
-                return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to policy(internet())) }
+                return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to (nonce?.let { "default-src 'self' data: blob:; style-src 'self' 'unsafe-inline' data:; script-src 'nonce-$it'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'" } ?: policy(internet()))) }
             }
             override fun onRenderProcessGone(view: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { console(ConsoleLine("ERROR", "La página se bloqueó y se cerró. Pulsa Recargar", 0, "")); gone(); return true }
             override fun onPageFinished(view: WebView, url: String) = finished()
         }
         webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
-                if ("Content Security Policy" in m.message().orEmpty()) { Regex("'((?:https?|wss?):[^']+)'").find(m.message())?.let { android.net.Uri.parse(it.groupValues[1]).host?.let(blocked); console(ConsoleLine("AVISO", "Bloqueado ${it.groupValues[1].take(200)}: la vista previa no usa internet si no lo activas", m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$HOST/"))) }; return true }
-                console(ConsoleLine(when (m.messageLevel()) { ConsoleMessage.MessageLevel.ERROR -> "ERROR"; ConsoleMessage.MessageLevel.WARNING -> "AVISO"; else -> "LOG" }, m.message().orEmpty().take(4_000), m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$HOST/"))); return true }
+                if ("Content Security Policy" in m.message().orEmpty()) { Regex("'((?:https?|wss?):[^']+)'").find(m.message())?.let { android.net.Uri.parse(it.groupValues[1]).host?.let(blocked); console(ConsoleLine("AVISO", "Bloqueado ${it.groupValues[1].take(200)}: la vista previa no usa internet si no lo activas", m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$host/"))) }; return true }
+                console(ConsoleLine(when (m.messageLevel()) { ConsoleMessage.MessageLevel.ERROR -> "ERROR"; ConsoleMessage.MessageLevel.WARNING -> "AVISO"; else -> "LOG" }, m.message().orEmpty().take(4_000), m.lineNumber(), m.sourceId().orEmpty().removePrefix("https://$host/"))); return true }
             override fun onPermissionRequest(r: PermissionRequest) = r.deny()
             override fun onGeolocationPermissionsShowPrompt(origin: String, c: GeolocationPermissions.Callback) = c.invoke(origin, false, false)
             override fun onShowFileChooser(v: WebView, c: ValueCallback<Array<android.net.Uri>>, p: FileChooserParams): Boolean { c.onReceiveValue(null); return true }
@@ -85,7 +90,7 @@ object Preview {
     /** Lo que se sirve: archivos del proyecto, nunca sus claves. */
     fun files(w: Workspace): (String) -> ByteArray? = { p -> runCatching { val c = Paths.clean(p); if (Exclusions.secret(c)) null else if (w.isFolder(c)) w.bytes("$c/index.html") else w.bytes(c) }.getOrNull() }
 
-    private fun reply(code: Int, why: String, mime: String, b: ByteArray) = WebResourceResponse(mime, if (mime.startsWith("text/") || "json" in mime || "script" in mime || "svg" in mime) "utf-8" else null, code, why, mapOf("Cache-Control" to "no-store", "Access-Control-Allow-Origin" to "https://$HOST"), ByteArrayInputStream(b))
+    private fun reply(code: Int, why: String, mime: String, b: ByteArray) = WebResourceResponse(mime, if (mime.startsWith("text/") || "json" in mime || "script" in mime || "svg" in mime) "utf-8" else null, code, why, mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(b))
     private fun page(body: String) = "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width'><style>body{background:#05080f;color:#eaf1ff;font:16px system-ui;padding:16px;line-height:1.5}pre,code{background:#14203a;border-radius:6px;padding:2px 5px}pre{padding:12px;overflow:auto}a{color:#1fe5d0}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #34466b;padding:6px}</style>$body".toByteArray()
     fun mime(p: String) = when (Paths.ext(p)) { "html", "htm" -> "text/html"; "css" -> "text/css"; "js", "mjs" -> "text/javascript"; "json", "webmanifest" -> "application/json"; "svg" -> "image/svg+xml"; "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"; "gif" -> "image/gif"; "webp" -> "image/webp"; "ico" -> "image/x-icon"; "woff2" -> "font/woff2"; "woff" -> "font/woff"; "ttf" -> "font/ttf"; "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"; "mp4" -> "video/mp4"; "wasm" -> "application/wasm"; "xml" -> "text/xml"; else -> "text/plain" }
     fun visible(p: String) = Paths.ext(p) in setOf("html", "htm", "svg", "md", "markdown", "json") || Paths.ext(p) in Exclusions.IMAGES
@@ -109,13 +114,14 @@ data class JsResultText(val ok: Boolean, val output: String, val passed: Int? = 
 
 /** Ejecuta JavaScript del proyecto sin Node y sin internet, en el proceso aislado del navegador. Sirve para cálculos y pruebas sencillas; no hay sistema de archivos ni paquetes. */
 class JsSandbox(private val context: Context) {
-    suspend fun run(path: String, w: Workspace, test: Boolean = false, timeout: Long = 8_000): JsResultText {
+    suspend fun run(path: String, w: Workspace, test: Boolean = false, timeout: Long = 8_000, extra: Map<String, String> = emptyMap()): JsResultText {
+        val host = Preview.once()
         val out = ArrayList<String>(); val done = CompletableDeferred<String>(); val token = java.util.UUID.randomUUID().toString(); var bad = false
-        val files = Preview.files(w); val boot = "/.nexus-inicio-$token"
+        val disk = Preview.files(w); val files = { p: String -> extra[p]?.toByteArray() ?: disk(p) }; val boot = "/.nexus-inicio-$token"
         val web = withContext(Dispatchers.Main) {
-            Preview.create(context, { p -> if ("/$p" == "$boot.html") "<!DOCTYPE html><script src=\"$boot.js\"></script>".toByteArray() else if ("/$p" == "$boot.js") bootstrap(path, token, test).toByteArray() else files(p) }, { false }, { m ->
+            Preview.create(context, { p -> if ("/$p" == "$boot.html") "<!DOCTYPE html><script src=\"$boot.js\"></script>".toByteArray() else if ("/$p" == "$boot.js") bootstrap(path, token, test, host).toByteArray() else files(p) }, { false }, { m ->
                 synchronized(out) { if (m.text.startsWith(token)) done.complete(m.text.removePrefix(token)) else if (out.sumOf { it.length } < 60_000) { if (m.level == "ERROR") bad = true; out += (if (m.level == "LOG") "" else "${m.level}: ") + m.text + if (m.level == "ERROR" && m.line > 0 && !m.source.startsWith(".nexus")) " (${m.source}:${m.line})" else "" } }
-            }).apply { measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)); layout(0, 0, 400, 800); loadUrl("https://${Preview.HOST}$boot.html") }
+            }, host = host).apply { measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)); layout(0, 0, 400, 800); loadUrl("https://$host$boot.html") }
         }
         try {
             val end = withTimeoutOrNull(timeout) { done.await() }
@@ -123,7 +129,7 @@ class JsSandbox(private val context: Context) {
             if (end == null) return JsResultText(false, (text + "\nSe detuvo: tardó más de ${timeout / 1000} segundos. Puede haber un bucle sin fin").trim())
             val n = Regex("^(\\w+):(\\d+):(\\d+)$").find(end)
             return if (test && n != null) JsResultText(n.groupValues[3] == "0" && n.groupValues[2] != "0" && !bad, text.ifEmpty { "(sin salida)" }, n.groupValues[2].toInt(), n.groupValues[3].toInt()) else JsResultText(end.startsWith("bien") && !bad, text.ifEmpty { "(sin salida)" })
-        } finally { withContext(NonCancellable + Dispatchers.Main) { web.stopLoading(); runCatching { web.webViewRenderProcess?.terminate() }; web.destroy() } }
+        } finally { withContext(NonCancellable + Dispatchers.Main) { web.stopLoading(); runCatching { web.webViewRenderProcess?.terminate() }; web.destroy(); Preview.forget(host) } }
     }
 
     /** Dónde se guarda la miniatura de una tarea. Es caché: si Android la borra, no se pierde nada. */
@@ -131,19 +137,46 @@ class JsSandbox(private val context: Context) {
 
     /** Abre una página del proyecto sin enseñarla, sin internet, y cuenta los errores que da. Si se pide, guarda cómo se ve en un teléfono. */
     suspend fun look(page: String, w: Workspace, picture: File? = null, timeout: Long = 15_000): Look {
-        val errors = LinkedHashSet<String>(); val outside = LinkedHashSet<String>(); val loaded = CompletableDeferred<Unit>(); val lock = Any()
+        val errors = LinkedHashSet<String>(); val outside = LinkedHashSet<String>(); val loaded = CompletableDeferred<Unit>(); val lock = Any(); val host = Preview.once()
         val d = context.resources.displayMetrics.density; val width = (360 * d).toInt(); val height = (560 * d).toInt(); var hung = true
         val web = withContext(Dispatchers.Main) {
             Preview.create(context, Preview.files(w), { false }, { m -> if (m.level == "ERROR" && !m.text.startsWith("Failed to load resource")) synchronized(lock) { if (errors.size < 8) errors += m.text.take(300) + if (m.line > 0) " (${m.source}:${m.line})" else "" } },
-                { h -> if (h.isNotEmpty() && h !in FONTS) synchronized(lock) { outside += h } }, missing = { f -> synchronized(lock) { if (errors.size < 8) errors += "No se encontró $f" } }, finished = { loaded.complete(Unit) }).apply {
-                setLayerType(View.LAYER_TYPE_SOFTWARE, null); measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height); loadUrl(Preview.url(page)) }
+                { h -> if (h.isNotEmpty() && h !in FONTS) synchronized(lock) { outside += h } }, host = host, missing = { f -> synchronized(lock) { if (errors.size < 8) errors += "No se encontró $f" } }, finished = { loaded.complete(Unit) }).apply {
+                setLayerType(View.LAYER_TYPE_SOFTWARE, null); measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height); loadUrl(Preview.url(page, host)) }
         }
         try {
             // La última respuesta confirma que la página no se quedó en un bucle.
             val ok = withTimeoutOrNull(timeout) { loaded.await(); delay(1_200); val alive = CompletableDeferred<Unit>(); withContext(Dispatchers.Main) { web.evaluateJavascript("1") { alive.complete(Unit) } }; alive.await(); true } == true
             hung = !ok; if (ok && picture != null) withContext(Dispatchers.Main) { shot(web, width, height) }?.let { b -> withContext(Dispatchers.IO) { save(b, picture) } }
             return synchronized(lock) { Look(page, errors.toList(), outside.toList(), ok) }
-        } finally { withContext(NonCancellable + Dispatchers.Main) { web.stopLoading(); if (hung) runCatching { web.webViewRenderProcess?.terminate() }; web.destroy() } }
+        } finally { withContext(NonCancellable + Dispatchers.Main) { web.stopLoading(); if (hung) runCatching { web.webViewRenderProcess?.terminate() }; web.destroy(); Preview.forget(host) } }
+    }
+
+    /** Un mensaje del simulador. [clock]: solo avanza el reloj, para que salten los recordatorios. */
+    data class BotSay(val text: String, val at: Long, val group: Boolean = false, val admin: Boolean = false, val clock: Boolean = false)
+    /** Repite la conversación entera con el código de ahora mismo, sin conexión ni cuentas. Devuelve las respuestas a cada mensaje, o el error. */
+    suspend fun simulate(w: Workspace, talk: List<BotSay>): Result<List<List<String>>> {
+        val mark = java.util.UUID.randomUUID().toString(); val list = org.json.JSONArray(talk.map { org.json.JSONObject().put("t", it.text).put("a", it.at).put("g", it.group).put("j", it.admin).put("r", it.clock) })
+        val r = run(SIM, w, timeout = 15_000, extra = mapOf(SIM to """
+const { crearBot } = require('./src/nucleo.js');
+const { enMemoria } = require('./src/memoria.js');
+const config = Object.assign({}, require('./configuracion.json'), { soloAutorizados: false });
+const ia = config.ia && config.ia.activa ? { responder: async function () { return '(Aquí respondería la IA. El simulador no la consulta ni gasta.)'; } } : null;
+const bot = crearBot({ config: config, almacen: enMemoria(), ia: ia, administradores: ['jefe'], permitidos: [] });
+function ver(r) { return r.tipo === 'texto' ? r.texto : r.tipo === 'archivo' ? '📎 ' + r.ruta + (r.pie ? ' · ' + r.pie : '') : r.tipo === 'borrar' ? '🗑 Borra el mensaje' : JSON.stringify(r); }
+module.exports = (async function () {
+  const salida = [];
+  for (const m of $list) {
+    let r;
+    if (m.r) r = bot.pendientes(m.a).reduce(function (x, p) { return x.concat(p.respuestas); }, []);
+    else r = await bot.recibir({ chat: m.g ? 'grupo' : 'privado', autor: m.j ? 'jefe' : 'persona', nombre: 'Ana', texto: m.t, grupo: m.g, admin: m.j, ahora: m.a });
+    salida.push(r.map(ver));
+  }
+  console.log('$mark' + JSON.stringify(salida));
+})();
+"""))
+        val line = r.output.lineSequence().firstOrNull { it.startsWith(mark) } ?: return Result.failure(com.nexus.os.core.code.CodeException(r.output.lineSequence().firstOrNull { "rror" in it }?.take(400) ?: r.output.take(400).ifEmpty { "El bot no respondió" }))
+        val a = org.json.JSONArray(line.removePrefix(mark)); return Result.success((0 until a.length()).map { i -> a.getJSONArray(i).let { x -> (0 until x.length()).map(x::getString) } })
     }
 
     private suspend fun shot(web: WebView, width: Int, height: Int): Bitmap? {
@@ -153,11 +186,12 @@ class JsSandbox(private val context: Context) {
         val first = b.getPixel(3, 3); return b.takeIf { (3 until b.height step 9).any { y -> (3 until b.width step 9).any { x -> b.getPixel(x, y) != first } } }
     }
     private fun save(b: Bitmap, to: File) { to.parentFile!!.mkdirs(); to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; to.parentFile!!.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(20).forEach { it.delete() } }
+    private val SIM = ".nexus-simulador.js"
     /** Sin su letra de internet, una página se ve igual de bien. */
     private val FONTS = setOf("fonts.googleapis.com", "fonts.gstatic.com")
 
     /** Un «require» mínimo para archivos del proyecto, con node:test y node:assert de lo más usado. */
-    private fun bootstrap(path: String, token: String, test: Boolean) = """
+    private fun bootstrap(path: String, token: String, test: Boolean, host: String) = """
 (function(){
   var FIN=${quote(token)}, cache={}, tests=[], log=console.log.bind(console);
   function show(v){ if(typeof v==='string') return v; if(v instanceof Error) return v.stack||String(v); try{ return typeof v==='object'&&v!==null?JSON.stringify(v):String(v);}catch(e){return String(v);} }
@@ -179,10 +213,10 @@ class JsSandbox(private val context: Context) {
     for(var i=0;i<names.length;i++){ if(cache[names[i]]) return cache[names[i]].exports; var t=/\.[a-z]+$/.test(names[i])?load(names[i]):null; if(t!==null) return run(names[i],t); }
     throw new Error("Cannot find module '"+r+"'"); }; }
   function run(p,t){ var m=cache[p]={exports:{}}; if(/\.json$/.test(p)){ m.exports=JSON.parse(t); return m.exports; }
-    new Function('require','module','exports','process','__filename',t+'\n//# sourceURL=https://${Preview.HOST}/'+p)(requireFrom(p),m,m.exports,{argv:['node',p],env:{},exit:function(c){ if(c) throw new Error('process.exit('+c+')'); throw {salir:1}; }},p); return m.exports; }
+    new Function('require','module','exports','process','__filename',t+'\n//# sourceURL=https://$host/'+p)(requireFrom(p),m,m.exports,{argv:['node',p],env:{},exit:function(c){ if(c) throw new Error('process.exit('+c+')'); throw {salir:1}; }},p); return m.exports; }
   window.addEventListener('unhandledrejection',function(e){ console.error(show(e.reason)); });
   (async function(){ var ok=0,bad=0;
-    try{ var src=load(${quote(path)}); if(src===null) throw new Error('No existe '+${quote(path)}); run(${quote(path)},src); }catch(e){ if(!(e&&e.salir)){ console.error(show(e)); log(FIN+(${test}?'pruebas:0:1':'mal')); return; } }
+    try{ var src=load(${quote(path)}); if(src===null) throw new Error('No existe '+${quote(path)}); var salida=run(${quote(path)},src); if(salida&&typeof salida.then==='function') await salida; }catch(e){ if(!(e&&e.salir)){ console.error(show(e)); log(FIN+(${test}?'pruebas:0:1':'mal')); return; } }
     for(var i=0;i<tests.length;i++){ try{ await tests[i][1]({}); ok++; log('✓ '+tests[i][0]); }catch(e){ bad++; log('✗ '+tests[i][0]+': '+(e&&e.message||e)); } }
     await new Promise(function(r){setTimeout(r,${if (test) 20 else 250});}); log(FIN+(${test}?'pruebas:'+ok+':'+bad:'bien'));
   })();

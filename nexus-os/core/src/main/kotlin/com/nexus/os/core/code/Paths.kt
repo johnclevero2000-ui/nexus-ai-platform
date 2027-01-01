@@ -64,6 +64,8 @@ class Exclusions(custom: List<String> = emptyList()) {
             val parts = path.lowercase().split('/'); val n = parts.last()
             if (n == ".env" || n.startsWith(".env.") && n.substringAfter(".env.") !in setOf("example", "sample", "template", "dist", "defaults")) return true
             if (n.endsWith(".env") && n != ".env.example") return true
+            // La sesión de un bot de WhatsApp vale tanto como su contraseña.
+            if (n == "creds.json" || parts.dropLast(1).any { it.startsWith("auth_info") || "baileys_auth" in it } || Regex("^(pre-key|session|sender-key|app-state-sync-(key|version)|lid-mapping|device-list|tctoken|identity-key)-.+\\.json$").matches(n)) return true
             return n in SECRET_NAMES || Paths.ext(n) in SECRET_EXT || parts.dropLast(1).any { it in setOf(".ssh", ".aws", ".gnupg") } || Regex("^(service[-_]?account|firebase-adminsdk).*\\.json$").matches(n)
         }
 
