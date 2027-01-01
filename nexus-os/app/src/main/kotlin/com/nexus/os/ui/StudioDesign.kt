@@ -118,6 +118,8 @@ private class DesignState {
     val typed = mutableStateMapOf<String, String>()
     /** Puntos de restauración de lo hecho aquí, para el botón Deshacer. */
     val undo = mutableStateListOf<Long>()
+    /** Se está guardando algo desde aquí: lo que cambie en el disco es nuestro. */
+    var saving = false
     var web: WebView? = null; var ready by mutableStateOf(false); var scroll = 0
     /** Sube cuando cambia algo que la página usa: estilos o fotos. */
     var tick by mutableStateOf(0)
@@ -133,16 +135,20 @@ internal fun DesignPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
     if (page == null) return
     val st = remember(p.id, page) { DesignState() }; val context = LocalContext.current
     var adding by remember { mutableStateOf(false) }; var painting by remember { mutableStateOf(false) }; var business by remember { mutableStateOf(false) }; var template by remember { mutableStateOf(false) }; var choosing by remember { mutableStateOf(false) }; var asking by remember { mutableStateOf(false) }; var removing by remember { mutableStateOf(false) }
-    LaunchedEffect(version, page) { val t = withContext(Dispatchers.IO) { work.textOrNull(page) }; if (t != st.html) { st.picked = null; st.typed.clear(); st.html = t } }
+    LaunchedEffect(version, page) { while (st.saving) delay(30); val t = withContext(Dispatchers.IO) { work.textOrNull(page) }; if (t != st.html) {
+        // La cambió otro, como el agente. Deshacer aquí borraría lo suyo, y lo que estabas escribiendo no se pierde en silencio.
+        if (st.html != null) { st.undo.clear(); val lost = st.typed.values.filter { it.isNotBlank() }; if (lost.isNotEmpty()) { ui.message = "La página cambió fuera del diseño mientras escribías. No he puesto tus textos sin guardar, para no estropearla: ${lost.joinToString(" · ") { "«$it»" }.clip(600)}"; ui.bad = true } }
+        st.picked = null; st.typed.clear(); st.html = t } }
     val html = st.html; val doc = remember(html) { html?.let(::HtmlDoc) }; val node = st.picked?.let { doc?.all?.getOrNull(it) }
 
     fun read(path: String) = work.textOrNull(path)
     /** Escribe todo o nada, con un punto para deshacer, y deja elegido lo que toque. */
     suspend fun write(label: String, files: Map<String, String>, pick: Int?) {
-        val changes = withContext(Dispatchers.IO) { files.map { (f, t) -> FileChange(f, if (work.exists(f)) work.text(f) else null, t) }.filter { it.before != it.after } }; st.typed.clear(); if (changes.isEmpty()) return
+        // El cambio parte de lo que se ve: si el archivo ya no es ese, no se escribe nada.
+        val base = st.html; val changes = withContext(Dispatchers.IO) { files.map { (f, t) -> FileChange(f, if (f == page) base else if (work.exists(f)) work.text(f) else null, t) }.filter { it.before != it.after } }; st.typed.clear(); if (changes.isEmpty()) return
         // El texto nuevo se adelanta para que los índices sigan valiendo mientras se guarda.
-        val now = files[page]; val before = st.html; if (now != null) st.html = now; st.picked = pick
-        try { st.undo += ui.projects.apply(p, changes, Projects.DESIGN + label); if (changes.any { it.path != page }) st.tick++ } catch (e: Exception) { st.html = before; st.picked = null; throw e }
+        val now = files[page]; st.saving = true; if (now != null) st.html = now; st.picked = pick
+        try { st.undo += ui.projects.apply(p, changes, Projects.DESIGN + label); if (changes.any { it.path != page }) st.tick++ } catch (e: Exception) { st.html = base; st.picked = null; throw e } finally { st.saving = false }
     }
     suspend fun commit() { val t = st.html ?: return; if (st.typed.isNotEmpty()) write("textos", mapOf(page to HtmlEdit.set(t, st.typed.toMap())), st.picked) }
     fun act(f: suspend (String) -> Unit) = ui.work("Guardando…") { commit(); f(st.html ?: throw CodeException("La página no se puede leer")) }
@@ -153,16 +159,16 @@ internal fun DesignPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
 
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? -> val i = st.picked; if (u != null && i != null) act { t ->
         val n = HtmlDoc(t).all[i]; val img = image(n) ?: throw CodeException("Aquí no hay una imagen que cambiar"); val (bytes, ext) = shrink(context, u); val name = n.attr("alt") ?: img.attr("alt") ?: "foto"; val (path, src) = WebStudio.imagePath(page, name, ext) { work.exists(it) }
-        ui.projects.newFile(p, path, bytes); write("foto", mapOf(page to HtmlEdit.attribute(t, img.index, "src", src)), i) } }
+        st.saving = true; try { ui.projects.newFile(p, path, bytes) } finally { st.saving = false }; write("foto", mapOf(page to HtmlEdit.attribute(t, img.index, "src", src)), i) } }
 
     Column(Modifier.fillMaxSize()) {
         // En pantallas bajas, al elegir algo la barra deja su sitio a la página.
         if (node == null || LocalConfiguration.current.screenHeightDp > 740) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { adding = true }) { Text("Añadir sección") }; OutlinedButton(onClick = { painting = true }) { Text("Colores") }
-            OutlinedButton(enabled = st.undo.isNotEmpty() && ui.busy.isEmpty(), onClick = { ui.work("Deshaciendo…") { st.typed.clear(); val id = st.undo.removeAt(st.undo.lastIndex); ui.projects.restore(p, id); st.tick++; ui.say("Deshecho") } }) { Text("Deshacer") } }
+            OutlinedButton(enabled = st.undo.isNotEmpty() && ui.busy.isEmpty(), onClick = { ui.work("Deshaciendo…") { st.typed.clear(); st.picked = null; val id = st.undo.removeAt(st.undo.lastIndex); st.saving = true; try { ui.projects.restore(p, id); st.html = withContext(Dispatchers.IO) { work.textOrNull(page) }; st.tick++ } finally { st.saving = false }; ui.say("Deshecho") } }) { Text("Deshacer") } }
             MoreMenu("Más del diseño", listOfNotNull(MenuItem("Ver página") { act { ui.show(page) } }, MenuItem("WhatsApp y moneda") { business = true }, MenuItem("Abrir el código") { act { ui.open(page, doc?.let { d -> node?.let { n -> d.source.take(n.start).count { it == '\n' } + 1 } } ?: 0) } }, MenuItem("Usar plantilla") { template = true }, if (pages.orEmpty().size > 1) MenuItem("Cambiar de página") { choosing = true } else null)) }
         if (node == null) Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Hint("Toca un texto, una foto o una sección para cambiarla.") }
-        if (html == null) Box(Modifier.padding(16.dp)) { Hint("Este archivo no se puede leer como texto.", Alert) } else DesignView(ui, p, page, html, st, Modifier.weight(1f).fillMaxWidth()) { pick(it) }
+        if (html == null) Box(Modifier.padding(16.dp)) { Hint("Este archivo no se puede leer como texto.", Alert) } else DesignView(ui, p, page, html, st, s.previewNet, Modifier.weight(1f).fillMaxWidth()) { pick(it) }
         if (node != null && doc != null) ElementPanel(node, st, doc, ui.busy.isEmpty(), close = { pick(null) }, go = ::pick, save = { act { } },
             move = { by -> act { t -> val (x, i) = HtmlEdit.move(t, st.picked!!, by); write("orden", mapOf(page to x), i) } }, copy = { act { t -> val (x, i) = HtmlEdit.duplicate(t, st.picked!!); write("duplicar", mapOf(page to x), i) } }, delete = { removing = true },
             photo = { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, style = { k, v -> act { t -> write("estilo", mapOf(page to HtmlEdit.style(t, st.picked!!, k, v)), st.picked) } }, ask = { asking = true })
@@ -188,15 +194,15 @@ internal suspend fun shrink(context: android.content.Context, u: Uri): Pair<Byte
 }
 
 @Composable
-private fun DesignView(ui: CodeUi, p: CodeProject, page: String, html: String, st: DesignState, modifier: Modifier, pick: (Int?) -> Unit) {
-    val token = remember(st) { java.util.UUID.randomUUID().toString().replace("-", "") }; val shown = remember(st) { java.util.concurrent.atomic.AtomicReference("") }; val tap = androidx.compose.runtime.rememberUpdatedState(pick)
+private fun DesignView(ui: CodeUi, p: CodeProject, page: String, html: String, st: DesignState, net: Boolean, modifier: Modifier, pick: (Int?) -> Unit) {
+    val token = remember(st) { java.util.UUID.randomUUID().toString().replace("-", "") }; val shown = remember(st) { java.util.concurrent.atomic.AtomicReference("") }; val tap = androidx.compose.runtime.rememberUpdatedState(pick); val online = androidx.compose.runtime.rememberUpdatedState(net)
     fun mark(web: WebView) { web.evaluateJavascript("window.nxSel&&nxSel(${st.picked ?: -1})", null) }
     LaunchedEffect(html, st.tick, st.web) { val w = st.web ?: return@LaunchedEffect; if (shown.get().isNotEmpty()) delay(150) // El guardado termina antes, y la página se carga una vez.
         val t = withContext(Dispatchers.Default) { HtmlEdit.marked(html, token) }; st.ready = false; if (shown.getAndSet(t).isNotEmpty()) st.scroll = w.scrollY; w.loadUrl(Preview.url(page, ui.projects.host(p))) }
     LaunchedEffect(st.ready, st.picked) { if (st.ready) st.web?.let(::mark) }
     AndroidView(modifier = modifier, onRelease = { st.web = null; it.stopLoading(); it.destroy() }, factory = { c ->
         val disk = Preview.files(ui.projects.of(p.id).workspace)
-        Preview.create(c, { f -> if (f == page) (script(token) + shown.get()).toByteArray() else disk(f) }, { false }, { l -> if (l.text.startsWith(token)) runCatching { JSONObject(l.text.removePrefix(token)) }.getOrNull()?.let { o -> ui.scope.launch(Dispatchers.Main) {
+        Preview.create(c, { f -> if (f == page) (script(token) + shown.get()).toByteArray() else disk(f) }, { online.value }, { l -> if (l.text.startsWith(token)) runCatching { JSONObject(l.text.removePrefix(token)) }.getOrNull()?.let { o -> ui.scope.launch(Dispatchers.Main) {
             if (o.has("ready")) { st.web?.scrollTo(0, st.scroll); st.ready = true } else tap.value(o.getInt("i").takeIf { it >= 0 }) } } }, host = ui.projects.host(p), nonce = token).also { st.web = it } })
 }
 

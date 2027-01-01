@@ -55,14 +55,14 @@ object Preview {
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
         setDownloadListener { _, _, name, _, _ -> console(ConsoleLine("AVISO", "La página quiso descargar un archivo (${name.orEmpty().take(80)}). La vista previa no descarga", 0, "")) }
         webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean { if (nonce != null) return true; val out = r.url.host != host && r.url.scheme !in setOf("data", "blob", "about"); if (out && r.isForMainFrame && r.hasGesture()) leaving(r.url.toString().take(4_000)); return out }
+            override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean { if (nonce != null) return true; val out = r.url.host != host && r.url.scheme !in setOf("data", "blob", "about"); if (out && r.isForMainFrame && r.hasGesture()) r.url.scheme?.lowercase()?.takeIf { it in setOf("http", "https", "tel", "mailto", "sms", "geo", "whatsapp") }?.let { leaving(r.url.toString().take(4_000)) }; return out }
             override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
                 if (r.url.scheme in setOf("data", "blob", "about")) return null
                 if (r.url.host != host) { if (internet() && r.url.scheme == "https") return null; blocked(r.url.host.orEmpty()); return reply(403, "Bloqueado", "text/plain", ByteArray(0)) }
                 val path = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }; val bytes = files(path) ?: run { if (Paths.name(path) != "favicon.ico") missing(path); return reply(404, "No existe", "text/plain", "No existe $path".toByteArray()) }
                 val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), if (mime(path) != "text/html") bytes else (if (internet() || nonce != null) ByteArray(0) else NO_RTC) + if (desktop) wide(bytes) else bytes)
                 // Los WebSocket no pasan por esta función: los corta la política de la página. WebRTC tampoco, y se quita de la página.
-                return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to (nonce?.let { "default-src 'self' data: blob:; style-src 'self' 'unsafe-inline' data:; script-src 'nonce-$it'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'" } ?: policy(internet()))) }
+                return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to (nonce?.let { "default-src 'self' data: blob:; img-src 'self' data: blob:${if (internet()) " https:" else ""}; style-src 'self' 'unsafe-inline' data:; script-src 'nonce-$it'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'" } ?: policy(internet()))) }
             }
             override fun onRenderProcessGone(view: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { console(ConsoleLine("ERROR", "La página se bloqueó y se cerró. Pulsa Recargar", 0, "")); gone(); return true }
             override fun onPageFinished(view: WebView, url: String) = finished()

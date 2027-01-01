@@ -35,6 +35,10 @@ Cada lenguaje dice qué puede hacer: en **Configuración → Qué puede hacer co
 4. Cuando quiera cambiar algo, verás las líneas en verde y rojo. Puedes aprobar todo, marcar solo algunos trozos, corregir a mano o rechazar pidiendo otra cosa.
 5. Al terminar, el informe separa lo que se comprobó de lo que solo afirma el modelo.
 
+### Diseñar páginas y crear bots
+
+Todo está en [NEXUS Studio](NEXUS_STUDIO.md).
+
 ### Ver la página web
 
 Si el agente cambió una página, al terminar NEXUS la abre por dentro, sin internet y sin gastar saldo, y te dice si dio errores. Si los dio y queda margen, se los devuelve una vez al agente para que los corrija, dentro del límite de la tarea.

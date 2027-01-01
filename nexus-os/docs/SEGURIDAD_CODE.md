@@ -35,6 +35,12 @@ Se rechazan las rutas que salen de la carpeta, los enlaces y los ZIP bomba. Hay 
 - Cámara, micrófono, ubicación, descargas y ventanas nuevas están cerrados.
 - Al terminar una tarea, la página se abre sola para comprobarla solo si el proyecto es tuyo. El código traído de fuera espera a que pulses «Ver página», y un proyecto que intentó dar órdenes a la IA tampoco se abre solo.
 - Los errores de la página llegan al modelo como datos, con los secretos tapados. La miniatura se guarda en la caché del teléfono: no se envía ni entra en la copia de seguridad.
+- Cada proyecto tiene su propia dirección en la vista previa: lo que guarda una página no lo ve otra. Los proyectos propios anteriores conservan la dirección que tenían, para no perder lo guardado.
+- Al diseñar no se ejecuta el código de la página: la política solo deja correr el trozo de NEXUS que avisa de qué tocaste. Por eso se puede diseñar código traído de fuera.
+- Si una página quiere abrir otra dirección, se pregunta antes y se enseña cuál.
+- Lo protegido de la IA se apunta fuera del proyecto: ni el agente ni un archivo importado pueden quitar la protección.
+- La sesión de un bot de WhatsApp (`creds.json`, `auth_info…`) cuenta como clave: no va a la IA, a GitHub ni al ZIP.
+- El simulador de bots corre en el proceso aislado, sin red. NEXUS no se conecta a Telegram ni a WhatsApp.
 - El JavaScript de prueba corre en el proceso aislado del navegador y se corta si tarda demasiado.
 
 ## Mejorar la propia NEXUS
