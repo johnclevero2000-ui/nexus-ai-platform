@@ -198,8 +198,11 @@ internal suspend fun shrink(context: android.content.Context, u: Uri): Pair<Byte
 private fun DesignView(ui: CodeUi, p: CodeProject, page: String, html: String, st: DesignState, net: Boolean, modifier: Modifier, pick: (Int?) -> Unit) {
     val token = remember(st) { java.util.UUID.randomUUID().toString().replace("-", "") }; val shown = remember(st) { java.util.concurrent.atomic.AtomicReference("") }; val tap = androidx.compose.runtime.rememberUpdatedState(pick); val online = androidx.compose.runtime.rememberUpdatedState(net)
     fun mark(web: WebView) { web.evaluateJavascript("window.nxSel&&nxSel(${st.picked ?: -1})", null) }
-    LaunchedEffect(html, st.tick, st.web) { val w = st.web ?: return@LaunchedEffect; if (shown.get().isNotEmpty()) delay(150) // El guardado termina antes, y la página se carga una vez.
-        val t = withContext(Dispatchers.Default) { HtmlEdit.marked(html, token) }; st.ready = false; if (shown.getAndSet(t).isNotEmpty()) st.scroll = w.scrollY; w.loadUrl(Preview.url(page, ui.projects.host(p))) }
+    val last = remember(st) { arrayOfNulls<Any>(3) }
+    LaunchedEffect(html, st.tick, st.web) { val w = st.web ?: return@LaunchedEffect; val now = arrayOf<Any?>(html, st.tick, w)
+        if (last.contentEquals(now)) return@LaunchedEffect // Al abrir, el visor aparece y este efecto se repite: cargar otra vez se tragaría el primer toque.
+        if (shown.get().isNotEmpty()) delay(150) // El guardado termina antes, y la página se carga una vez.
+        val t = withContext(Dispatchers.Default) { HtmlEdit.marked(html, token) }; st.ready = false; if (shown.getAndSet(t).isNotEmpty()) st.scroll = w.scrollY; now.copyInto(last); w.loadUrl(Preview.url(page, ui.projects.host(p))) }
     LaunchedEffect(st.ready, st.picked) { if (st.ready) st.web?.let(::mark) }
     AndroidView(modifier = modifier, onRelease = { st.web = null; it.stopLoading(); it.destroy() }, factory = { c ->
         val disk = Preview.files(ui.projects.of(p.id).workspace)

@@ -70,6 +70,8 @@ Las claves del bot van solo en su `.env`, dentro de Termux. NEXUS no las pide, n
 
 Los canales de Telegram y WhatsApp se probaron contra servidores simulados: recibir, responder, enviar archivos, borrar mensajes, reconectar y no contestar dos veces. **Ningún bot se ha conectado a una cuenta real.**
 
+La APK optimizada, la que se instala, tiene su propio recorrido en los tres Android: crea una tienda, elige un producto con el dedo, crea un bot, pasa sus pruebas y habla con él en el simulador. Repetir las pruebas antes de publicar descubrió que «Diseñar» cargaba la página dos veces al abrir; corregido.
+
 ## Lo que no hace todavía
 
 - Convertir una web en APK, editor visual de apps Android y compilar dentro del teléfono

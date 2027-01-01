@@ -31,8 +31,9 @@ El mensaje del commit decide lo que tarda más:
 - `[device]`: pruebas en Android 14 emulado
 - `[device-all]`: en Android 14, 15 y 16
 - `[radar]`, junto a `[device]`: solo las pruebas del radar, para iterar; nunca publica
-- `[final]`, junto a `[release]` en `nexus-agents`: publica como versión normal en vez de «de prueba»
+- `[final]`, junto a `[release]` en `nexus-agents` o `nexus-rojo`: publica como versión normal en vez de «de prueba»
 - `[agents]`, junto a `[device]`: solo las pruebas de NEXUS AGENTS; nunca publica
 - `[rojo]`, junto a `[device]`: solo las pruebas de la auditoría y del diseño; nunca publica
+- `[humo]`, junto a `[device]` y una de las anteriores: añade el recorrido por la APK optimizada; nunca publica
 - `[code]`, junto a `[device]`: solo las pruebas de NEXUS CODE; nunca publica
 - `[release]`, junto a `[device]` o `[device-all]`: publica la APK si todo pasa
