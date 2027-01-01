@@ -72,6 +72,15 @@ Los canales de Telegram y WhatsApp se probaron contra servidores simulados: reci
 
 La APK optimizada, la que se instala, tiene su propio recorrido en los tres Android: crea una tienda, elige un producto con el dedo, crea un bot, pasa sus pruebas y habla con él en el simulador. Repetir las pruebas antes de publicar descubrió que «Diseñar» cargaba la página dos veces al abrir; corregido.
 
+### Comprobado en la 0.9.128
+
+- Núcleo lógico: 198 de 198
+- Android 14 y 16 emulados: 142 de 142, más las del diseño. Android 15: 137 y las del diseño; otras 5 se omitieron porque ese servidor no llegaba a GitHub
+- Actualizar encima desde la 0.9.114 y desde la 0.8.99, en Android 15: conserva historial, recordatorio y alarma
+- Permisos, componentes, identificador y firma: iguales que en la 0.9.114
+
+Falta verlo en un Samsung, con un modelo real y con cuentas reales de Telegram o WhatsApp.
+
 ## Lo que no hace todavía
 
 - Convertir una web en APK, editor visual de apps Android y compilar dentro del teléfono
