@@ -125,13 +125,18 @@ private fun BotPanel(ui: CodeUi, p: CodeProject?, spec: BotSpec?, build: () -> U
         item { NexusCard { Text(if (spec == null) "Crea un bot para Telegram o WhatsApp" else "Otro bot", fontWeight = FontWeight.Bold); Hint("Eliges qué sabe hacer y NEXUS prepara todos los archivos. No gasta, y puedes simularlo sin cuenta."); Button(onClick = build) { Text(if (has) "Seguir con el borrador" else "Crear bot") }; if (has) TextButton(onClick = { BotDraft.save(context, null); build() }) { Text("Empezar de nuevo") } } }
         if (spec == null) item { Hint("¿Ya tienes un bot? Impórtalo en Proyectos desde un ZIP o una carpeta: se trabaja sobre una copia y el tuyo no cambia. El simulador solo entiende los creados aquí.") }
     }
-    if (termux && p != null && spec != null) { val path = folder.ifEmpty { "~/bots/${ui.engine.botFolder(p)}" }; val steps = listOfNotNull("pkg upgrade -y", "pkg install -y nodejs-lts", "cd $path", "cp -n .env.example .env; nano .env", if (spec.channel == BotChannel.WHATSAPP_BAILEYS) "npm install" else null, "termux-wake-lock", "node index.js")
+    if (termux && p != null && spec != null) { val path = folder.ifEmpty { "~/bots/${ui.engine.botFolder(p)}" }; // En dos partes: lo que se pega detrás de «nano» acabaría escrito dentro del archivo.
+        val first = listOf("pkg upgrade -y", "pkg install -y nodejs-lts", "cd $path", "cp -n .env.example .env", "nano .env"); val then = listOfNotNull("cd $path", if (spec.channel == BotChannel.WHATSAPP_BAILEYS) "npm install" else null, "termux-wake-lock", "node index.js")
         AlertDialog(onDismissRequest = { termux = false }, title = { Text("Ponerlo en marcha") }, text = { LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text("Antes necesitas:"); spec.channel.needs.forEach { Hint("• $it") }; if (spec.channel.risk.isNotEmpty()) Hint(spec.channel.risk, Warn) }
             item { if (folder.isEmpty()) { Hint("1. NEXUS copia el bot a $path. Si ya existe, respeta tu .env, su sesión y su memoria."); OutlinedButton(enabled = ui.busy.isEmpty(), onClick = { ui.work("Copiando a Termux…") { folder = ui.engine.installBot(p); ui.say("Copiado en $folder") } }) { Text("Copiar a Termux") }; ui.message?.takeIf { ui.bad }?.let { Hint(it, Alert) } } else Text("✓ Copiado en $folder", color = Good) }
-            item { Hint("2. En Termux, escribe estas órdenes. En nano, guarda con Ctrl + O y sal con Ctrl + X:"); SelectionContainer { Text(steps.joinToString("\n"), Modifier.fillMaxWidth().background(Night, RoundedCornerShape(10.dp)).padding(10.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }; TextButton(onClick = { copy(context, steps.joinToString("\n")); ui.say("Órdenes copiadas") }) { Text("Copiar órdenes") } }
+            item { Hint("2. Pega esto en Termux y escribe tus datos. En nano, guarda con Ctrl + O y Enter, y sal con Ctrl + X:"); Orders(ui, first) }
+            item { Hint("3. Cuando hayas salido de nano, arráncalo:"); Orders(ui, then) }
             item { Hint("Tus claves se escriben solo en el .env de Termux. No las pegues en NEXUS ni en el chat. Para detener el bot: Ctrl + C.") } } }, confirmButton = { TextButton(onClick = { termux = false }) { Text("Cerrar") } }) }
 }
+
+@Composable
+private fun Orders(ui: CodeUi, l: List<String>) { val context = LocalContext.current; val t = l.joinToString("\n"); SelectionContainer { Text(t, Modifier.fillMaxWidth().background(Night, RoundedCornerShape(10.dp)).padding(10.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }; TextButton(onClick = { copy(context, t); ui.say("Órdenes copiadas") }) { Text("Copiar") } }
 
 // --- Asistente ---
 

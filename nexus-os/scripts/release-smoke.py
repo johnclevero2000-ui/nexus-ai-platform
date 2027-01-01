@@ -39,6 +39,29 @@ def tap(text):
     time.sleep(1.5)
 
 
+def seen(text, seconds=3):
+    """Lo mismo, sin terminar si no está."""
+    end = time.time() + seconds
+    while True:
+        for n in nodes():
+            for value in (n.get("text", ""), n.get("content-desc", "")):
+                if value == text or (text.startswith("~") and re.search(text[1:], value)):
+                    return True
+        if time.time() >= end:
+            return False
+        time.sleep(1)
+
+
+def seek(text):
+    """Baja por la pantalla hasta que aparezca y lo toca."""
+    for _ in range(8):
+        if seen(text, 2):
+            break
+        adb("shell", "input", "swipe", "540", "1600", "540", "900", "500")
+        time.sleep(1)
+    tap(text)
+
+
 adb("logcat", "-c")
 # Sin teclado en pantalla: su corrector cambia lo que se escribe («informe» → «informed»).
 for package in {ime.split("/")[0] for ime in adb("shell", "ime", "list", "-s").split()}:
@@ -120,8 +143,15 @@ tap("Nombre")
 adb("shell", "input", "text", "Final")
 tap("Página web")
 tap("Crear")
-find("Revisar cambios", 30)
+# La página se abre en Diseñar. Su tienda ya funciona: el puente entre la página y NEXUS también pasa por R8.
+find("~^Toca un texto", 40)
+find("Café tostado", 30)
+time.sleep(2)
 adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-code.png")
+tap("Café tostado")
+print("DISEÑAR elige:", find("~^En: ", 20)[1])
+adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-disenar.png")
+tap("Volver")
 tap("Herramientas")
 tap("Explorador")
 tap("index.html")
@@ -133,7 +163,27 @@ tap("Agente")
 tap("~Qué quieres que haga en")
 adb("shell", "input", "text", "cambia%sel%stitulo")
 print("CODE sin clave:", find("~Modelo: |clave|catálogo", 30)[1][:160])
-adb("shell", "input", "keyevent", "4")
+# Crear un bot, probarlo y hablar con él en el simulador: sus archivos van dentro de la APK y el simulador usa el motor de páginas.
+tap("Volver")
+tap("Herramientas")
+seek("Bots")
+seek("Crear bot")
+tap("Nombre del bot")
+adb("shell", "input", "text", "Ayudante")
+for paso in (2, 3, 4):
+    seek("Siguiente")
+    find(f"~Paso {paso} de 4")
+seek("Crear bot")
+find("Simular", 40)
+tap("Probar")
+print("BOT:", find("~Verificado en simulador", 60)[1])
+tap("Simular")
+tap("Escríbele al bot")
+adb("shell", "input", "text", "hola")
+time.sleep(1)
+tap("Enviar al bot")
+print("BOT responde:", find("~soy Ayudante", 30)[1][:160].replace("\n", " "))
+adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-bot.png")
 tap("Inicio")
 tap("Ajustes")
 tap("Actualizar catálogo")

@@ -84,7 +84,8 @@ if [ -n "$SOLO" ]; then
   adb pull /sdcard/nexus-shots "$out/" || true
   python3 -m pip install -q pillow 2>/dev/null || python3 -m pip install -q --break-system-packages pillow || true
   python3 scripts/print-shots.py "$out/nexus-shots" || true
-  [ -z "${bloqueo:-}" ] && grep -q '^OK (' "$out/resultado.txt"; exit $?
+  [ -z "${bloqueo:-}" ] && grep -q '^OK (' "$out/resultado.txt" || exit 1
+  [ -n "${HUMO:-}" ] || exit 0
 fi
 
 # La misma APK optimizada que se entrega: R8 puede romper cosas que la variante de pruebas no muestra.

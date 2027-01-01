@@ -154,6 +154,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIN: ${{ contains(github.event.head_commit.message, '[release]') && 'com.nexus.os.LookDeviceTest' || '' }}
+          # [humo]: además de las pruebas elegidas, el recorrido por la APK optimizada. Para iterar.
+          HUMO: ${{ contains(github.event.head_commit.message, '[humo]') && '1' || '' }}
           SOLO: ${{ matrix.parte == 'diseño' && 'com.nexus.os.LookDeviceTest' || contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.StudioDeviceTest,com.nexus.os.CodeDeviceTest#x02_vistaPreviaAislada,com.nexus.os.CodeDeviceTest#x03_javascriptSinInternet,com.nexus.os.CodeDeviceTest#x15_ordenesPorVozYTexto,com.nexus.os.CodeDeviceTest#x16_recorridoPorTodasLasSecciones,com.nexus.os.CodeDeviceTest#x18_verLaPaginaAlTerminar,com.nexus.os.CodeDeviceTest#x19_realBotEnTermux' || '' }}
         with:
           api-level: ${{ matrix.api }}
