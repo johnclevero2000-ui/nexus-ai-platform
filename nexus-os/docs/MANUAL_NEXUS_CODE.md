@@ -35,6 +35,17 @@ Cada lenguaje dice qué puede hacer: en **Configuración → Qué puede hacer co
 4. Cuando quiera cambiar algo, verás las líneas en verde y rojo. Puedes aprobar todo, marcar solo algunos trozos, corregir a mano o rechazar pidiendo otra cosa.
 5. Al terminar, el informe separa lo que se comprobó de lo que solo afirma el modelo.
 
+### Ver la página web
+
+Si el agente cambió una página, al terminar NEXUS la abre por dentro, sin internet y sin gastar saldo, y te dice si dio errores. Si los dio y queda margen, se los devuelve una vez al agente para que los corrija, dentro del límite de la tarea.
+
+- La tarjeta de la tarea enseña **cómo quedó**. Pulsa **Ver página** para usarla de verdad; también está en **Resumen** y en **Herramientas → Vista previa**, o di «muéstrame la página».
+- **Pantalla completa** quita lo demás. **Computadora** la enseña a 1280 puntos de ancho.
+- **Consola** lista los errores, y **Pedir al agente que los corrija** prepara la petición; no gasta hasta que pulses Ejecutar.
+- Si la página carga algo de internet, se bloquea y se avisa. **Internet** lo permite.
+- NEXUS comprueba que abre sin errores, no que sea bonita ni que cada botón haga lo correcto: eso lo miras tú.
+- No se abre sola si el proyecto vino de un ZIP, una carpeta o GitHub, ni si es de React, Vue o parecidos, que hay que compilar antes.
+
 Si se corta la conexión o cierras la aplicación, la tarea queda guardada. **Continuar tarea** te enseña antes qué archivos cambiaron mientras tanto.
 
 ## Deshacer

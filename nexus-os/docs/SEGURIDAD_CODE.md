@@ -33,6 +33,8 @@ Se rechazan las rutas que salen de la carpeta, los enlaces y los ZIP bomba. Hay 
 
 - El proyecto se sirve desde una dirección inventada, sin acceso a archivos del teléfono, sin puentes con la aplicación y sin internet salvo que lo actives.
 - Cámara, micrófono, ubicación, descargas y ventanas nuevas están cerrados.
+- Al terminar una tarea, la página se abre sola para comprobarla solo si el proyecto es tuyo. El código traído de fuera espera a que pulses «Ver página», y un proyecto que intentó dar órdenes a la IA tampoco se abre solo.
+- Los errores de la página llegan al modelo como datos, con los secretos tapados. La miniatura se guarda en la caché del teléfono: no se envía ni entra en la copia de seguridad.
 - El JavaScript de prueba corre en el proceso aislado del navegador y se corta si tarda demasiado.
 
 ## Mejorar la propia NEXUS

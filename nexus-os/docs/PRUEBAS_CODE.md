@@ -12,6 +12,7 @@ Todo se ejecutó en Android emulado, en los servidores de GitHub, no en un Samsu
 |---|---|---|---|
 | 1 | Proyecto Python que calcula | Real, en Termux auténtico | Instaló Python desde NEXUS, calculó «IGV de 250: 45.0» y pasaron sus pruebas |
 | 2 | HTML, CSS y JavaScript con vista previa | Real | Se ve, la consola funciona y no sale a internet |
+| 2b | Abrir la página al terminar (`x18`, después de la 0.9.111) | Página real; simulada la IA | El error de JavaScript vuelve al agente, lo corrige y la página abre bien; miniatura, botón del carrito, pantalla completa y modo computadora |
 | 3 | Kotlin modificado por parche | Simulada la IA | Cambió después de aprobarlo en pantalla |
 | 4 | Error controlado | Simulada la IA; pruebas reales | Falló, se corrigió y pasó. Un fallo repetido se detiene a los 3 intentos |
 | 5 | Comparar y restaurar | Real | El archivo vuelve exactamente a como estaba |
