@@ -151,7 +151,7 @@ class RadarEngine(
         gate.online()
         val previous = dao.state(LAST)?.at
         val enabled = dao.allSources().filter { it.enabled }
-        var connected = true; var silent = 0; val answered = gate.answers
+        var connected = true; var silent = 0; val answered = gate.answers; val failed = mutableMapOf<String, String>()
         /** Un servicio que falla o pide esperar no detiene a los demás. Sin conexión, se para todo. */
         suspend fun step(source: String, what: String, f: suspend () -> Unit) {
             if (!connected) return
@@ -162,8 +162,9 @@ class RadarEngine(
                 // Que un servicio no conteste no significa que no haya internet: se prueba con los demás antes de rendirse.
                 if (network.online() && ++silent < 3) "${e.service?.source?.label ?: what} no respondió" else { connected = false; e.message!! }
             } catch (e: RadarWait) { e.message!! } catch (e: BadResponse) { e.message!! } catch (e: Exception) { log.error("Radar: $what", e); "No pude leer la respuesta" }
-            if (error.isEmpty()) silent = 0 else x.notes += error
-            dao.sourceRan(source, now(), error, x.added - before)
+            if (error.isEmpty()) silent = 0 else { x.notes += error; failed.putIfAbsent(source, error) }
+            // GitHub se consulta en varios pasos: que el siguiente no tenga nada que pedir no borra el fallo del anterior.
+            dao.sourceRan(source, now(), failed[source].orEmpty(), x.added - before)
         }
 
         if (enabled.any { it.key == SourceId.GITHUB.name }) {

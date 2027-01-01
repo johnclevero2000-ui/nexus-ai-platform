@@ -120,6 +120,9 @@ private fun RoutineEditor(r: Routine, onDismiss: () -> Unit, onSave: (Routine) -
     var commands by remember { mutableStateOf(r.commands) }
     var days by remember { mutableIntStateOf(r.days) }
     var error by remember { mutableStateOf<String?>(null) }
+    // El campo de la hora pide el foco él solo y el teclado taparía Guardar y Cancelar antes de tocar nada.
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current; val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); focus.clearFocus(true); keys?.hide() }
     val time = rememberTimePickerState(r.minuteOfDay / 60, r.minuteOfDay % 60, is24Hour = true)
     AlertDialog(
         onDismissRequest = onDismiss,

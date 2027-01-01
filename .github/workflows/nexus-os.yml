@@ -130,7 +130,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 140
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -151,7 +151,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           GH_TOKEN: ${{ github.token }}
-          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.LookDeviceTest' || '' }}
+          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.LookDeviceTest,com.nexus.os.RadarDeviceTest#s29_unaFuenteQueFallaNoBorraNada,com.nexus.os.RadarDeviceTest#s07_403Y429SinInsistir,com.nexus.os.SkillDeviceTest#k7_senalarDondeAndroidNoInforma,com.nexus.os.CodeDeviceTest#x11_realImportarIndexarYBuscar' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
