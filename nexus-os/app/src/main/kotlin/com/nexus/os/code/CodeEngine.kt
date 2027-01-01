@@ -151,6 +151,8 @@ class CodeEngine(
         /** La página se abre sola solo si el proyecto es tuyo: el código traído de fuera espera a que pulses «Ver página». */
         override suspend fun look(changed: Set<String>): Look? { if (project.external || project.self) return null; return try {
             if (changed.any { Paths.ext(it) in setOf("js", "json") } && withContext(Dispatchers.IO) { Bots.simulable(w.files().map { it.path }) }) return botTests(project)
+            // Las rutas del servidor no se ven en la página: se comprueban con sus pruebas.
+            if (changed.any { it.startsWith("servidor/") || it.startsWith("pruebas/") }) botTests(project)?.let { t -> if (!t.clean || changed.none { Paths.ext(it) in setOf("html", "css") }) return t }
             val page = withContext(Dispatchers.IO) { WebPages.of(w.files().map { it.path }, changed)?.takeUnless { WebPages.needsBuild(w.textOrNull(it).orEmpty()) } }
             page?.let { sandbox.look(it, w, sandbox.picture(taskId), hosts = projects.plan(project.id).hosts) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Vista previa", e); null } }
@@ -206,11 +208,13 @@ class CodeEngine(
         val b = projects.plan(p.id) { it.copy(hosts = it.hosts + h - remove, keys = it.keys + k - remove, refused = it.refused + refuse - h - k) }; if (h.isNotEmpty() || k.isNotEmpty()) log.add(EventLog.CODE, "Permisos de ${p.name}: ${(h + k).joinToString()}"); writePermits(p, b)
     }
     private suspend fun writePermits(p: CodeProject, b: Blueprint) { val spec = botSpec(p)
-        if (spec != null) { val u = botUpdate(p, spec.copy(hosts = b.hosts, keys = b.keys)); if (u.changes.isNotEmpty()) projects.apply(p, u.changes, "Permisos del bot") }
+        if (spec != null) { val u = botUpdate(p, spec.copy(hosts = b.hosts, keys = b.keys)); val now = withContext(Dispatchers.IO) { projects.of(p.id).workspace.textOrNull(Permits.FILE) }; val want = Permits.text(Bots.hosts(spec.copy(hosts = b.hosts)), b.keys)
+            // Este archivo manda siempre lo que tú aprobaste, aunque alguien lo haya cambiado a mano o venga en un ZIP.
+            val l = u.changes.filter { it.path != Permits.FILE } + (if (now == want) emptyList() else listOf(FileChange(Permits.FILE, now, want))); if (l.isNotEmpty()) projects.apply(p, l, "Permisos del bot") }
         else withContext(Dispatchers.IO) { val w = projects.of(p.id).workspace; if (!WebStudio.hasServer(w.files().map { it.path })) emptyList() else listOf(Permits.FILE to Permits.text(b.hosts, b.keys), ".env.example" to WebStudio.env(b.keys)).mapNotNull { (f, t) -> val now = if (w.exists(f)) w.text(f) else null; if (now == t) null else FileChange(f, now, t) } }.let { if (it.isNotEmpty()) projects.apply(p, it, "Permisos del servidor") } }
     /** Añade el servidor propio, sin tocar lo que ya exista. */
     suspend fun addServer(p: CodeProject) { val b = projects.plan(p.id); val l = withContext(Dispatchers.IO) { val w = projects.of(p.id).workspace; WebStudio.server(p.name, b.hosts, b.keys) { if (w.exists(it)) w.text(it) else null }.map { (f, t) -> FileChange(f, if (w.exists(f)) w.text(f) else null, t) } }; if (l.isNotEmpty()) projects.apply(p, l, "Servidor propio") }
-    suspend fun installServer(p: CodeProject): String { termux.ready()?.let { throw CodeException(it) }; termux.send(p.id, projects.of(p.id).workspace, projects.exclusions(p)); return termux.install(p.id, botFolder(p), "webs").also { log.add(EventLog.CODE, "Servidor copiado a Termux: ${p.name}") } }
+    suspend fun installServer(p: CodeProject): String { termux.ready()?.let { throw CodeException(it) }; writePermits(p, projects.plan(p.id)); termux.send(p.id, projects.of(p.id).workspace, projects.exclusions(p)); return termux.install(p.id, botFolder(p), "webs").also { log.add(EventLog.CODE, "Servidor copiado a Termux: ${p.name}") } }
 
     private val _building = MutableStateFlow(0L); /** Proyecto cuyas partes se están construyendo; 0, ninguno. */ val buildingNow: StateFlow<Long> = _building.asStateFlow()
     /** Construye estas partes, una tras otra. Se detiene en la primera que no quede bien, y cada una respeta tu límite por tarea. */
@@ -241,7 +245,7 @@ class CodeEngine(
     suspend fun botUpdate(p: CodeProject, s: BotSpec): Bots.Update = withContext(Dispatchers.IO) { val w = projects.of(p.id).workspace; Bots.update(s) { if (w.exists(it)) w.text(it) else null } }
     /** Su carpeta en Termux. Lleva el número del proyecto: dos bots con el mismo nombre no comparten claves ni sesión. */
     fun botFolder(p: CodeProject) = "${Templates.slug(p.name)}-${p.id}"
-    suspend fun installBot(p: CodeProject): String { termux.ready()?.let { throw CodeException(it) }; termux.send(p.id, projects.of(p.id).workspace, projects.exclusions(p)); return termux.install(p.id, botFolder(p)).also { log.add(EventLog.CODE, "Bot copiado a Termux: ${p.name}") } }
+    suspend fun installBot(p: CodeProject): String { termux.ready()?.let { throw CodeException(it) }; if (withContext(Dispatchers.IO) { projects.of(p.id).workspace.exists(Permits.FILE) }) writePermits(p, projects.plan(p.id)); termux.send(p.id, projects.of(p.id).workspace, projects.exclusions(p)); return termux.install(p.id, botFolder(p)).also { log.add(EventLog.CODE, "Bot copiado a Termux: ${p.name}") } }
 
     // --- Herramientas ---
 

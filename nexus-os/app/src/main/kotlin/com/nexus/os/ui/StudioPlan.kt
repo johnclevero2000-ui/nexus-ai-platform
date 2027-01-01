@@ -103,7 +103,7 @@ internal fun PlanPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
         itemsIndexed(plan.parts, key = { _, x -> "parte${x.id}" }) { i, x -> PartCard(ui, i + 1, x, plan, busy, { build(listOf(x.id)) }, { editing = x }) { ui.work("Quitando…") { ui.projects.plan(p.id) { b -> b.copy(parts = b.parts.filter { it.id != x.id }) } } } }
         item(key = "mas") { NexusCard { Text(k.add, fontWeight = FontWeight.Bold); Hint("Escríbelo tú y se construye igual. Añadirlo no gasta."); OutlinedButton(onClick = { adding = true }) { Text("Añadir") } } }
         item(key = "permisos") { NexusCard { Text("Permisos", fontWeight = FontWeight.Bold)
-            Hint(if (plan.hosts.isEmpty() && plan.keys.isEmpty()) "Nada todavía. Lo que se construya aquí no usa internet ni claves hasta que tú lo permitas." else "Solo tú puedes cambiarlos.")
+            Hint(if (plan.hosts.isEmpty() && plan.keys.isEmpty()) "Nada todavía. Lo que se construya aquí no usa internet ni claves hasta que tú lo permitas." else "Solo tú puedes cambiarlos." + if (k == Building.BOT || server) " Si ya lo copiaste a Termux, cópialo otra vez." else "")
             plan.hosts.sorted().forEach { h -> Permit(h, "Internet") { ui.work("Guardando…") { ui.engine.permit(p, remove = setOf(h)) } } }
             plan.keys.sorted().forEach { h -> Permit(h, "Clave: la escribes tú en el archivo .env de Termux, no aquí") { ui.work("Guardando…") { ui.engine.permit(p, remove = setOf(h)) } } }
             OutlinedButton(enabled = !busy, onClick = { permit = true }) { Text("Añadir permiso") } } }
