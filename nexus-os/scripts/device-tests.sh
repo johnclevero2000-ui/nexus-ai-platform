@@ -10,6 +10,8 @@ adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 
 # Con [radar] en el commit solo se prueban las clases del radar: sirve para iterar, nunca para publicar.
 SOLO=${SOLO:-}
+# Clase que se prueba en otro emulador. Con SOLO no hace falta.
+SIN=${SIN:-}; [ -n "$SOLO" ] && SIN=
 # Termux auténtico, instalado después de NEXUS como lo haría cualquiera. Si no se puede descargar, su prueba se omite.
 if [ "$SOLO" != com.nexus.os.RadarDeviceTest ] && gh release download -R termux/termux-app --pattern '*x86_64.apk' -D /tmp/termux; then
   adb install -r -g "$(ls /tmp/termux/*.apk | head -1)"
@@ -47,7 +49,7 @@ adb logcat -c
 LECTURA=(-e github_lectura "${GH_TOKEN:-}")
 # En vivo, por si el emulador muere: entonces el registro de dentro se pierde con él.
 adb logcat -v time > "$out/en-vivo.txt" 2>/dev/null & vivo=$!
-timeout 6600 adb shell am instrument --no-hidden-api-checks -w -r "${LECTURA[@]}" ${SOLO:+-e class "$SOLO"} com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
+timeout 6600 adb shell am instrument --no-hidden-api-checks -w -r "${LECTURA[@]}" ${SOLO:+-e class "$SOLO"} ${SIN:+-e notClass "$SIN"} com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
 kill $vivo 2>/dev/null || true
 if ! timeout 20 adb shell true 2>/dev/null; then
   echo "EMULADOR CAÍDO. Lo último que dijo:"; grep -vE 'GoogleInput|Finsky|GmsC|chatty' "$out/en-vivo.txt" | tail -150; free -m; sudo dmesg 2>/dev/null | tail -15; exit 1

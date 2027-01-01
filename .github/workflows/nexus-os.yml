@@ -119,13 +119,15 @@ jobs:
           retention-days: 7
 
   dispositivo:
-    name: Android emulado (API ${{ matrix.api }})
+    name: ${{ matrix.parte == 'diseño' && 'Diseño' || 'Android' }} emulado (API ${{ matrix.api }})
     # Es la parte lenta: solo corre a mano, en pull requests o si el commit contiene [device] (Android 14) o [device-all] (14, 15 y 16).
     if: github.event_name != 'push' || contains(github.event.head_commit.message, '[device')
     strategy:
       fail-fast: false
       matrix:
         api: ${{ fromJSON(contains(github.event.head_commit.message, '[device-all]') && '[34,35,36]' || '[34]') }}
+        # El emulador de Android 15 y 16 se cierra solo tras unas 85 pruebas seguidas. Al publicar, las del diseño van en uno aparte; no se omite ninguna.
+        parte: ${{ fromJSON(contains(github.event.head_commit.message, '[release]') && '["general","diseño"]' || '["general"]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -151,7 +153,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           GH_TOKEN: ${{ github.token }}
-          SOLO: ${{ contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.LookDeviceTest,com.nexus.os.RadarDeviceTest#s29_unaFuenteQueFallaNoBorraNada,com.nexus.os.RadarDeviceTest#s07_403Y429SinInsistir,com.nexus.os.SkillDeviceTest#k7_senalarDondeAndroidNoInforma,com.nexus.os.CodeDeviceTest#x11_realImportarIndexarYBuscar' || '' }}
+          SIN: ${{ contains(github.event.head_commit.message, '[release]') && 'com.nexus.os.LookDeviceTest' || '' }}
+          SOLO: ${{ matrix.parte == 'diseño' && 'com.nexus.os.LookDeviceTest' || contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.LookDeviceTest,com.nexus.os.RadarDeviceTest#s29_unaFuenteQueFallaNoBorraNada,com.nexus.os.RadarDeviceTest#s07_403Y429SinInsistir,com.nexus.os.SkillDeviceTest#k7_senalarDondeAndroidNoInforma,com.nexus.os.CodeDeviceTest#x11_realImportarIndexarYBuscar' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -167,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pruebas-dispositivo-${{ matrix.api }}
+          name: pruebas-dispositivo-${{ matrix.api }}-${{ matrix.parte == 'diseño' && 'diseno' || 'general' }}
           path: nexus-os/device-report
           retention-days: 7
 
