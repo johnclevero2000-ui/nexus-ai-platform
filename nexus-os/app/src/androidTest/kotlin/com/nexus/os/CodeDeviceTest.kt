@@ -389,7 +389,7 @@ class CodeDeviceTest {
 
         open(CodeSection.AGENT); seek("Ver página"); shot("x18-tarjeta"); press("Ver página"); pageHas("Carrito: 0"); shot("x18-pagina"); assertNull(look(By.textContains("La página dio")))
         // La página funciona: el botón suma al carrito.
-        val at = pageAsk("(function(){var r=document.querySelector('button').getBoundingClientRect();return [(r.left+r.right)/2/innerWidth,(r.top+r.bottom)/2/innerHeight].join(' ')})()").trim('"').split(' ').map { it.toFloat() }; val w = pageView()!!; val o = IntArray(2); instrumentation.runOnMainSync { w.getLocationOnScreen(o) }; device.click(o[0] + (at[0] * w.width).toInt(), o[1] + (at[1] * w.height).toInt()); pageHas("Carrito: S/ 18")
+        val spot = pageAsk("(function(){var r=document.querySelector('button').getBoundingClientRect();return [(r.left+r.right)/2/innerWidth,(r.top+r.bottom)/2/innerHeight].join(' ')})()").trim('"').split(' ').map { it.toFloat() }; val view = pageView()!!; val place = IntArray(2); instrumentation.runOnMainSync { view.getLocationOnScreen(place) }; device.click(place[0] + (spot[0] * view.width).toInt(), place[1] + (spot[1] * view.height).toInt()); pageHas("Carrito: S/ 18")
         press("Pantalla completa"); assertNotNull(seen(By.desc("Salir de pantalla completa"), 8_000)); pageHas("Carrito"); shot("x18-completa"); press("Computadora"); Thread.sleep(2_000); shot("x18-computadora"); seen(By.desc("Salir de pantalla completa"), 8_000)!!.click(); find("Pantalla completa")
         open(CodeSection.HOME); seek("Ver página"); shot("x18-resumen")
 

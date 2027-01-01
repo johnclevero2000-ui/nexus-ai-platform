@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 1 de enero de 2027: versión 0.9.133, «de prueba», con **Construir** (lo que imagines, página o bot, por partes). La anterior, 0.9.128, también figura «de prueba» en GitHub hasta que el dueño la marque como definitiva.
+Estado al 1 de enero de 2027: versión 0.9.134, «de prueba», con **Construir** (lo que imagines, página o bot, por partes). La anterior, 0.9.128, también figura «de prueba» en GitHub hasta que el dueño la marque como definitiva.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
