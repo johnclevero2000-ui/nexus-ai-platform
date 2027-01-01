@@ -55,3 +55,13 @@ Se rechazan las rutas que salen de la carpeta, los enlaces y los ZIP bomba. Hay 
 - Leer los cambios antes de aprobarlos. El agente puede equivocarse.
 - Dar a GitHub un permiso limitado a los repositorios que elijas.
 - Las órdenes en Termux se ejecutan con los permisos de Termux. NEXUS solo acepta una lista de programas y una orden cada vez, pero un programa que tú apruebes puede hacer lo que Termux pueda hacer.
+
+## Permisos de lo que construyes
+
+- Internet va cerrado. Cada proyecto tiene su lista de sitios, con nombre exacto y solo por https; las direcciones de la red de casa no se admiten
+- La lista se guarda fuera del proyecto. El agente no puede escribir `permisos.json`, un ZIP no los trae puestos y al copiar a Termux se vuelve a escribir lo que tú aprobaste
+- En la vista previa lo hacen cumplir el interceptor y la política de la página, también en redirecciones y WebSocket. En Termux, `web.js`: revisa cada salto, no lleva claves a otro sitio y limita peso, tiempo y cantidad
+- `web.js` protege de errores y descuidos del código, no de código malintencionado: en Termux un archivo de Node puede usar la red por su cuenta. Por eso ves y apruebas los cambios antes de guardarlos
+- Una clave nunca se escribe en NEXUS ni en la página. Solo su nombre; el valor va en el `.env` de Termux. Las del propio bot no se pueden prestar a tu código
+- El servidor de una página no enseña `.env`, `servidor/`, `memoria/` ni archivos ocultos, no sigue enlaces fuera de su carpeta, rechaza peticiones de otras páginas y escucha solo en el teléfono
+- Los mensajes automáticos de un bot llegan solo a quien los activa

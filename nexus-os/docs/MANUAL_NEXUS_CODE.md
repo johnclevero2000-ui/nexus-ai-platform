@@ -37,6 +37,8 @@ Cada lenguaje dice qué puede hacer: en **Configuración → Qué puede hacer co
 
 ### Diseñar páginas y crear bots
 
+Para algo que no sea una plantilla, abre **Herramientas → Construir**: cuentas la idea, se divide en partes con su coste y cada una se construye y se prueba.
+
 Todo está en [NEXUS Studio](NEXUS_STUDIO.md).
 
 ### Ver la página web

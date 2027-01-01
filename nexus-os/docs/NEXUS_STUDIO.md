@@ -1,6 +1,26 @@
 # NEXUS Studio
 
-Crear páginas web y bots desde el teléfono, dentro de **Code**. Las plantillas, el editor visual y el simulador no gastan saldo ni necesitan internet. La IA es opcional y siempre enseña antes su coste máximo.
+Crear lo que imagines, página o bot, desde el teléfono y dentro de **Code**. Las plantillas, el editor visual y el simulador no gastan saldo ni necesitan internet. Lo que no venga hecho lo construye la IA por partes, y siempre enseña antes su coste máximo.
+
+## Construir lo que imagines
+
+**Code → Herramientas → Construir.** También se abre sola al crear un proyecto con «Lo que tú imagines», al crear un bot con una idea o al decir «crea una página web que…».
+
+1. Cuenta la idea con tus palabras. No hay lista cerrada: un juego, un panel, un mapa, una lección diaria…
+2. **Preparar plan** hace una consulta y la divide en partes. Te dice qué hará cada una, qué necesita y qué no se podrá. No cambia archivos.
+3. **Construir** una parte, o **Construir todo**. Cada parte es una tarea del agente con tu límite de gasto, y se prueba al terminar: la página se abre y las pruebas del bot o del servidor se ejecutan. Si algo no queda bien, se detiene y lo dice.
+4. **Añadir** otra parte cuando quieras: un comando nuevo, una sección, una función. Escribirla no gasta.
+
+### Internet, claves y servicios de pago
+
+- Nada usa internet ni claves hasta que tú lo permites, sitio por sitio. El agente puede pedirlo, pero no concedérselo: los permisos se guardan fuera del proyecto y no puede escribir `permisos.json`.
+- Si un servicio cobra, la IA lo avisa. Es una pista suya: compruébalo en la página del servicio.
+- De una clave solo se escribe aquí el nombre. El valor va en el archivo `.env` de Termux.
+- Sin clave o sin internet se prueba con respuestas de ejemplo, en `ejemplos/`. Una prueba con ejemplos no demuestra que el servicio real conteste igual.
+
+### Páginas con servidor propio
+
+Una página sola no puede esconder una clave ni guardar datos de varias personas. Si una parte lo necesita, se añade la carpeta `servidor/`: Node.js, sin dependencias. En la vista previa sus rutas contestan con ejemplos; las de verdad, al arrancarlo en Termux con las órdenes que da **Construir**. Así lo ves solo tú: para abrirlo a otras personas hace falta un alojamiento con Node.js.
 
 ## Páginas
 
@@ -46,12 +66,16 @@ Si al agente le pides algo muy corto, como «crea una página web», primero te 
 | WhatsApp oficial | API de Meta | Necesita cuenta de Meta y un servidor con https. Sin grupos, y solo 24 horas desde el último mensaje de la persona |
 | WhatsApp con Baileys | No oficial | WhatsApp puede bloquear el número. Nunca uses el tuyo principal ni envíes mensajes masivos |
 
-Funciones: catálogo, respuestas fijas, horario, recordatorios, notas, archivos, bienvenida y moderación de grupos, y respuestas con IA. Las que un canal no admite salen apagadas con el motivo.
+Primero cuentas qué quieres que haga. Después puedes marcar extras ya hechos, que no gastan: lista compartida, clima, mensaje diario, gastos, recordatorios, notas, archivos, respuestas con IA, adivina el número, trivia, encuestas, sorteos, bienvenida y moderación de grupos, catálogo, respuestas fijas y horario. Los que un canal no admite salen apagados con el motivo.
 
-1. **Simular** habla con el bot en el teléfono, sin cuenta ni internet. Repite la conversación con el código de ese momento, así que al cambiarlo ves el efecto.
+Lo que se programe puede usar conversaciones por pasos, botones, encuestas, fotos, vídeos, audios, stickers, archivos y ubicaciones, memoria, internet aprobado, la IA del bot y tareas programadas. Donde un canal no tiene botones se responde con el número de la opción. Las tareas solo escriben a quien las activa con `/avisos`.
+
+Un bot hecho con una versión anterior enseña **Actualizar bot**: añade todo esto y conserva lo que cambiaste.
+
+1. **Simular** habla con el bot en el teléfono, sin cuenta ni internet. También envía fotos, audios, archivos y ubicaciones de muestra, y sus botones se pulsan. Repite la conversación con el código de ese momento, así que al cambiarlo ves el efecto.
 2. **Probar** ejecuta sus pruebas.
 3. **Configurar** cambia funciones y textos. Lo que editaste tú o la IA se respeta y se enumera.
-4. **Programar algo nuevo** se lo pide al agente. Esto sí gasta. Si pusiste un ejemplo, se convierte en una prueba que tiene que pasar.
+4. **Construir con IA** añade comandos nuevos o lo que imagines, por partes. Esto sí gasta.
 5. **Ponerlo en marcha en Termux** copia el bot a su propia carpeta y enseña las órdenes. Lo arrancas tú. Al copiarlo de nuevo se conservan tu `.env`, su sesión y su memoria.
 
 Las claves del bot van solo en su `.env`, dentro de Termux. NEXUS no las pide, no las ve y no comparte la suya. Un bot con IA usa una clave propia y un máximo diario.
