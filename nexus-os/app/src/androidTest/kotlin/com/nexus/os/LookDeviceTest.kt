@@ -124,20 +124,20 @@ class LookDeviceTest {
 
     /** Cada estado sale de lo que pasa de verdad, con su prioridad y solo en su conversación. */
     @Test fun v04_losCincoEstados(): Unit = runBlocking {
-        home(); expect(Mode.IDLE, "en reposo"); assertEquals("una sola instancia", 1, waves()); shot("v04-reposo")
+        home(); log("v04 paso 1"); expect(Mode.IDLE, "en reposo"); assertEquals("una sola instancia", 1, waves()); shot("v04-reposo")
         val voice = state<ListenState>(graph.listener, "state"); val agent = state<AgentState>(graph.agent, "_state")
-        voice.value = ListenState(listening = true, level = 0.8f); expect(Mode.LISTENING, "dictando"); assertNotNull(seen(By.text("Te escucho"))); shot("v04-escucha"); voice.value = ListenState(); expect(Mode.IDLE, "al dejar de dictar")
+        voice.value = ListenState(listening = true, level = 0.8f); log("v04 paso 2"); expect(Mode.LISTENING, "dictando"); assertNotNull(seen(By.text("Te escucho"))); shot("v04-escucha"); voice.value = ListenState(); log("v04 paso 3"); expect(Mode.IDLE, "al dejar de dictar")
         // Con una respuesta de verdad en camino.
         val gate = java.util.concurrent.CountDownLatch(1); provider.answer = { gate.await(20, java.util.concurrent.TimeUnit.SECONDS); "Hola, soy la prueba" }
-        graph.assistant.send("cuéntame algo", com.nexus.os.assistant.Mode.CHAT); expect(Mode.THINKING, "esperando a la IA"); assertNotNull(seen(By.text("Pensando…"))); assertEquals("solo la compacta", 1, waves()); shot("v04-piensa"); val chat = graph.assistant.conversation.value
-        agent.value = AgentState(running = true, task = "Tarea de prueba", chat = chat); expect(Mode.THINKING, "decidir no es ejecutar"); agent.value = agent.value.copy(acting = true); expect(Mode.EXECUTING, "tocando la pantalla"); assertNotNull(find("DETENER")); shot("v04-ejecuta")
-        agent.value = agent.value.copy(chat = -1); expect(Mode.THINKING, "una tarea de otro chat no cambia este"); assertNotNull("pero DETENER sigue a mano", look(By.text("DETENER"))); voice.value = ListenState(listening = true); expect(Mode.LISTENING, "el dictado va antes"); voice.value = ListenState(); agent.value = AgentState()
+        graph.assistant.send("cuéntame algo", com.nexus.os.assistant.Mode.CHAT); log("v04 paso 4"); expect(Mode.THINKING, "esperando a la IA"); assertNotNull(seen(By.text("Pensando…"))); assertEquals("solo la compacta", 1, waves()); shot("v04-piensa"); val chat = graph.assistant.conversation.value
+        agent.value = AgentState(running = true, task = "Tarea de prueba", chat = chat); log("v04 paso 5"); expect(Mode.THINKING, "decidir no es ejecutar"); agent.value = agent.value.copy(acting = true); log("v04 paso 6"); expect(Mode.EXECUTING, "tocando la pantalla"); assertNotNull(find("DETENER")); shot("v04-ejecuta")
+        agent.value = agent.value.copy(chat = -1); log("v04 paso 7"); expect(Mode.THINKING, "una tarea de otro chat no cambia este"); assertNotNull("pero DETENER sigue a mano", look(By.text("DETENER"))); voice.value = ListenState(listening = true); log("v04 paso 8"); expect(Mode.LISTENING, "el dictado va antes"); voice.value = ListenState(); agent.value = AgentState()
         gate.countDown(); find("Hola, soy la prueba"); val end = System.currentTimeMillis() + 5_000; while (waves() > 0 && System.currentTimeMillis() < end) Thread.sleep(100); assertEquals("terminada, el núcleo se retira", 0, waves())
         // Cancelar.
-        val hold = java.util.concurrent.CountDownLatch(1); provider.answer = { hold.await(20, java.util.concurrent.TimeUnit.SECONDS); "tarde" }; graph.assistant.send("otra cosa", com.nexus.os.assistant.Mode.CHAT); expect(Mode.THINKING, "segunda"); desc("Detener respuesta").click(); withTimeout(10_000) { graph.assistant.turn.first { !it.busy } }; hold.countDown(); Thread.sleep(1_200); assertEquals("lo que llega tarde no revive el estado", 0, waves()); assertNull(look(By.text("tarde")))
+        val hold = java.util.concurrent.CountDownLatch(1); provider.answer = { hold.await(20, java.util.concurrent.TimeUnit.SECONDS); "tarde" }; graph.assistant.send("otra cosa", com.nexus.os.assistant.Mode.CHAT); log("v04 paso 9"); expect(Mode.THINKING, "segunda"); desc("Detener respuesta").click(); withTimeout(10_000) { graph.assistant.turn.first { !it.busy } }; hold.countDown(); Thread.sleep(1_200); assertEquals("lo que llega tarde no revive el estado", 0, waves()); assertNull(look(By.text("tarde")))
         // Error real, con palabras y salida.
-        provider.status = 500; graph.assistant.send("esto falla", com.nexus.os.assistant.Mode.CHAT); expect(Mode.ERROR, "fallo real"); assertNotNull(find("Reintentar")); assertNotNull(look(By.desc("Error"))); shot("v04-error"); press("Cerrar"); Thread.sleep(900); assertEquals("descartado, desaparece", 0, waves()); provider.status = 200
-        graph.assistant.open(null); expect(Mode.IDLE, "chat nuevo"); find("¿Qué hacemos hoy?")
+        provider.status = 500; graph.assistant.send("esto falla", com.nexus.os.assistant.Mode.CHAT); log("v04 paso 10"); expect(Mode.ERROR, "fallo real"); assertNotNull(find("Reintentar")); assertNotNull(look(By.desc("Error"))); shot("v04-error"); press("Cerrar"); Thread.sleep(900); assertEquals("descartado, desaparece", 0, waves()); provider.status = 200
+        graph.assistant.open(null); log("v04 paso 11"); expect(Mode.IDLE, "chat nuevo"); find("¿Qué hacemos hoy?")
     }
 
     @Test fun v05_soloSeMueveCuandoSeVe(): Unit = runBlocking {

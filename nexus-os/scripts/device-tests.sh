@@ -45,7 +45,13 @@ adb logcat -c
 # Si el emulador se queda colgado se corta aquí, para que quede el registro en vez de agotar el tiempo del servidor.
 # Permiso de solo lectura del propio servidor de pruebas: hace falta para bajar una APK compilada en GitHub. Caduca al terminar.
 LECTURA=(-e github_lectura "${GH_TOKEN:-}")
+# En vivo, por si el emulador muere: entonces el registro de dentro se pierde con él.
+adb logcat -v time > "$out/en-vivo.txt" 2>/dev/null & vivo=$!
 timeout 6600 adb shell am instrument --no-hidden-api-checks -w -r "${LECTURA[@]}" ${SOLO:+-e class "$SOLO"} com.nexus.os.test/com.nexus.os.NexusTestRunner | tee "$out/resultado.txt"
+kill $vivo 2>/dev/null || true
+if ! timeout 20 adb shell true 2>/dev/null; then
+  echo "EMULADOR CAÍDO. Lo último que dijo:"; grep -vE 'GoogleInput|Finsky|GmsC|chatty' "$out/en-vivo.txt" | tail -150; free -m; sudo dmesg 2>/dev/null | tail -15; exit 1
+fi
 # Con el emulador cargado, alguna prueba falla por un instante. Hasta tres se repiten una sola vez, a la vista: lo que falle dos veces cuenta como fallo.
 fallidas=$(python3 - "$out/resultado.txt" <<'P'
 import re, sys
