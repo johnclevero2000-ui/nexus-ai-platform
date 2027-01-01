@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 1 de enero de 2027: versión oficial 0.8.99; versión de prueba 0.9.114, con el diseño rojo y negro, los arreglos de la [auditoría](docs/AUDITORIA.md) y la página web a la vista en Code.
+Estado al 1 de enero de 2027: versión oficial 0.8.99; versión de prueba 0.9.125, con el diseño rojo y negro, los arreglos de la [auditoría](docs/AUDITORIA.md) y la página web a la vista en Code y NEXUS Studio.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
@@ -12,6 +12,10 @@ Hecho y probado en Android 14, 15 y 16 emulados; falta verlo en un Samsung real.
 ## NEXUS AGENTS
 
 - Qué funciona, qué se probó y qué falta: [docs/NEXUS_AGENTS.md](docs/NEXUS_AGENTS.md)
+
+## NEXUS Studio
+
+Páginas web con editor visual táctil, ayuda de IA por partes y creador de bots con simulador. Tabla de lo comprobado y de lo que falta en [docs/NEXUS_STUDIO.md](docs/NEXUS_STUDIO.md). Pendiente: convertir una web en APK, compilar en el teléfono, PWA y publicar páginas.
 
 ## NEXUS CODE
 

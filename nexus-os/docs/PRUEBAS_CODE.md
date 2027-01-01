@@ -32,6 +32,8 @@ Todo se ejecutó en Android emulado, en los servidores de GitHub, no en un Samsu
 
 La 0.9.114 pasó en Android 14, 15 y 16 emulados y se instaló encima de la 0.9.111 en Android 15 sin perder historial, recordatorio ni alarma. Dos incidencias: en Android 14, la consulta real a GitHub agotó la cuota del servidor y pasó al repetirla; en Android 16, el emulador se apagó al abrir Chrome y se repitió la batería entera, que pasó. Falta verlo en un Samsung y con un modelo real.
 
+NEXUS Studio tiene su propia tabla de lo comprobado en [NEXUS_STUDIO.md](NEXUS_STUDIO.md). Sus pruebas en Android son `y01` a `y09` y `x19`.
+
 También se compiló de verdad el flujo de «Self Development», en una rama aparte y sin secretos.
 
 ## Versión publicada

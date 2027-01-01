@@ -19,9 +19,10 @@ const esperar = (ms, senal) => new Promise((listo) => {
   if (senal) senal.addEventListener('abort', () => { clearTimeout(t); listo(); }, { once: true });
 });
 
-/** Revisa cada pocos segundos si hay recordatorios que enviar. */
-function reloj(bot, mandar, senal, avisar) {
+/** Revisa cada pocos segundos si hay recordatorios. Sin conexión esperan: al sacarlos de la lista ya no se repiten. */
+function reloj(bot, mandar, senal, avisar, conectado, cada) {
   const t = setInterval(async () => {
+    if (!conectado()) return;
     for (const p of bot.pendientes(Date.now())) {
       try {
         await mandar(p.chat, p.respuestas);
@@ -29,7 +30,7 @@ function reloj(bot, mandar, senal, avisar) {
         avisar('No se pudo enviar un recordatorio: ' + e.message);
       }
     }
-  }, 15000);
+  }, cada || 15000);
   senal.addEventListener('abort', () => clearInterval(t), { once: true });
 }
 

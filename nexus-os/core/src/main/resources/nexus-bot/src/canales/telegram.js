@@ -79,8 +79,9 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
     }
   }
   if (!yo) return 0;
+  let conectado = true;
   avisar('Conectado como @' + yo.username + '. Pulsa Ctrl + C para detenerlo.');
-  reloj(bot, mandar, senal, avisar);
+  reloj(bot, mandar, senal, avisar, () => conectado);
   let siguiente = almacen.leer('telegram:siguiente', 0);
   espera = 2000;
   while (!senal.aborted) {
@@ -88,8 +89,10 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
     try {
       lote = await llamar('getUpdates', { offset: siguiente, timeout: 25, allowed_updates: ['message'] }, 40000);
       espera = 2000;
+      conectado = true;
     } catch (e) {
       if (senal.aborted) break;
+      conectado = false;
       if (sinToken(e)) throw new Error('Telegram no reconoce el token. Revisa TELEGRAM_TOKEN');
       if (e.codigo === 409) throw new Error('hay otra copia de este bot en marcha, o un webhook activo');
       avisar(e.message + '. Reintento en ' + espera / 1000 + ' s.');

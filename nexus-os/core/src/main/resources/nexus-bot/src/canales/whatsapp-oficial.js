@@ -85,7 +85,7 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, pedir }) {
   const puerto = Number(entorno.PUERTO || 3000);
   await new Promise((listo, mal) => { servidor.once('error', mal); servidor.listen(puerto, entorno.DIRECCION || '127.0.0.1', listo); });
   avisar('Escuchando en el puerto ' + servidor.address().port + ', ruta /webhook. Meta necesita llegar aquí por https.');
-  reloj(bot, mandar, senal, avisar);
+  reloj(bot, mandar, senal, avisar, () => true);
   await new Promise((listo) => senal.addEventListener('abort', listo, { once: true }));
   servidor.close();
   servidor.closeAllConnections();

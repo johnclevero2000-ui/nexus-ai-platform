@@ -65,7 +65,7 @@ async function iniciar({ bot, entorno, almacen, raiz, senal, avisar, libreria })
     await mandar(k.remoteJid, respuestas, k);
   }
 
-  reloj(bot, mandar, senal, avisar);
+  reloj(bot, mandar, senal, avisar, () => actual !== null);
   while (!senal.aborted) {
     const fin = await new Promise((listo) => {
       const s = b.makeWASocket({ auth: state, logger: registro, printQRInTerminal: false, markOnlineOnConnect: false, syncFullHistory: false });
