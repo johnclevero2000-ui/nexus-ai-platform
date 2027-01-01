@@ -687,8 +687,10 @@ a {
 /** Qué falta por saber antes de pedirle una página a la IA. Se pregunta en el teléfono, sin gastar. */
 object WebBrief {
     private val WEB = Regex("\\b(pagina|web|sitio|tienda|catalogo|portafolio|landing|productos?|servicios?|negocio|restaurante|carta|menu)\\b")
+    /** Pide retocar algo concreto: ahí no falta nada por saber. */
+    private val EDIT = Regex("\\b(mas grandes?|mas pequen[oa]s?|color(?:es)?|boton(?:es)?|titulo|letras?|fondo|cambi\\w+|quit\\w+|corrig\\w+|arregl\\w+|borr\\w+|muev\\w+|centr\\w+|debajo|encima|arriba|abajo|error(?:es)?)\\b")
     /** Una petición de crear algo, tan corta que el modelo tendría que inventarse casi todo. */
-    fun thin(goal: String): Boolean { val g = goal.fold(); return g.length in 1..90 && WEB.containsMatchIn(g) && Regex("\\b(crea|crear|haz|hazme|hacer|quiero|necesito|pon|muestre|mostrar|anade|agrega|disena)\\b").containsMatchIn(g) && !Regex("\\d").containsMatchIn(g) }
+    fun thin(goal: String): Boolean { val g = goal.fold(); return g.length in 1..90 && WEB.containsMatchIn(g) && Regex("\\b(crea|crear|haz|hazme|hacer|quiero|necesito|pon|muestre|mostrar|anade|agrega|disena)\\b").containsMatchIn(g) && !Regex("\\d").containsMatchIn(g) && !EDIT.containsMatchIn(g) }
     fun join(goal: String, about: String, items: String, look: String, phone: String): String = buildString { append(goal.trim()); fun add(t: String, v: String) { if (v.isNotBlank()) append("\n").append(t).append(": ").append(v.trim().take(1_200)) }
         add("De qué trata", about); add("Productos o contenido, con precios", items); add("Colores o estilo", look); add("WhatsApp para pedidos", phone) }
 

@@ -63,7 +63,7 @@ class CodeTermux(private val termux: Termux) {
     suspend fun tools(): Map<String, String?> {
         val r = termux.raw("bash", listOf("-c", TOOLS.joinToString("; ") { (n, a) -> "if command -v $n >/dev/null; then echo \"$n=$($n $a 2>&1 | head -n1)\"; else echo \"$n=\"; fi" }), "~", timeout = 60_000, title = "consultar herramientas")
         if (r.exitCode == null) throw CodeException(r.output)
-        val seen = r.output.lines().associate { it.substringBefore('=') to it.substringAfter('=', "").trim() }; return TOOLS.associate { (n, _) -> n to seen[n]?.takeIf { it.isNotEmpty() } }
+        val seen = r.output.lines().associate { it.substringBefore('=') to it.substringAfter('=', "").trim() }; return TOOLS.associate { (n, _) -> n to seen[n]?.takeIf { it.isNotEmpty() && "CANNOT LINK" !in it } }
     }
 
     /** Las órdenes de este archivo son fijas; lo variable viaja como argumento, nunca dentro del texto. */

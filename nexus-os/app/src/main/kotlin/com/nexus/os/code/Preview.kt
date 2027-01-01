@@ -175,9 +175,12 @@ module.exports = (async function () {
   console.log('$mark' + JSON.stringify(salida));
 })();
 """))
-        val line = r.output.lineSequence().firstOrNull { it.startsWith(mark) } ?: return Result.failure(com.nexus.os.core.code.CodeException(r.output.lineSequence().firstOrNull { "rror" in it }?.take(400) ?: r.output.take(400).ifEmpty { "El bot no respondió" }))
+        val line = r.output.lineSequence().firstOrNull { it.startsWith(mark) } ?: return Result.failure(com.nexus.os.core.code.CodeException(failure(r.output)))
         val a = org.json.JSONArray(line.removePrefix(mark)); return Result.success((0 until a.length()).map { i -> a.getJSONArray(i).let { x -> (0 until x.length()).map(x::getString) } })
     }
+
+    /** El error y por dónde pasó, sin la dirección inventada. */
+    private fun failure(out: String): String { val l = out.lines(); val i = l.indexOfFirst { "rror" in it }; val t = if (i < 0) l else listOf(l[i]) + l.drop(i + 1).takeWhile { it.trimStart().startsWith("at ") }.filter { ".js:" in it && ".nexus-" !in it }.take(3); return t.joinToString("\n").replace(Regex("https://[\\w.]+\\.invalid/"), "").take(700).ifBlank { "El bot no respondió" } }
 
     private suspend fun shot(web: WebView, width: Int, height: Int): Bitmap? {
         val painted = CompletableDeferred<Unit>(); web.postVisualStateCallback(1, object : WebView.VisualStateCallback() { override fun onComplete(id: Long) { painted.complete(Unit) } }); withTimeoutOrNull(2_000) { painted.await() }
@@ -213,7 +216,8 @@ module.exports = (async function () {
     for(var i=0;i<names.length;i++){ if(cache[names[i]]) return cache[names[i]].exports; var t=/\.[a-z]+$/.test(names[i])?load(names[i]):null; if(t!==null) return run(names[i],t); }
     throw new Error("Cannot find module '"+r+"'"); }; }
   function run(p,t){ var m=cache[p]={exports:{}}; if(/\.json$/.test(p)){ m.exports=JSON.parse(t); return m.exports; }
-    new Function('require','module','exports','process','__filename',t+'\n//# sourceURL=https://$host/'+p)(requireFrom(p),m,m.exports,{argv:['node',p],env:{},exit:function(c){ if(c) throw new Error('process.exit('+c+')'); throw {salir:1}; }},p); return m.exports; }
+    // En la misma línea que el código, para que los números de línea sean los del archivo.
+    (0,eval)('(function(require,module,exports,process,__filename){'+t+'\n})\n//# sourceURL=https://$host/'+p)(requireFrom(p),m,m.exports,{argv:['node',p],env:{},exit:function(c){ if(c) throw new Error('process.exit('+c+')'); throw {salir:1}; }},p); return m.exports; }
   window.addEventListener('unhandledrejection',function(e){ console.error(show(e.reason)); });
   (async function(){ var ok=0,bad=0;
     try{ var src=load(${quote(path)}); if(src===null) throw new Error('No existe '+${quote(path)}); var salida=run(${quote(path)},src); if(salida&&typeof salida.then==='function') await salida; }catch(e){ if(!(e&&e.salir)){ console.error(show(e)); log(FIN+(${test}?'pruebas:0:1':'mal')); return; } }

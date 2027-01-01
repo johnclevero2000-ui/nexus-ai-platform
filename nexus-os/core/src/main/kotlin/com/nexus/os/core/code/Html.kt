@@ -104,9 +104,11 @@ object HtmlEdit {
             n.tag in setOf("p", "span", "small", "strong", "b", "em", "i", "label", "td", "th", "figcaption", "blockquote", "time") || n.children.isEmpty() && n.texts.isNotEmpty() -> "Texto"; else -> "Grupo" } }
 
     fun fields(n: HtmlNode, max: Int = 14): List<Field> {
-        val out = ArrayList<Field>()
-        n.walk { x -> if (out.size >= max) return@walk
-            if (x.tag in setOf("script", "style")) return@walk
+        val out = ArrayList<Field>(); val big = n.tag in setOf("section", "main", "header", "footer", "div", "ul", "ol")
+        // De una sección, solo lo suyo: cada tarjeta o producto se cambia tocándolo.
+        fun visit(x: HtmlNode, f: (HtmlNode) -> Unit) { f(x); x.children.forEach { c -> if (!(big && (c.tag in setOf("article", "li", "details", "figure", "aside", "form") || "producto" in c.classes))) visit(c, f) } }
+        visit(n) { x -> if (out.size >= max) return@visit
+            if (x.tag in setOf("script", "style")) return@visit
             x.texts.forEachIndexed { i, t -> if (out.size < max) out += Field("t:${x.index}:$i", name(x), t.text, t.text.length > 40) }
             fun put(a: String, label: String) { out += Field("a:${x.index}:$a", label, x.attr(a).orEmpty()) }
             if (x.tag == "img") put("alt", "Descripción de la imagen"); if (x.tag == "a" && x.attr("href")?.startsWith("#") != true) put("href", "Dirección del enlace"); if (x.tag in setOf("input", "textarea") && x.attrs.any { it.name == "placeholder" }) put("placeholder", "Texto de ayuda del campo") }

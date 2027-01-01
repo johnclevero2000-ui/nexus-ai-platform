@@ -84,7 +84,7 @@ class StudioTest {
     }
 
     @Test fun avisaSiFaltaInformacion() {
-        for (g in listOf("quiero que muestre un catalogo de productos", "crea una página web", "haz una tienda", "Hazme una web para mi negocio")) assertTrue(g, WebBrief.thin(g)); for (g in listOf("cambia el color del botón", "corrige el error de app.js", "crea una página con 3 productos: café 18, miel 25", "", "Crea una tienda de ropa para niños con fondo claro, botones verdes, tarjetas grandes y un apartado para explicar los envíos a provincia")) assertFalse(g, WebBrief.thin(g))
+        for (g in listOf("quiero que muestre un catalogo de productos", "crea una página web", "haz una tienda", "Hazme una web para mi negocio")) assertTrue(g, WebBrief.thin(g)); for (g in listOf("cambia el color del botón", "corrige el error de app.js", "haz más grande el menú de la página", "quiero quitar la tienda de la página", "crea una página con 3 productos: café 18, miel 25", "", "Crea una tienda de ropa para niños con fondo claro, botones verdes, tarjetas grandes y un apartado para explicar los envíos a provincia")) assertFalse(g, WebBrief.thin(g))
         assertEquals("crea una web\nDe qué trata: café\nWhatsApp para pedidos: 51", WebBrief.join("crea una web ", "café", "", " ", "51")); assertTrue("S/" in WebBrief.guide("S/"))
     }
 

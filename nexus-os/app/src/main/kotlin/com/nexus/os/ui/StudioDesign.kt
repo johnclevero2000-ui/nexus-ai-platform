@@ -119,6 +119,8 @@ private class DesignState {
     /** Puntos de restauración de lo hecho aquí, para el botón Deshacer. */
     val undo = mutableStateListOf<Long>()
     var web: WebView? = null; var ready by mutableStateOf(false); var scroll = 0
+    /** Sube cuando cambia algo que la página usa: estilos o fotos. */
+    var tick by mutableStateOf(0)
 }
 
 /** Cambiar la página tocándola. Se enseña sin ejecutar su código, así que también sirve para páginas que no escribiste tú. */
@@ -140,7 +142,7 @@ internal fun DesignPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
         val changes = withContext(Dispatchers.IO) { files.map { (f, t) -> FileChange(f, if (work.exists(f)) work.text(f) else null, t) }.filter { it.before != it.after } }; st.typed.clear(); if (changes.isEmpty()) return
         // El texto nuevo se adelanta para que los índices sigan valiendo mientras se guarda.
         val now = files[page]; val before = st.html; if (now != null) st.html = now; st.picked = pick
-        try { st.undo += ui.projects.apply(p, changes, Projects.DESIGN + label) } catch (e: Exception) { st.html = before; st.picked = null; throw e }
+        try { st.undo += ui.projects.apply(p, changes, Projects.DESIGN + label); if (changes.any { it.path != page }) st.tick++ } catch (e: Exception) { st.html = before; st.picked = null; throw e }
     }
     suspend fun commit() { val t = st.html ?: return; if (st.typed.isNotEmpty()) write("textos", mapOf(page to HtmlEdit.set(t, st.typed.toMap())), st.picked) }
     fun act(f: suspend (String) -> Unit) = ui.work("Guardando…") { commit(); f(st.html ?: throw CodeException("La página no se puede leer")) }
@@ -154,11 +156,11 @@ internal fun DesignPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
         ui.projects.newFile(p, path, bytes); write("foto", mapOf(page to HtmlEdit.attribute(t, img.index, "src", src)), i) } }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { adding = true }) { Text("Añadir sección") }; OutlinedButton(onClick = { painting = true }) { Text("Colores y letra") }; OutlinedButton(onClick = { business = true }) { Text("WhatsApp y moneda") }
-            OutlinedButton(enabled = st.undo.isNotEmpty() && ui.busy.isEmpty(), onClick = { ui.work("Deshaciendo…") { st.typed.clear(); val id = st.undo.removeAt(st.undo.lastIndex); ui.projects.restore(p, id); ui.say("Deshecho") } }) { Text("Deshacer") }
-            OutlinedButton(onClick = { act { ui.show(page) } }) { Text("Ver página") }; OutlinedButton(onClick = { act { ui.open(page, doc?.let { d -> node?.let { n -> d.source.take(n.start).count { it == '\n' } + 1 } } ?: 0) } }) { Text("Código") }; OutlinedButton(onClick = { template = true }) { Text("Usar plantilla") }
-            if (pages.orEmpty().size > 1) OutlinedButton(onClick = { choosing = true }) { Text(Paths.name(page)) } }
+        // En pantallas bajas, al elegir algo la barra deja su sitio a la página.
+        if (node == null || LocalConfiguration.current.screenHeightDp > 740) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { adding = true }) { Text("Añadir sección") }; OutlinedButton(onClick = { painting = true }) { Text("Colores") }
+            OutlinedButton(enabled = st.undo.isNotEmpty() && ui.busy.isEmpty(), onClick = { ui.work("Deshaciendo…") { st.typed.clear(); val id = st.undo.removeAt(st.undo.lastIndex); ui.projects.restore(p, id); st.tick++; ui.say("Deshecho") } }) { Text("Deshacer") } }
+            MoreMenu("Más del diseño", listOfNotNull(MenuItem("Ver página") { act { ui.show(page) } }, MenuItem("WhatsApp y moneda") { business = true }, MenuItem("Abrir el código") { act { ui.open(page, doc?.let { d -> node?.let { n -> d.source.take(n.start).count { it == '\n' } + 1 } } ?: 0) } }, MenuItem("Usar plantilla") { template = true }, if (pages.orEmpty().size > 1) MenuItem("Cambiar de página") { choosing = true } else null)) }
         if (node == null) Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Hint("Toca un texto, una foto o una sección para cambiarla.") }
         if (html == null) Box(Modifier.padding(16.dp)) { Hint("Este archivo no se puede leer como texto.", Alert) } else DesignView(ui, p, page, html, st, Modifier.weight(1f).fillMaxWidth()) { pick(it) }
         if (node != null && doc != null) ElementPanel(node, st, doc, ui.busy.isEmpty(), close = { pick(null) }, go = ::pick, save = { act { } },
@@ -189,9 +191,10 @@ internal suspend fun shrink(context: android.content.Context, u: Uri): Pair<Byte
 private fun DesignView(ui: CodeUi, p: CodeProject, page: String, html: String, st: DesignState, modifier: Modifier, pick: (Int?) -> Unit) {
     val token = remember(st) { java.util.UUID.randomUUID().toString().replace("-", "") }; val shown = remember(st) { java.util.concurrent.atomic.AtomicReference("") }; val tap = androidx.compose.runtime.rememberUpdatedState(pick)
     fun mark(web: WebView) { web.evaluateJavascript("window.nxSel&&nxSel(${st.picked ?: -1})", null) }
-    LaunchedEffect(html, st.web) { val w = st.web ?: return@LaunchedEffect; val t = withContext(Dispatchers.Default) { HtmlEdit.marked(html, token) }; st.ready = false; if (shown.getAndSet(t).isNotEmpty()) st.scroll = w.scrollY; w.loadUrl(Preview.url(page, ui.projects.host(p))) }
+    LaunchedEffect(html, st.tick, st.web) { val w = st.web ?: return@LaunchedEffect; if (shown.get().isNotEmpty()) delay(150) // El guardado termina antes, y la página se carga una vez.
+        val t = withContext(Dispatchers.Default) { HtmlEdit.marked(html, token) }; st.ready = false; if (shown.getAndSet(t).isNotEmpty()) st.scroll = w.scrollY; w.loadUrl(Preview.url(page, ui.projects.host(p))) }
     LaunchedEffect(st.ready, st.picked) { if (st.ready) st.web?.let(::mark) }
-    AndroidView(modifier = modifier.semantics { contentDescription = "Diseño de $page" }, onRelease = { st.web = null; it.stopLoading(); it.destroy() }, factory = { c ->
+    AndroidView(modifier = modifier, onRelease = { st.web = null; it.stopLoading(); it.destroy() }, factory = { c ->
         val disk = Preview.files(ui.projects.of(p.id).workspace)
         Preview.create(c, { f -> if (f == page) (script(token) + shown.get()).toByteArray() else disk(f) }, { false }, { l -> if (l.text.startsWith(token)) runCatching { JSONObject(l.text.removePrefix(token)) }.getOrNull()?.let { o -> ui.scope.launch(Dispatchers.Main) {
             if (o.has("ready")) { st.web?.scrollTo(0, st.scroll); st.ready = true } else tap.value(o.getInt("i").takeIf { it >= 0 }) } } }, host = ui.projects.host(p), nonce = token).also { st.web = it } })
@@ -208,14 +211,14 @@ private fun script(token: String) = "<!DOCTYPE html><style>[data-nx-on]{outline:
 @Composable
 private fun ElementPanel(n: HtmlNode, st: DesignState, doc: HtmlDoc, free: Boolean, close: () -> Unit, go: (Int?) -> Unit, save: () -> Unit, move: (Int) -> Unit, copy: () -> Unit, delete: () -> Unit, photo: () -> Unit, style: (String, String?) -> Unit, ask: () -> Unit) {
     val fields = remember(n) { HtmlEdit.fields(n) }; val up = generateSequence(n.parent) { it.parent }.filter(HtmlEdit::editable).toList(); val height = LocalConfiguration.current.screenHeightDp
-    Column(Modifier.fillMaxWidth().heightIn(max = (height * 0.5f).dp).background(Panel).border(1.dp, Line)) {
+    Column(Modifier.fillMaxWidth().heightIn(max = (height * 0.44f).dp).background(Panel).border(1.dp, Line)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(HtmlEdit.label(n), Modifier.weight(1f), fontWeight = FontWeight.Bold)
             IconButton(enabled = free && HtmlEdit.canMove(n, -1), onClick = { move(-1) }) { Icon(Icons.Rounded.ArrowUpward, "Mover antes") }; IconButton(enabled = free && HtmlEdit.canMove(n, 1), onClick = { move(1) }) { Icon(Icons.Rounded.ArrowDownward, "Mover después") }
             IconButton(enabled = free && n.closed, onClick = copy) { Icon(Icons.Rounded.ContentCopy, "Duplicar") }; IconButton(enabled = free && n.closed, onClick = delete) { Icon(Icons.Rounded.Delete, "Quitar") }; IconButton(onClick = close) { Icon(Icons.Rounded.Close, "Cerrar") } }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (up.isNotEmpty()) Chips { up.take(4).forEach { x -> FilterChip(false, { go(x.index) }, { Text("En: ${HtmlEdit.label(x)}") }) } }
             fields.forEach { f -> OutlinedTextField(st.typed[f.key] ?: f.value, { v -> if (v == f.value) st.typed.remove(f.key) else st.typed[f.key] = v.take(4_000) }, Modifier.fillMaxWidth(), label = { Text(f.label) }, minLines = 1, maxLines = if (f.long) 5 else 3) }
-            if (fields.isEmpty() && image(n) == null) Hint("No tiene textos propios. Puedes moverlo, duplicarlo, quitarlo o cambiar su estilo.")
+            if (fields.isEmpty() && n.children.any(HtmlEdit::editable)) Hint("Toca en la página lo que quieras cambiar de aquí dentro.") else if (fields.isEmpty() && image(n) == null) Hint("No tiene textos propios. Puedes moverlo, duplicarlo, quitarlo o cambiar su estilo.")
             Wrap { if (st.typed.isNotEmpty()) Button(enabled = free, onClick = save) { Text("Guardar") }; if (image(n) != null) OutlinedButton(enabled = free, onClick = photo) { Text("Cambiar foto") }; OutlinedButton(enabled = free && n.closed, onClick = ask) { Text("Pedir a la IA") } }
             if (n.tag != "img") { Hint("Alineación"); val now = HtmlEdit.styleOf(n, "text-align"); Chips { listOf("left" to "Izquierda", "center" to "Centro", "right" to "Derecha").forEach { (v, l) -> FilterChip(now == v, { style("text-align", if (now == v) null else v) }, { Text(l) }) } }
                 Hint("Tamaño de letra"); val size = HtmlEdit.styleOf(n, "font-size"); Chips { listOf("0.85em" to "Pequeña", "1.25em" to "Grande", "1.6em" to "Muy grande").forEach { (v, l) -> FilterChip(size == v, { style("font-size", if (size == v) null else v) }, { Text(l) }) } }
