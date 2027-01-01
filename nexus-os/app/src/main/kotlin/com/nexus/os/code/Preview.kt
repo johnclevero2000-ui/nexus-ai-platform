@@ -42,7 +42,7 @@ object Preview {
     fun url(path: String) = "https://$HOST/" + path.split('/').joinToString("/") { android.net.Uri.encode(it) }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, files: (String) -> ByteArray?, internet: () -> Boolean, console: (ConsoleLine) -> Unit, blocked: (String) -> Unit = {}, desktop: Boolean = false, gone: () -> Unit = {}, finished: () -> Unit = {}): WebView = WebView(context).apply {
+    fun create(context: Context, files: (String) -> ByteArray?, internet: () -> Boolean, console: (ConsoleLine) -> Unit, blocked: (String) -> Unit = {}, desktop: Boolean = false, gone: () -> Unit = {}, missing: (String) -> Unit = {}, finished: () -> Unit = {}): WebView = WebView(context).apply {
         settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; setGeolocationEnabled(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; javaScriptCanOpenWindowsAutomatically = false; setSupportMultipleWindows(false); builtInZoomControls = true; displayZoomControls = false; cacheMode = WebSettings.LOAD_NO_CACHE; useWideViewPort = true; loadWithOverviewMode = true
@@ -54,7 +54,7 @@ object Preview {
             override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
                 if (r.url.scheme in setOf("data", "blob", "about")) return null
                 if (r.url.host != HOST) { if (internet() && r.url.scheme == "https") return null; blocked(r.url.host.orEmpty()); return reply(403, "Bloqueado", "text/plain", ByteArray(0)) }
-                val path = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }; val bytes = files(path) ?: return reply(404, "No existe", "text/plain", "No existe $path".toByteArray())
+                val path = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }; val bytes = files(path) ?: run { if (Paths.name(path) != "favicon.ico") missing(path); return reply(404, "No existe", "text/plain", "No existe $path".toByteArray()) }
                 val x = if (Lang.of(path) == Lang.MARKDOWN) reply(200, "OK", "text/html", page(Markdown.html(bytes.decodeToString()))) else if (Paths.ext(path) == "json") reply(200, "OK", if (r.isForMainFrame) "text/plain" else "application/json", bytes) else reply(200, "OK", mime(path), if (mime(path) != "text/html") bytes else (if (internet()) ByteArray(0) else NO_RTC) + if (desktop) wide(bytes) else bytes)
                 // Los WebSocket no pasan por esta función: los corta la política de la página. WebRTC tampoco, y se quita de la página.
                 return x.apply { responseHeaders = responseHeaders + ("Content-Security-Policy" to policy(internet())) }
@@ -134,8 +134,8 @@ class JsSandbox(private val context: Context) {
         val errors = LinkedHashSet<String>(); val outside = LinkedHashSet<String>(); val loaded = CompletableDeferred<Unit>(); val lock = Any()
         val d = context.resources.displayMetrics.density; val width = (360 * d).toInt(); val height = (560 * d).toInt(); var hung = true
         val web = withContext(Dispatchers.Main) {
-            Preview.create(context, Preview.files(w), { false }, { m -> if (m.level == "ERROR" && !m.source.startsWith("http") && !m.source.endsWith("favicon.ico")) synchronized(lock) { if (errors.size < 8) errors += if (m.text.startsWith("Failed to load resource")) "No se encontró ${m.source}" else m.text.take(300) + if (m.line > 0) " (${m.source}:${m.line})" else "" } },
-                { h -> if (h.isNotEmpty() && h !in FONTS) synchronized(lock) { outside += h } }, finished = { loaded.complete(Unit) }).apply {
+            Preview.create(context, Preview.files(w), { false }, { m -> if (m.level == "ERROR" && !m.text.startsWith("Failed to load resource")) synchronized(lock) { if (errors.size < 8) errors += m.text.take(300) + if (m.line > 0) " (${m.source}:${m.line})" else "" } },
+                { h -> if (h.isNotEmpty() && h !in FONTS) synchronized(lock) { outside += h } }, missing = { f -> synchronized(lock) { if (errors.size < 8) errors += "No se encontró $f" } }, finished = { loaded.complete(Unit) }).apply {
                 setLayerType(View.LAYER_TYPE_SOFTWARE, null); measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); layout(0, 0, width, height); loadUrl(Preview.url(page)) }
         }
         try {

@@ -210,7 +210,7 @@ private fun PageView(ui: CodeUi, p: CodeProject, path: String, st: PageState, ne
     key(desktop, st.life) {
         var web by remember { mutableStateOf<WebView?>(null) }
         LaunchedEffect(version, path, web, st.tick, net) { val w = web ?: return@LaunchedEffect; if (path.isEmpty()) return@LaunchedEffect; delay(200); st.lines.clear(); st.blocked = null; w.loadUrl(Preview.url(path)) }
-        AndroidView(modifier = modifier, onRelease = { it.stopLoading(); it.destroy() }, factory = { c -> Preview.create(c, Preview.files(ui.projects.of(p.id).workspace), { internet.value }, { l -> ui.scope.launch(Dispatchers.Main) { if (st.lines.size < 300) st.lines += l } }, { h -> ui.scope.launch(Dispatchers.Main) { if (h.isNotEmpty()) st.blocked = h } }, desktop, { st.gone = true }).also { web = it } })
+        AndroidView(modifier = modifier, onRelease = { it.stopLoading(); it.destroy() }, factory = { c -> Preview.create(c, Preview.files(ui.projects.of(p.id).workspace), { internet.value }, { l -> ui.scope.launch(Dispatchers.Main) { if (st.lines.size < 300) st.lines += l } }, { h -> ui.scope.launch(Dispatchers.Main) { if (h.isNotEmpty()) st.blocked = h } }, desktop, { st.gone = true }, { f -> ui.scope.launch(Dispatchers.Main) { if (st.lines.size < 300) st.lines += ConsoleLine("ERROR", "No se encontró $f", 0, "") } }).also { web = it } })
     }
 }
 
