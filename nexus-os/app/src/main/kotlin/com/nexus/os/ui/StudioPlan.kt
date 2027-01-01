@@ -66,8 +66,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Ideas de muestra: variadas a propósito, para que se vea que no es solo vender. */
-internal val BOT_IDEAS = listOf("Un juego de ahorcado con categorías y puntos", "Que me tome la lección de inglés cada tarde", "Que avise cada mañana si va a llover en mi ciudad", "Que convierta cada foto que le mande en un acertijo", "Organizar los partidos de mi grupo: quién va y quién paga")
+internal val BOT_IDEAS = listOf("Un juego de ahorcado con categorías y puntos", "Que me tome la lección de inglés cada tarde", "Que avise cada mañana si va a llover en mi ciudad", "Un diario que cada noche me pregunte cómo estuve y lo guarde", "Organizar los partidos de mi grupo: quién va y quién paga")
 internal val WEB_IDEAS = listOf("Un juego de naves con niveles y récord", "Un panel para controlar mis gastos con gráficos", "Un mapa de lugares de Moquegua con fotos", "Una invitación de boda con cuenta atrás y confirmación", "Un simulador del sistema solar en 3D")
+
+/** Filas que crecen con el texto: una ficha de una línea lo cortaría con letra grande. */
+@Composable
+internal fun Ideas(all: List<String>, pick: (String) -> Unit) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) { Hint("O empieza por una de estas:"); all.forEach { x -> Text(x, Modifier.fillMaxWidth().background(PanelHigh, RoundedCornerShape(12.dp)).clickable(role = Role.Button) { pick(x) }.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium) } }
 
 private fun color(s: PartStatus) = when (s) { PartStatus.DONE -> Good; PartStatus.FAILED -> Alert; PartStatus.RUNNING -> Accent; PartStatus.PENDING -> Mist }
 
@@ -87,7 +91,7 @@ internal fun PlanPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
         item(key = "idea") { NexusCard(highlight = plan.parts.isEmpty()) {
             Text(if (k == Building.BOT) "¿Qué quieres que haga tu bot?" else if (k == Building.WEB) "¿Qué quieres crear?" else "¿Qué quieres que haga ${p.name}?", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(idea, { idea = it.take(4_000) }, Modifier.fillMaxWidth(), placeholder = { Text("Cuéntalo con tus palabras: lo que imagines") }, minLines = 3, maxLines = 12)
-            if (idea.isBlank() && k != Building.OTHER) Wrap { (if (k == Building.BOT) BOT_IDEAS else WEB_IDEAS).forEach { x -> FilterChip(false, { idea = x }, { Text(x) }) } }
+            if (idea.isBlank() && k != Building.OTHER) Ideas(if (k == Building.BOT) BOT_IDEAS else WEB_IDEAS) { idea = it }
             if (plan.questions.isNotEmpty()) Hint("Para afinarlo, añádelo arriba y rehaz el plan:\n" + plan.questions.joinToString("\n") { "• $it" }, Warn)
             val label = if (plan.parts.isEmpty()) "Preparar plan" else "Rehacer plan"; fun make() = ui.work("Pensando cómo hacerlo…") { val b = ui.engine.makePlan(p, idea); ui.say("Dividido en ${many(b.parts.count { it.status != PartStatus.DONE }, "parte", "partes")}. Revísalas y pulsa Construir") }
             if (plan.parts.isEmpty()) Button(enabled = idea.trim().length >= 4 && !busy, onClick = ::make) { Text(label) } else OutlinedButton(enabled = idea.trim().length >= 4 && !busy, onClick = ::make) { Text(label) }
@@ -135,7 +139,7 @@ private fun Permit(name: String, what: String, remove: () -> Unit) = Row(Modifie
 private fun NeedsDialog(all: List<Need>, close: () -> Unit, done: (Set<String>, Set<String>) -> Unit) { val yes = remember { mutableStateMapOf<String, Boolean>() }
     AlertDialog(onDismissRequest = close, title = { Text("Necesita tu permiso") }, text = { LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Hint("Marca lo que permites. Lo que dejes sin marcar se construye sin eso, si se puede.") }
-        items(all, key = { it.name }) { n -> val key = '.' !in n.name; Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Checkbox) { yes[n.name] = yes[n.name] != true }, verticalAlignment = Alignment.CenterVertically) { Checkbox(yes[n.name] == true, null); Column(Modifier.padding(start = 12.dp)) { Text(n.name, fontWeight = FontWeight.Bold); Hint((if (key) "Clave de un servicio. " else "Internet. ") + n.why); if (n.price.isNotBlank()) Hint("Precio según la IA: ${n.price}. Compruébalo en su página", Warn) } } }
+        items(all, key = { it.name }) { n -> val key = '.' !in n.name; Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Checkbox) { yes[n.name] = yes[n.name] != true }, verticalAlignment = Alignment.CenterVertically) { Checkbox(yes[n.name] == true, null); Column(Modifier.padding(start = 12.dp)) { Text(n.name, fontWeight = FontWeight.Bold); Hint((if (key) "Clave de un servicio" else "Internet") + if (n.why.isBlank()) "" else ": ${n.why}"); if (n.price.isNotBlank()) Hint("Precio según la IA: ${n.price}. Compruébalo en su página", Warn) } } }
         if (all.any { '.' !in it.name }) item { Hint("La clave la consigues tú en ese servicio y la escribes en Termux, en el archivo .env. Mientras tanto se prueba con datos de ejemplo.") }
     } }, confirmButton = { TextButton(onClick = { val ok = all.map { it.name }.filter { yes[it] == true }.toSet(); done(ok, all.map { it.name }.toSet() - ok) }) { Text("Construir") } }, dismissButton = { TextButton(onClick = close) { Text("Cancelar") } }) }
 

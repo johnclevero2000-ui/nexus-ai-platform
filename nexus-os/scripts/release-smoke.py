@@ -184,6 +184,25 @@ time.sleep(1)
 tap("Enviar al bot")
 print("BOT responde:", find("~soy Ayudante", 30)[1][:160].replace("\n", " "))
 adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-bot.png")
+tap("Volver")
+tap("Herramientas")
+tap("Construir")
+find("¿Qué quieres que haga tu bot?")
+seek("Añadir")
+tap("Qué tiene que hacer")
+adb("shell", "input", "text", "Un%sdado")
+time.sleep(1)
+# El botón del diálogo se llama igual que el de detrás: se pulsa el último.
+b = [n for n in nodes() if n.get("text") == "Añadir"][-1]
+x1, y1, x2, y2 = map(int, re.findall(r"\d+", b.get("bounds")))
+adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+time.sleep(2)
+for _ in range(4):
+    if seen("1. Un dado", 2):
+        break
+    adb("shell", "input", "swipe", "540", "900", "540", "1600", "500")
+print("CONSTRUIR:", find("1. Un dado")[1])
+adb("shell", "screencap", "-p", "/sdcard/nexus-shots/final-construir.png")
 tap("Inicio")
 tap("Ajustes")
 tap("Actualizar catálogo")

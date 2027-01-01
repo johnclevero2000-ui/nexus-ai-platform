@@ -166,7 +166,7 @@ private fun Entry(label: String, value: String, lines: Int = 1, hint: String = "
 private fun LazyListScope.channel(s: BotSpec, editing: Boolean, set: (BotSpec) -> Unit) {
     item { Entry("Nombre del bot", s.name) { set(s.copy(name = it.take(60))) } }
     if (!editing) { item { OutlinedTextField(s.custom, { v -> set(s.copy(custom = v.take(2_000))) }, Modifier.fillMaxWidth(), label = { Text("¿Qué quieres que haga?") }, placeholder = { Text("Lo que imagines, con tus palabras") }, minLines = 3, maxLines = 10) }
-        if (s.custom.isBlank()) item { Wrap { BOT_IDEAS.forEach { x -> FilterChip(false, { set(s.copy(custom = x)) }, { Text(x) }) } } } else item { Hint("Lo construye la IA por partes después de crearlo: verás qué hará cada una y cuánto puede costar.") } }
+        if (s.custom.isBlank()) item { Ideas(BOT_IDEAS) { set(s.copy(custom = it)) } } else item { Hint("Lo construye la IA por partes después de crearlo: verás qué hará cada una y cuánto puede costar.") } }
     item { SectionTitle("Dónde funciona") }
     itemsIndexed(BotChannel.entries.toList()) { _, c -> NexusCard(Modifier.clickable(role = Role.RadioButton) { set(s.copy(channel = c, prefix = if (c == BotChannel.TELEGRAM) "/" else s.prefix, features = s.features.filter { it.blocked(c) == null }.toSet())) }, highlight = s.channel == c) { Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(s.channel == c, null); Column(Modifier.padding(start = 10.dp)) { Text(c.label, fontWeight = FontWeight.Bold); Hint(c.detail) } }
         if (s.channel == c) { if (c.risk.isNotEmpty()) Hint(c.risk, Warn); Hint("Vas a necesitar:\n" + c.needs.joinToString("\n") { "• $it" }) } } }
