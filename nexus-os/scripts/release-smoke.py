@@ -141,7 +141,7 @@ tap("Crear o importar un proyecto")
 tap("Crear proyecto")
 tap("Nombre")
 adb("shell", "input", "text", "Final")
-tap("Página web")
+seek("Tienda o catálogo")
 tap("Crear")
 # La página se abre en Diseñar. Su tienda ya funciona: el puente entre la página y NEXUS también pasa por R8.
 find("~^Toca un texto", 40)
