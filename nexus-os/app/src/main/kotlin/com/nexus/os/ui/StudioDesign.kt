@@ -180,7 +180,7 @@ internal fun DesignPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
 private fun image(n: HtmlNode): HtmlNode? { if (n.tag == "img") return n; if (n.tag in setOf("section", "main", "header", "footer", "div") && "producto" !in n.classes) return null; var x: HtmlNode? = null; n.walk { if (x == null && it.tag == "img") x = it }; return x }
 
 /** Reduce la foto a un tamaño de página web. De paso quita la ubicación y demás datos que guarda la cámara. */
-private suspend fun shrink(context: android.content.Context, u: Uri): Pair<ByteArray, String> = withContext(Dispatchers.IO) {
+internal suspend fun shrink(context: android.content.Context, u: Uri): Pair<ByteArray, String> = withContext(Dispatchers.IO) {
     val b = try { ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, u)) { d, info, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val big = maxOf(info.size.width, info.size.height); if (big > 1280) d.setTargetSize(maxOf(1, info.size.width * 1280 / big), maxOf(1, info.size.height * 1280 / big)) } } catch (e: Exception) { throw CodeException("No se pudo abrir esa imagen") }
     val out = ByteArrayOutputStream(); if (b.hasAlpha()) { b.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, out); out.toByteArray() to "webp" } else { b.compress(Bitmap.CompressFormat.JPEG, 84, out); out.toByteArray() to "jpg" }
 }

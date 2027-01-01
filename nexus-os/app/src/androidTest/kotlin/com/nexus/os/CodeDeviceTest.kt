@@ -397,4 +397,14 @@ class CodeDeviceTest {
         // El código traído de fuera no se abre solo: espera a que lo pidas.
         val q = projects.create(ProjectKind.WEB, "Traída"); dao.update(dao.project(q.id)!!.copy(external = true)); answers += listOf(act(file("nota.html", "<h1>x</h1>\n")), done); val (_, e) = run(dao.project(q.id)!!, "crea nota.html"); assertTrue(e.steps.none { it.action == "Vista previa" }); assertTrue(e.pending.any { "no se han probado" in it }); open(CodeSection.AGENT); seek("Ver página")
     }
+
+    /** El bot, en Node de verdad dentro de Termux. Sin token: se comprueba que lo dice y no se conecta. */
+    @Test fun x19_realBotEnTermux(): Unit = runBlocking {
+        assumeTrue("Termux no está instalado", graph.termux.installed()); shell("pm grant com.nexus.os com.termux.permission.RUN_COMMAND"); shell("am start -W -n com.nexus.os/.MainActivity"); assertNull(code.termux.ready())
+        val p = code.createBot(com.nexus.os.core.code.BotSpec("Ayudante Ñ", features = setOf(com.nexus.os.core.code.BotFeature.NOTES, com.nexus.os.core.code.BotFeature.REMINDERS))); val where = code.installBot(p); assertEquals("~/bots/ayudanten", where)
+        suspend fun sh(c: String) = graph.termux.raw("bash", listOf("-c", c), "~", timeout = 60_000).let { "${it.exitCode}|${it.output}" }; log("CODE REAL bot copiado: " + sh("ls -a ~/bots/ayudanten | tr '\\n' ' '")); sh("cd ~/bots/ayudanten && echo MIO > .env && mkdir -p sesion memoria && echo x > sesion/creds.json && echo viejo > README.md"); put(p, "README.md" to "nuevo\n"); code.installBot(p)
+        val after = sh("cd ~/bots/ayudanten && cat .env sesion/creds.json README.md; ls -a | grep -c listo"); log("CODE REAL segunda copia: $after"); assertTrue("conserva la clave y la sesión, actualiza el resto", "MIO" in after && "\nx" in after && "nuevo" in after); assertTrue(after.trim().endsWith("0"))
+        if (code.termux.tools()["node"] == null) { val t = async(Dispatchers.Default) { runCatching { code.command(p, CodeCommands.review("pkg install -y nodejs-lts") as Review.Accepted) } }; val ok = kotlinx.coroutines.withTimeoutOrNull(10 * 60_000L) { t.await() }; if (ok == null) t.cancel(); assumeTrue("Node no se pudo instalar en Termux: ${ok?.getOrNull()?.detail?.takeLast(200)}", code.termux.tools()["node"] != null) }
+        val r = code.tests(p); log("CODE REAL pruebas con Node en Termux: ${r.title}, ${r.passed} bien, ${r.failed} mal"); assertEquals(r.detail, true, r.ok); val run = sh("cd ~/bots/ayudanten && rm -f .env && node index.js; echo fin=$?"); log("CODE REAL bot sin token: $run"); assertTrue("Falta configurar: TELEGRAM_TOKEN" in run && "fin=2" in run)
+    }
 }

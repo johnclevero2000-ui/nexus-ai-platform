@@ -1,0 +1,199 @@
+package com.nexus.os
+
+import android.app.UiAutomation
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Log
+import android.webkit.WebView
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import com.nexus.os.code.CodeGo
+import com.nexus.os.code.CodeSection
+import com.nexus.os.code.CodeSettings
+import com.nexus.os.code.ConsoleLine
+import com.nexus.os.code.JsSandbox
+import com.nexus.os.code.Preview
+import com.nexus.os.core.code.AssistKind
+import com.nexus.os.core.code.BotChannel
+import com.nexus.os.core.code.BotFeature
+import com.nexus.os.core.code.BotSpec
+import com.nexus.os.core.code.Bots
+import com.nexus.os.core.code.CodeException
+import com.nexus.os.core.code.CodeMode
+import com.nexus.os.core.code.CssTheme
+import com.nexus.os.core.code.Decision
+import com.nexus.os.core.code.HtmlDoc
+import com.nexus.os.core.code.ProjectKind
+import com.nexus.os.core.code.Site
+import com.nexus.os.core.code.TaskCodec
+import com.nexus.os.core.code.TaskState
+import com.nexus.os.core.code.TaskStatus
+import com.nexus.os.core.code.Templates
+import com.nexus.os.data.CodeProject
+import com.nexus.os.ui.shrink
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.FixMethodOrder
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+
+/** NEXUS Studio en un Android de verdad: páginas, bots y ayuda por partes. La IA es siempre simulada; no hay cuentas de Telegram ni WhatsApp. */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class StudioDeviceTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val graph get() = context.graph
+    private val dao get() = graph.codeDao
+    private val code get() = graph.code
+    private val projects get() = graph.projects
+    private val provider = TestApp.provider
+    private lateinit var device: UiDevice
+    private val answers = ArrayDeque<String>()
+
+    private fun shell(c: String) = device.executeShellCommand(c)
+    private fun log(t: String) = Log.i("NEXUS-TEST", "STUDIO $t")
+    private fun fresh() { instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).clearCache() }
+    private fun shot(name: String) { Thread.sleep(900); fresh(); shell("screencap -p /sdcard/nexus-shots/$name.png") }
+    private fun look(s: BySelector): UiObject2? { fresh(); return device.findObject(s) }
+    private fun seen(s: BySelector, ms: Long = 12_000): UiObject2? { val end = System.currentTimeMillis() + ms; while (true) { look(s)?.let { return it }; if (System.currentTimeMillis() > end) return null; Thread.sleep(150) } }
+    private fun lost(why: String): Nothing { runCatching { shot("fallo-y") }; fresh(); log("EN PANTALLA: " + runCatching { device.findObjects(By.textContains("")).mapNotNull { it.text }.filter { it.isNotBlank() }.joinToString(" | ") }.getOrNull()); throw AssertionError(why) }
+    private fun find(s: BySelector, what: String, ms: Long = 15_000) = seen(s, ms) ?: lost("No apareció $what")
+    private fun find(t: String, ms: Long = 15_000) = find(By.text(t), "«$t»", ms)
+    private fun tap(s: BySelector, what: String) { for (i in 1..5) try { return find(s, what).click() } catch (e: androidx.test.uiautomator.StaleObjectException) { Thread.sleep(250) }; lost("$what no se dejó pulsar") }
+    private fun press(t: String) = tap(By.text(t), "«$t»")
+    private fun seek(s: BySelector, what: String): UiObject2 {
+        seen(s, 1_200); val x = device.displayWidth / 2; val h = device.displayHeight
+        for (i in 1..40) { try { look(s)?.let { if (it.visibleBounds.height() > 5 && it.visibleBounds.centerY() < h * 0.84) { Thread.sleep(250); return look(s) ?: return@let } } } catch (e: androidx.test.uiautomator.StaleObjectException) { continue }
+            val from = android.graphics.Point(x, h * (if (i <= 22) 74 else 42) / 100); val to = android.graphics.Point(x, h * (if (i <= 22) 42 else 74) / 100); device.swipe(arrayOf(from, to, to), 24); Thread.sleep(250) }
+        lost("No encontré $what al bajar") }
+    private fun open(go: CodeGo) { shell("am start -W -n com.nexus.os/.MainActivity"); graph.codeGo.value = go; runBlocking { withTimeout(20_000) { graph.codeGo.first { it == null } } }; Thread.sleep(900) }
+    private fun hide() { Thread.sleep(700); if ("mInputShown=true" in shell("dumpsys input_method")) { device.pressBack(); Thread.sleep(700) } }
+    private fun field(label: String): UiObject2 = find(By.clazz("android.widget.EditText").hasDescendant(By.text(label)), "el campo «$label»")
+    private fun until(what: String, ms: Long = 12_000, ok: () -> Boolean) { val end = System.currentTimeMillis() + ms; while (!ok()) { if (System.currentTimeMillis() > end) lost(what); Thread.sleep(120) } }
+    private fun text(p: CodeProject, path: String) = projects.of(p.id).workspace.text(path)
+    private suspend fun put(p: CodeProject, vararg files: Pair<String, String>) { files.forEach { (a, b) -> projects.save(p, a, b) } }
+    private suspend fun js(w: WebView, s: String): String { val d = CompletableDeferred<String>(); withContext(Dispatchers.Main) { w.evaluateJavascript(s) { d.complete(it) } }; return withTimeout(10_000) { d.await() } }
+    private suspend fun agent(p: CodeProject, goal: String): TaskState = withTimeout(150_000) { val id = code.start(p, goal, CodeMode.AGENT); while (true) { code.pending.value?.let { code.answer(Decision(true)) }; val s = TaskCodec.decode(dao.task(id)!!.json)!!; if (s.finished && !code.live.value.running) return@withTimeout s; delay(60) }; error("") }
+    private fun call(tool: String, vararg a: Pair<String, Any>) = JSONObject().put("tool", tool).apply { a.forEach { (k, v) -> put(k, v) } }
+    private fun act(vararg x: JSONObject) = JSONObject().put("actions", JSONArray(x.toList())).toString()
+    private val done = """{"done":{"summary":"Listo"}}"""
+
+    @Before fun setUp() {
+        Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES; instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES); device = UiDevice.getInstance(instrumentation)
+        shell("mkdir -p /sdcard/nexus-shots"); shell("pm grant com.nexus.os android.permission.POST_NOTIFICATIONS"); graph.secrets.setApiKey("ou-clave-de-prueba-123456"); provider.status = 200; provider.chats.clear(); answers.clear(); provider.answer = { answers.removeFirstOrNull() ?: error("consulta de más a la IA") }
+        code.cancel(); graph.codeSettings.update { CodeSettings(isolatedSince = it.isolatedSince) }; context.getSharedPreferences("bots", 0).edit().clear().commit(); runBlocking { dao.allProjects().forEach { projects.delete(it) } }
+    }
+    @After fun tearDown() { code.cancel(); provider.status = 200; provider.answer = { "{}" }; graph.codeSettings.update { CodeSettings(isolatedSince = it.isolatedSince) }; shell("wm density reset"); shell("settings put system font_scale 1.0") }
+
+    /** Crear un catálogo sin saldo y cambiarlo tocándolo. */
+    @Test fun y01_catalogoConElDedo(): Unit = runBlocking {
+        open(CodeGo(CodeSection.PROJECTS)); press("Crear proyecto"); find("CREAR PROYECTO"); field("Nombre").text = "Avefénix"; hide(); shot("y01-crear"); press("Crear"); find(By.textContains("Toca un texto"), "el editor visual", 20_000); val p = dao.allProjects().single(); assertEquals("CATALOG", p.kind); assertTrue("S/ 18.00" in text(p, "index.html"))
+        tap(By.text("Café tostado"), "el producto en la página"); find("En: Producto"); find("Título"); shot("y01-elegido"); press("En: Producto"); find("Cambiar foto"); find(By.clazz("android.widget.EditText").text("S/ 18.00"), "el precio").text = "S/ 20.50"; hide(); seek(By.text("Guardar"), "Guardar").click(); until("no se guardó el precio") { "S/ 20.50" in text(p, "index.html") }; assertFalse("S/ 18.00" in text(p, "index.html")); shot("y01-precio")
+        // Duplicar, mover, quitar y deshacer: el archivo vuelve a ser el mismo.
+        val before = text(p, "index.html"); fun count() = HtmlDoc(text(p, "index.html")).all.count { "producto" in it.classes }; tap(By.desc("Duplicar"), "Duplicar"); until("no se duplicó") { count() == 7 }; tap(By.desc("Mover después"), "Mover"); until("no se movió") { text(p, "index.html").let { it.indexOf("Miel de abeja") < it.lastIndexOf("Café tostado") } }; Thread.sleep(600); tap(By.desc("Quitar"), "Quitar"); find("Quitar producto"); device.findObjects(By.text("Quitar")).last().click(); until("no se quitó") { count() == 6 }
+        repeat(3) { Thread.sleep(500); val now = text(p, "index.html"); seek(By.text("Deshacer"), "Deshacer").click(); until("no se deshizo") { text(p, "index.html") != now } }; assertEquals("deshacer devuelve el archivo exacto", before, text(p, "index.html"))
+        press("Colores y letra"); press("Crema y vino"); until("no cambió el color") { CssTheme.read(text(p, "estilo.css")).first { it.name == "acento" }.value == "#8a1c2b" }; Thread.sleep(1_200); shot("y01-colores")
+        press("Añadir sección"); press("Galería"); until("no se añadió la galería") { "data-bloque=\"galeria\"" in text(p, "index.html") }; assertTrue(projects.of(p.id).workspace.exists("img/galeria-1.svg")); find("Sección").let { }; Thread.sleep(800); shot("y01-galeria"); device.pressBack()
+        tap(By.desc("Diseño de index.html"), "la página").let { }; if (look(By.desc("Cerrar")) != null) tap(By.desc("Cerrar"), "Cerrar")
+        find("WhatsApp y moneda").click(); field("WhatsApp del negocio").text = "51987654321"; hide(); press("Guardar"); until("no se guardó el número") { "data-whatsapp=\"51987654321\"" in text(p, "index.html") }
+        // Y la página sigue funcionando, con su pedido.
+        press("Ver página"); tap(By.text("Agregar"), "Agregar"); find(By.textContains("20.50"), "el total con el precio nuevo"); press("Ver pedido"); press("Pedir por WhatsApp"); find("Abrir WhatsApp"); assertNotNull(seen(By.textContains("1 × Café tostado"))); shot("y01-pedido"); press("Cancelar"); assertTrue("todo sin IA", provider.chats.isEmpty())
+        projects.activate(p.id); assertEquals("se conserva al reabrir", "51987654321", HtmlDoc(text(p, "index.html")).body!!.attr("data-whatsapp"))
+    }
+
+    /** El proyecto de la captura: plantilla antigua, con contador. Se cambia por un catálogo y se puede volver atrás. */
+    @Test fun y02_paginaAntiguaYFotos(): Unit = runBlocking {
+        val p = projects.create(ProjectKind.BLANK, "avefenix"); val old = "<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>avefenix</title>\n  <link rel=\"stylesheet\" href=\"estilo.css\">\n</head>\n<body>\n  <main>\n    <h1>avefenix</h1>\n    <p>Pulsaste <strong id=\"veces\">0</strong> veces.</p>\n    <button id=\"boton\">Púlsame</button>\n  </main>\n  <script src=\"app.js\"></script>\n</body>\n</html>\n"
+        put(p, "index.html" to old, "estilo.css" to ":root {\n  --fondo: #0b1020;\n  --tarjeta: #151d35;\n  --texto: #eaf1ff;\n  --acento: #1fe5d0;\n}\n\nbody {\n  background: var(--fondo);\n  color: var(--texto);\n}\n", "app.js" to "document.getElementById('boton').textContent = 'JS';\n")
+        open(CodeGo(CodeSection.DESIGN, file = "index.html")); find("Púlsame"); assertNull("al diseñar no corre su código", look(By.text("JS"))); shot("y02-antigua"); press("Añadir sección"); press("Catálogo con carrito"); until("no se añadió") { "data-bloque=\"catalogo\"" in text(p, "index.html") }; assertTrue("Púlsame" in text(p, "index.html")); Thread.sleep(1_500); shot("y02-seccion"); if (look(By.desc("Cerrar")) != null) tap(By.desc("Cerrar"), "Cerrar")
+        val mixed = text(p, "index.html"); seek(By.text("Añadir sección"), "la barra"); val bar = find("Añadir sección").visibleBounds; device.swipe(device.displayWidth - 40, bar.centerY(), 40, bar.centerY(), 20); device.swipe(device.displayWidth - 40, bar.centerY(), 40, bar.centerY(), 20); press("Usar plantilla"); press("Tienda o catálogo"); find(By.textContains("Se reemplaza lo que hay ahora en"), "el aviso"); shot("y02-plantilla"); press("Usar plantilla"); until("no se cambió") { "Púlsame" !in text(p, "index.html") }; assertTrue("sigue su archivo", "JS" in text(p, "app.js")); val point = dao.pointsNow(p.id).first(); projects.restore(p, point.id); assertEquals(mixed, text(p, "index.html"))
+        // Una foto de la cámara se reduce y pierde los datos de ubicación.
+        val f = File(context.cacheDir, "foto.jpg"); Bitmap.createBitmap(4000, 3000, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFAA3300.toInt()); setHasAlpha(false) }.let { b -> f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) } }; android.media.ExifInterface(f.path).apply { setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "17/1,11/1,0/1"); setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "S"); setAttribute(android.media.ExifInterface.TAG_MAKE, "MiCamara"); saveAttributes() }; assertTrue("MiCamara" in f.readBytes().decodeToString())
+        val (bytes, ext) = shrink(context, Uri.fromFile(f)); assertEquals("jpg", ext); val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size); assertEquals(1280, b.width); assertEquals(960, b.height); assertFalse("MiCamara" in bytes.decodeToString()); log("foto: ${f.length()} → ${bytes.size} bytes")
+    }
+
+    /** Lo que se diseña no ejecuta nada, y un proyecto no ve lo que guardó otro. */
+    @Test fun y03_aislamiento(): Unit = runBlocking {
+        val a = projects.create(ProjectKind.CATALOG, "Uno"); val b = projects.create(ProjectKind.CATALOG, "Dos"); assertTrue(projects.host(a) != projects.host(b)); assertEquals("los de antes conservan su dirección", Preview.HOST, projects.host(a.copy(createdAt = 1))); assertTrue("salvo los de fuera", projects.host(a.copy(createdAt = 1, external = true)) != Preview.HOST)
+        suspend fun page(p: CodeProject, nonce: String? = null, files: (String) -> ByteArray? = Preview.files(projects.of(p.id).workspace), out: MutableList<ConsoleLine> = ArrayList()): WebView { val ready = CompletableDeferred<Unit>(); val w = withContext(Dispatchers.Main) { Preview.create(context, files, { false }, { out += it }, host = projects.host(p), nonce = nonce, finished = { ready.complete(Unit) }).apply { loadUrl(Preview.url("index.html", projects.host(p))) } }; withTimeout(20_000) { ready.await() }; delay(600); return w }
+        val wa = page(a); js(wa, "localStorage.setItem('secreto','de uno')"); val wb = page(b); assertEquals("null", js(wb, "localStorage.getItem('secreto')")); assertEquals("\"de uno\"", js(page(a), "localStorage.getItem('secreto')"))
+        put(a, ".env" to "CLAVE=x", "evil.js" to "console.log('CORRE archivo')", "index.html" to "<!DOCTYPE html><html><head><title>x</title></head><body onload=\"console.log('CORRE onload')\"><h1 onclick=\"console.log('CORRE clic')\">Hola</h1><img src=\"no.png\" onerror=\"console.log('CORRE error')\"><script>console.log('CORRE dentro')</script><script src=\"evil.js\"></script><script nonce=\"adivinado\">console.log('CORRE nonce')</script><a href=\"javascript:console.log('CORRE enlace')\">e</a><iframe src=\"https://ejemplo.com\"></iframe></body></html>")
+        val lines = CopyOnWriteArrayList<ConsoleLine>(); val disk = Preview.files(projects.of(a.id).workspace); val w = page(a, "marca123", { f -> if (f == "index.html") ("<!DOCTYPE html><script nonce=\"marca123\">console.log('NEXUS sí')</script>".toByteArray() + disk(f)!!) else disk(f) }, lines); js(w, "document.querySelector('h1').click();document.querySelector('a').click();1"); delay(800); log("diseño aislado: ${lines.map { it.text.take(80) }}"); assertTrue(lines.any { it.text == "NEXUS sí" }); assertTrue("nada del proyecto se ejecuta", lines.none { it.text.startsWith("CORRE") }); assertEquals("\"Hola\"", js(w, "document.querySelector('h1').textContent"))
+        for (x in listOf(wa, wb, w)) withContext(Dispatchers.Main) { x.destroy() }; val host = projects.host(b); projects.delete(b); delay(500); log("dirección borrada: $host")
+    }
+
+    /** Los tres canales con todas sus funciones, sin Node, sin red y sin cuentas. */
+    @Test fun y04_botsEnElSimulador(): Unit = runBlocking {
+        for (c in BotChannel.entries) { val s = BotSpec("Café ${c.label}", c, features = BotFeature.entries.filter { it.blocked(c) == null }.toSet()); val p = code.createBot(s); val t = code.tests(p); log("${c.label}: ${t.passed} bien, ${t.failed} mal, ${t.seconds} s. ${t.title}"); assertEquals(t.detail, true, t.ok); assertTrue((t.passed ?: 0) >= 10); assertEquals(s, code.botSpec(p)) }
+        val s = BotSpec("Tienda", features = setOf(BotFeature.CATALOG, BotFeature.REMINDERS, BotFeature.MODERATION, BotFeature.AI)); val p = code.createBot(s); val w = projects.of(p.id).workspace; val at = 1_798_800_000_000
+        val r = code.sandbox.simulate(w, listOf(JsSandbox.BotSay("/inicio", at), JsSandbox.BotSay("/recordar 30 m pagar la luz", at + 1), JsSandbox.BotSay("", at + 3_600_000, clock = true), JsSandbox.BotSay("mira www.ejemplo.com", at + 3_600_001, group = true), JsSandbox.BotSay("¿Me conviene comprar hoy?", at + 3_600_002), JsSandbox.BotSay("/estado", at + 3_600_003, admin = true))).getOrThrow(); log("conversación: $r")
+        assertTrue(r[0].single().contains("Tienda")); assertTrue("30 min" in r[1].single()); assertEquals(listOf("⏰ pagar la luz"), r[2]); assertTrue(r[3][0].startsWith("🗑")); assertTrue("Aquí respondería la IA" in r[4].last()); assertTrue("Mensajes atendidos" in r[5].single()); assertTrue("ni una consulta", provider.chats.isEmpty())
+        // Un error se cuenta con su archivo, y al arreglarlo la misma conversación sigue.
+        val good = text(p, "src/personalizada.js"); put(p, "src/personalizada.js" to good.replace("return null;", "return m.noExiste.length;")); val e = code.sandbox.simulate(w, listOf(JsSandbox.BotSay("hola", at))).exceptionOrNull()!!.message!!; log("error: $e"); assertTrue("personalizada.js" in e); put(p, "src/personalizada.js" to good); assertTrue(code.sandbox.simulate(w, listOf(JsSandbox.BotSay("hola", at))).isSuccess)
+        put(p, "src/personalizada.js" to "while (true) {}\n"); val t0 = System.currentTimeMillis(); assertTrue(code.sandbox.simulate(w, listOf(JsSandbox.BotSay("hola", at))).isFailure); assertTrue(System.currentTimeMillis() - t0 < 25_000); put(p, "src/personalizada.js" to good); assertTrue(code.sandbox.simulate(w, listOf(JsSandbox.BotSay("hola", at))).isSuccess)
+        // Reconfigurar respeta lo editado.
+        put(p, "src/nucleo.js" to text(p, "src/nucleo.js") + "// mío\n"); val u = code.botUpdate(p, s.copy(features = setOf(BotFeature.NOTES), welcome = "Buenas")); assertEquals(listOf("src/nucleo.js"), u.kept); projects.apply(p, u.changes, "x"); assertTrue("// mío" in text(p, "src/nucleo.js")); assertTrue(w.exists("src/comandos/nota.js") && !w.exists("src/comandos/catalogo.js")); assertEquals(true, code.tests(p).ok)
+    }
+
+    /** El asistente completo con el dedo, hasta hablar con el bot. */
+    @Test fun y05_crearUnBotEnPantalla(): Unit = runBlocking {
+        open(CodeGo(CodeSection.BOTS, goal = "crea un bot de Telegram para vender en mi tienda")); find(By.textContains("Paso 1 de 4"), "el asistente"); shot("y05-canal"); field("Nombre del bot").text = "Ayudante"; hide(); seek(By.text("Siguiente"), "Siguiente").click(); find(By.textContains("Paso 2"), "el paso 2"); shot("y05-funciones"); seek(By.text("Siguiente"), "Siguiente").click(); find(By.textContains("Paso 3"), "el paso 3"); shot("y05-textos")
+        // Girar o salir no pierde el borrador.
+        open(CodeGo(CodeSection.HOME)); open(CodeGo(CodeSection.BOTS)); press("Seguir con el borrador"); repeat(3) { seek(By.text("Siguiente"), "Siguiente").click(); Thread.sleep(500) }; find(By.textContains("Paso 4"), "el resumen"); find("Ayudante"); shot("y05-resumen"); seek(By.text("Crear bot"), "Crear bot").click(); find("Simular", 25_000); val p = dao.allProjects().single(); assertNotNull(look(By.text("Pruebas pendientes"))); assertTrue(projects.of(p.id).workspace.exists("datos/catalogo.json")); shot("y05-panel")
+        press("Probar"); find(By.textContains("Verificado en simulador"), "el resultado", 40_000); assertNotNull("no presume de la cuenta real", look(By.textContains("sin comprobar"))); press("Simular"); press("/catalogo"); find(By.textContains("Producto de ejemplo"), "la respuesta", 20_000); find(By.clazz("android.widget.EditText"), "el cuadro").text = "¿A qué hora abren?"; tap(By.desc("Enviar al bot"), "Enviar"); find(By.textContains("de lunes a sábado"), "la respuesta fija", 20_000); hide(); shot("y05-simulador"); assertTrue(provider.chats.isEmpty())
+        press("Cerrar"); press("Configurar"); find(By.textContains("Paso 1 de 4"), "configurar"); field("Nombre del bot"); seek(By.text("Siguiente"), "Siguiente").click(); Thread.sleep(500); tap(By.text("Notas por chat"), "Notas"); seek(By.text("Siguiente"), "Siguiente").click(); Thread.sleep(500); seek(By.text("Siguiente"), "Siguiente").click(); Thread.sleep(500); seek(By.text("Ver cambios"), "Ver cambios").click(); find("Cambios en el bot"); shot("y05-cambios"); press("Aplicar"); until("no se añadió") { projects.of(p.id).workspace.exists("src/comandos/nota.js") }; find(By.textContains("vuelve a probarlo"), "el aviso de que cambió")
+    }
+
+    /** Pedir un cambio sobre un trozo: una consulta, la diferencia delante y deshacer. */
+    @Test fun y06_iaSobreUnTrozo(): Unit = runBlocking {
+        val p = projects.create(ProjectKind.NODE, "Cuentas"); val src = "const a = 1;\n\nfunction suma(x, y) {\n  return x - y;\n}\n\nmodule.exports = { suma };\n"; put(p, "suma.js" to src); val fixed = JSONObject().put("code", "function suma(x, y) {\n  return x + y;\n}").put("note", "El signo estaba mal").toString()
+        open(CodeGo(CodeSection.EDITOR, file = "suma.js", line = 4)); Thread.sleep(1_200); answers += fixed; tap(By.desc("Pedir a la IA"), "el botón"); find(By.textContains("líneas 3 a 5"), "la función entera"); press("Corregir"); find(By.textContains("Hasta US$"), "el coste", 20_000); shot("y06-pedir"); press("Pedir"); find("El signo estaba mal"); shot("y06-propuesta"); assertEquals("aún no cambia nada", src, text(p, "suma.js")); press("Aplicar"); find(By.textContains("Aplicado en el editor"), "aplicado"); assertEquals("ni al aplicar, hasta guardar", src, text(p, "suma.js")); tap(By.desc("Guardar"), "Guardar"); until("no se guardó") { text(p, "suma.js") == src.replace("x - y", "x + y") }
+        tap(By.desc("Deshacer"), "Deshacer"); Thread.sleep(400); tap(By.desc("Guardar"), "Guardar"); until("deshacer no volvió") { text(p, "suma.js") == src }; assertEquals(1, provider.chats.size); assertTrue("function suma" in provider.chats[0] && "module.exports" in provider.chats[0])
+        // Explicar no cambia nada; protegido no se envía; sin formato no se aplica.
+        answers += "Suma dos números."; val x = code.assist(p, AssistKind.EXPLAIN, "", "suma.js", src, 0, src.length); assertEquals("", x.code); assertEquals("Suma dos números.", x.note); projects.lock(p.id, "suma.js", true); suspend fun no(k: AssistKind = AssistKind.FIX) = try { code.assist(p, k, "", "suma.js", src, 0, src.length); "" } catch (e: CodeException) { e.message!! }; assertTrue("Protegiste" in no()); assertEquals(2, provider.chats.size)
+        answers += listOf(act(call("create_file", "path" to "suma.js", "content" to "x\n"), call("create_file", "path" to "otro.js", "content" to "const b = 2;\n")), done); val s = agent(p, "cambia suma.js"); assertEquals(setOf("otro.js"), s.changed); assertEquals(src, text(p, "suma.js")); assertTrue(s.steps.any { !it.ok && "protegiste" in it.evidence }); projects.lock(p.id, "suma.js", false); answers += "no sé"; assertTrue("formato" in no()); assertEquals(src, text(p, "suma.js"))
+        graph.codeSettings.update { it.copy(taskUsd = 0.0000001) }; val n = provider.chats.size; assertTrue("límite" in no()); assertEquals("sin cobrar", n, provider.chats.size)
+    }
+
+    /** El agente sabe si es una página o un bot, y lo prueba al terminar. */
+    @Test fun y07_elAgenteConGuia(): Unit = runBlocking {
+        val p = code.createBot(BotSpec("Envíos", custom = "di el precio del envío", sample = "envío a Ilo", expected = "S/ 12")); val good = "'use strict';\nconst { limpio } = require('./texto.js');\n\nasync function responder(m, contexto) {\n  return limpio(m.texto) === 'envio a ilo' ? 'El envío cuesta S/ 12.' : null;\n}\n\nmodule.exports = { responder };\n"
+        assertEquals("la prueba de tu ejemplo falla antes de programarla", false, code.tests(p).ok); answers += listOf(act(call("read_file", "path" to "src/personalizada.js")), act(call("create_file", "path" to "src/personalizada.js", "content" to good.replace("S/ 12", "S/ 21"))), done, act(call("propose_patch", "path" to "src/personalizada.js", "edits" to JSONArray(listOf(JSONObject().put("find", "S/ 21").put("replace", "S/ 12"))))), done)
+        val s = agent(p, Bots.goal(code.botSpec(p)!!)); log("bot con función propia: ${s.status}, ${s.steps.map { it.action + "=" + it.ok }}, ${s.pending}"); assertEquals(s.problem, TaskStatus.DONE, s.status); assertEquals(listOf(false, true), s.steps.filter { it.action == "Pruebas en el teléfono" }.map { it.ok }); assertTrue(s.pending.any { "Falta probarlo con tu cuenta" in it }); assertTrue("src/personalizada.js" in provider.chats[0] && "bot de mensajería" in provider.chats[0]); assertEquals(true, code.tests(p).ok)
+        provider.chats.clear(); val q = projects.create(ProjectKind.CATALOG, "Web"); answers += listOf(act(call("create_file", "path" to "nota.html", "content" to "<!DOCTYPE html><h1>x</h1>\n")), done); agent(q, "añade nota.html con un saludo para mis clientes de Ilo"); assertTrue("360 px" in provider.chats[0] && "S/" in provider.chats[0])
+        // Petición corta: se pregunta antes de gastar.
+        provider.chats.clear(); projects.activate(q.id); open(CodeGo(CodeSection.AGENT, goal = "quiero que muestre un catalogo de productos", mode = CodeMode.AGENT)); seek(By.text("Ejecutar"), "Ejecutar").click(); find("Cuéntame un poco más"); shot("y07-preguntas"); assertTrue(provider.chats.isEmpty()); field("De qué trata").text = "Ropa deportiva"; hide(); answers += listOf(act(call("create_file", "path" to "otra.html", "content" to "<!DOCTYPE html><h1>y</h1>\n")), done); press("Ejecutar con esto"); withTimeout(60_000) { while (provider.chats.size < 2 || code.live.value.running) { code.pending.value?.let { code.answer(Decision(true)) }; delay(80) } }; assertTrue("De qué trata: Ropa deportiva" in provider.chats[0])
+    }
+
+    /** Anchos y letra: nada importante fuera de la pantalla. */
+    @Test fun y08_pantallasPequenas(): Unit = runBlocking {
+        val p = projects.create(ProjectKind.CATALOG, "Tienda"); val b = code.createBot(BotSpec("Bot"))
+        for ((w, font) in listOf(320 to 1.0f, 320 to 2.0f, 360 to 1.3f, 430 to 1.0f)) { val at = "$w dp, letra $font"; val tag = "$w-${(font * 100).toInt()}"; shell("wm density ${1080 * 160 / w}"); shell("settings put system font_scale $font"); Thread.sleep(1_800); fun inside(t: String) { val r = seek(By.text(t), "$t en $at").visibleBounds; assertTrue("$at: $t entero", r.left >= 0 && r.right <= device.displayWidth && r.height() > 10) }
+            projects.activate(p.id); open(CodeGo(CodeSection.HOME)); inside("Diseñar"); inside("Ver página"); open(CodeGo(CodeSection.DESIGN, file = "index.html")); inside("Añadir sección"); find(By.text("Tienda").clazz("android.widget.TextView"), "la página en $at", 20_000); val title = device.findObjects(By.text("Tienda")).maxBy { it.visibleBounds.height() }; title.click(); find(By.desc("Quitar"), "el panel en $at"); val page = find(By.desc("Diseño de index.html"), "la página").visibleBounds; assertTrue("$at: la página sigue a la vista, ${page.height()}", page.height() > device.displayHeight / 8); shot("y08-$tag-diseno"); tap(By.desc("Cerrar"), "Cerrar")
+            projects.activate(b.id); open(CodeGo(CodeSection.BOTS)); inside("Simular"); inside("Configurar"); shot("y08-$tag-bots"); inside("Ponerlo en marcha en Termux") }
+        assertEquals(2, dao.allProjects().size); assertTrue(Templates.pages.size == 4); assertNotNull(Site("x"))
+    }
+}
