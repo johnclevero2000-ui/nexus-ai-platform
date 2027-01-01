@@ -24,9 +24,17 @@ object MemoryExtractor {
         if ('?' in message || Redactor.hasSecret(message)) return emptyList()
         val folded = message.fold()
         return RULES.mapNotNull { (key, rule) ->
-            rule.find(folded)?.let { Fact(key, LocalCommandParser.original(message, it.value.trim())) }
+            rule.findAll(folded).firstOrNull { said(folded, it, key) }?.let { Fact(key, LocalCommandParser.original(message, it.value.trim())) }
         }
     }
+
+    /** «Ya no vivo en Lima» dice lo contrario, y en «tengo un trabajo en grupo» la palabra no es un verbo. */
+    private fun said(text: String, m: MatchResult, key: String): Boolean {
+        val last = text.take(m.range.first).split(Regex("[^a-z]+")).lastOrNull { it.isNotEmpty() } ?: return true
+        return last !in NOT && (key != "trabajo" || last !in NOUN)
+    }
+    private val NOT = setOf("no", "nunca", "tampoco", "si", "cuando")
+    private val NOUN = setOf("el", "un", "mi", "tu", "su", "este", "ese", "del", "al", "de", "otro", "buen", "mucho", "nuevo", "hay", "busco", "necesito", "quiero", "sin", "con", "por", "para", "tengo")
 
     fun key(text: String): String? = RULES.firstOrNull { it.second.containsMatchIn(text.fold()) }?.first
 

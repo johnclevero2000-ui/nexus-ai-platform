@@ -197,6 +197,8 @@ class PlanningTest {
         assertEquals("Me llamo John", MemoryExtractor.extract("Hola. Me llamo John y quiero ayuda").single().text)
         assertEquals("vivo en Moquegua", MemoryExtractor.extract("yo vivo en Moquegua.").single().text)
         assertEquals("Soy alérgico a la penicilina", MemoryExtractor.extract("Soy alérgico a la penicilina").single().text)
+        for (s in listOf("ya no vivo en Lima", "no me llamo Juan", "tengo un trabajo en grupo para mañana", "el trabajo de mi hermano es duro", "no soy alérgico al polvo")) assertTrue(s, MemoryExtractor.extract(s).isEmpty())
+        assertEquals("Trabajo en una mina", MemoryExtractor.extract("Trabajo en una mina").single().text); assertEquals("vivo en Ilo", MemoryExtractor.extract("ya no vivo en Lima, ahora vivo en Ilo").single().text)
         for (s in listOf("¿vivo en Moquegua?", "cuéntame un chiste", "mi clave es 1234 y vivo en Ilo")) assertTrue(s, MemoryExtractor.extract(s).isEmpty())
         val old = listOf("vivo en Tacna", "soy alérgico al polvo", "Me llamo John")
         assertEquals("lo nuevo sustituye", listOf(0), MemoryExtractor.replaced("vivo en Moquegua", old))
