@@ -148,11 +148,11 @@ class CodeEngine(
         override suspend fun mkdir(path: String) = projects.newFolder(project, path)
         override suspend fun save(s: TaskState) { store(taskId, s); _live.value = _live.value.copy(status = s.status, costUsd = s.costUsd, steps = s.steps.size); if (!s.finished) keepAlive(true) }
         /** La página se abre sola solo si el proyecto es tuyo: el código traído de fuera espera a que pulses «Ver página». */
-        override suspend fun look(changed: Set<String>): Look? = if (project.external || project.self) null else try {
-            if (changed.any { Paths.ext(it) in setOf("js", "json") } && withContext(Dispatchers.IO) { Bots.simulable(w.files().map { it.path }) }) return@look botTests(project)
+        override suspend fun look(changed: Set<String>): Look? { if (project.external || project.self) return null; return try {
+            if (changed.any { Paths.ext(it) in setOf("js", "json") } && withContext(Dispatchers.IO) { Bots.simulable(w.files().map { it.path }) }) return botTests(project)
             val page = withContext(Dispatchers.IO) { WebPages.of(w.files().map { it.path }, changed)?.takeUnless { WebPages.needsBuild(w.textOrNull(it).orEmpty()) } }
             page?.let { sandbox.look(it, w, sandbox.picture(taskId)) }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Vista previa", e); null }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Vista previa", e); null } }
         override suspend fun execute(c: Call, state: TaskState): Outcome { dao.project(project.id)?.let { project = it }; return tool(project, c) }
     }
     private val plain = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
