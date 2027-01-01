@@ -39,6 +39,7 @@ class CommandExecutor(
     private val device: DeviceControls,
     private val dao: NexusDao,
     private val reminders: Reminders,
+    private val routines: com.nexus.os.automation.Routines,
     private val speaker: Speaker,
     private val screen: ScreenReader,
     private val pages: PageReader,
@@ -72,9 +73,17 @@ class CommandExecutor(
             is LocalCommand.WebSearch -> launch("Buscando «${c.query}».") { device.search(c.query, it) }
             is LocalCommand.Remind -> {
                 val r = reminders.add(c.text, c.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
-                ok("Te recordaré «${r.text}» ${whenText(c.at).trimEnd('.')}.")
+                ok("Te recordaré «${r.text}» ${whenText(c.at).trimEnd('.')}." + muted(com.nexus.os.Channels.REMINDERS))
             }
-            is LocalCommand.RemindWithoutTime -> fail("¿Cuándo te aviso? Dímelo completo, por ejemplo: «recuérdame ${c.text} mañana a las 8».")
+            is LocalCommand.RemindEvery -> {
+                val name = c.text.replaceFirstChar(Char::uppercase)
+                if (dao.allRoutines().any { it.name == name && it.minuteOfDay == c.minuteOfDay && it.days == c.days && it.enabled }) ok("Ya lo tenías programado: «$name», ${daysText(c.days)} a las ${c.first.format(clock).trimEnd('.')}.")
+                else { routines.save(com.nexus.os.data.Routine(name = name, minuteOfDay = c.minuteOfDay, days = c.days, commands = "avisa: ${c.text}"))
+                    ok("Te avisaré de «${c.text}» ${daysText(c.days)} a las ${c.first.format(clock).trimEnd('.')}. La próxima vez, ${whenText(c.first).trimEnd('.')}. Está en Rutinas, por si quieres cambiarlo. Con el teléfono en reposo, Android puede retrasarlo unos minutos." + muted(com.nexus.os.Channels.ROUTINES)) }
+            }
+            is LocalCommand.Notice -> ok(c.text)
+            is LocalCommand.Calculate -> ok(c.answer, speak = true)
+            is LocalCommand.RemindWithoutTime -> fail("¿A qué hora te aviso? Dímelo completo, por ejemplo: «recuérdame ${c.text} a las 8 de la mañana».")
             is LocalCommand.Remember -> when {
                 Redactor.hasSecret(c.fact) -> fail("Eso parece una contraseña, un código o un número de cuenta. No lo guardo en la memoria.")
                 else -> {
@@ -181,6 +190,10 @@ class CommandExecutor(
         else ok(list.joinToString("\n") { "• ${it.app}: " + listOf(it.title, it.text).filter(String::isNotBlank).joinToString(" — ") }, speak = true)
     }
 
+    private fun muted(channel: String) = if (reminders.visible(channel)) "" else "\n⚠ Los avisos de NEXUS están apagados en Android y no lo verás. Enciéndelos en Ajustes → Permisos."
+    private fun daysText(days: Int) = when (days) { 127 -> "todos los días"; 31 -> "de lunes a viernes"; 96 -> "los sábados y domingos"
+        else -> "cada " + com.nexus.os.automation.Routines.days(days).sortedBy { it.value }.map { it.getDisplayName(java.time.format.TextStyle.FULL, spanish) }.let { l -> if (l.size == 1) l[0] else l.dropLast(1).joinToString(", ") + " y " + l.last() } }
+
     private fun whenText(at: LocalDateTime): String {
         val today = LocalDateTime.now().toLocalDate()
         val hour = "a las " + at.format(clock)
@@ -193,7 +206,7 @@ class CommandExecutor(
 
     companion object {
         const val HELP = "Sin gastar tokens puedo: abrir aplicaciones, buscar en internet, cambiar el volumen, usar la linterna, crear recordatorios " +
-            "(«recuérdame llamar a mamá mañana a las 8»), guardar recuerdos («recuerda que…»), leer notificaciones, decir la hora o la batería, crear y leer notas («crea una nota que diga…»), bajar, " +
+            "(«recuérdame llamar a mamá el lunes a las 8», «recuérdame todos los días a las 9 tomar agua»), hacer cuentas («15 % de 230»), guardar recuerdos («recuerda que…»), leer notificaciones, decir la hora o la batería, crear y leer notas («crea una nota que diga…»), bajar, " +
             "subir, volver atrás, ir al inicio y hacer tareas claras de varios pasos («abre YouTube y busca huaynos»).\n\n" +
             "También entiendo «otra vez», «un poco más» y «simula…» para ver los pasos de una tarea sin hacerla.\n\n" +
             "Puedes enseñarme tareas con el botón ENSEÑAR y repetirlas sin gastar («ejecuta la habilidad…»).\n\n" +

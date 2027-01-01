@@ -121,7 +121,16 @@ class CodeEngine(
         override suspend fun ready() { paused.first { !it } }
         override suspend fun context(goal: String, budget: Int, focus: List<String>) = withContext(Dispatchers.IO) { ContextEngine(o.index, ::read).build(goal, budget, focus) }
         override fun read(path: String): String? = if (Exclusions.secret(path)) null else w.textOrNull(path)
-        private suspend fun purse(role: AgentRole, messages: List<ChatMessage>, max: Int) = settings.value.purse(model(role, com.nexus.os.core.ai.Tokens.estimate(messages) + max).id)
+        private suspend fun purse(role: AgentRole, messages: List<ChatMessage>, max: Int) = settings.value.purse(strong?.takeIf { role == AgentRole.CODER } ?: model(role, com.nexus.os.core.ai.Tokens.estimate(messages) + max).id)
+        /** Modelo mejor para lo que queda de esta tarea, si el económico se atascó. */
+        private var strong: String? = null
+        override suspend fun stronger(messages: List<ChatMessage>, maxTokens: Int, leftUsd: Double): String? {
+            val s = settings.value; if (s.profile !in setOf(ModelProfile.AUTO, ModelProfile.CODE) || s.models[s.profile] != null) return null
+            val need = com.nexus.os.core.ai.Tokens.estimate(messages) + maxTokens + 2_000
+            return try { val now = model(AgentRole.CODER, need); val m = model(need = need, profile = ModelProfile.REASONING).takeIf { it.id != now.id } ?: ModelProfiles.pick(catalog.current(), ModelProfile.REVIEW, need, s.verified, s.failed, now.id)?.takeIf { it.id != now.id } ?: return null
+                // Tiene que alcanzar al menos para dos consultas con él.
+                if (ai.estimate(messages, maxTokens, s.purse(m.id), Role.AGENT).worstUsd * 2 > leftUsd) null else { strong = m.id; com.nexus.os.core.ai.ModelNames.short(m.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        }
         override suspend fun worst(messages: List<ChatMessage>, maxTokens: Int, role: AgentRole) = ai.estimate(messages, maxTokens, purse(role, messages, maxTokens), Role.AGENT).worstUsd
         override suspend fun think(messages: List<ChatMessage>, maxTokens: Int, role: AgentRole): Thought {
             val purse = purse(role, messages, maxTokens); var wait = 2_000L; var tries = 0

@@ -24,14 +24,16 @@ class SecretStore(context: Context) {
 
     private fun read(name: String): String? {
         val stored = prefs.getString(name, null) ?: return null
-        return runCatching {
+        fun open() = runCatching {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORM)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV))
             cipher.doFinal(bytes, IV, bytes.size - IV).decodeToString()
-        }.getOrElse {
-            // Clave de cifrado perdida (restauración, cambio de bloqueo): el valor ya es irrecuperable.
-            prefs.edit { remove(name) }
+        }
+        // El almacén de claves de Android a veces falla por un instante: se prueba otra vez antes de rendirse.
+        return open().getOrNull() ?: open().getOrElse { e ->
+            // Solo se borra lo que ya es irrecuperable (restauración, cambio de bloqueo). Con cualquier otro fallo, la clave sigue ahí para la próxima.
+            if (e is javax.crypto.AEADBadTagException || e is android.security.keystore.KeyPermanentlyInvalidatedException || e is IllegalArgumentException) prefs.edit { remove(name) }
             null
         }
     }

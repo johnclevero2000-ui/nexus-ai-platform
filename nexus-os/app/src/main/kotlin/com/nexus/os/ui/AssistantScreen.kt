@@ -136,7 +136,8 @@ fun AssistantScreen(graph: AppGraph, onReport: (Long) -> Unit, onSettings: () ->
 
     val failed = messages.lastOrNull()?.takeIf { it.source == "error" && it.id != seen && !turn.busy }
     val pulse = Pulses.of(id, voice.error != null || failed != null, voice.listening, Pulses.Work(turn.busy, turn.chat), Pulses.Work(agent.running, agent.chat), agent.acting || agent.pausable)
-    val empty = messages.isEmpty() && !turn.busy
+    val mine = turn.busy && (turn.chat == null || turn.chat == id)
+    val empty = messages.isEmpty() && !mine
     LaunchedEffect(messages.size, turn.streaming.length / 40, agent.steps.size) {
         val n = list.layoutInfo.totalItemsCount
         if (n > 0) list.animateScrollToItem(n - 1)
@@ -146,7 +147,7 @@ fun AssistantScreen(graph: AppGraph, onReport: (Long) -> Unit, onSettings: () ->
         if (empty) Welcome(graph, pulse, level, Modifier.weight(1f), WindowInsets.isImeVisible, onSettings) { a -> when (a) { Start.RESEARCH -> onPage(Page.RESEARCH); Start.SCREEN -> { mode = Mode.TASK; runCatching { focus.requestFocus() } }; Start.ROUTINE -> onRoutine(); Start.CODE -> onCode() } }
         else LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(messages, key = { it.id }) { Box(Modifier.animateItem()) { Bubble(it, { ids -> graph.radarGo.value = com.nexus.os.RadarGo(ids) }, onReport) } }
-            if (turn.busy && turn.streaming.isNotEmpty()) item("turno") { Bubble(Message(0, 0, "assistant", turn.streaming, 0)) }
+            if (mine && turn.streaming.isNotEmpty()) item("turno") { Bubble(Message(0, 0, "assistant", turn.streaming, 0)) }
             if (agent.running) item("agente") {
                 NexusCard(highlight = true) {
                     Text(agent.task, fontWeight = FontWeight.Bold)

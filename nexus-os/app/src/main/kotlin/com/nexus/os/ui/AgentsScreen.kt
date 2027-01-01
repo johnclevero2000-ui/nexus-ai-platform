@@ -178,7 +178,7 @@ private fun displayName(c: android.content.Context, u: Uri): String = runCatchin
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowButtons(content: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+private fun FlowButtons(content: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
 @Composable
 private fun Who(f: AgentForm, plan: AgentPlan?, mode: Agents.Mode, choose: (String?) -> Unit, more: () -> Unit) {

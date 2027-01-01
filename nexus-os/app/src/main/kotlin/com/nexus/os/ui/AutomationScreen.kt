@@ -99,7 +99,7 @@ fun AutomationScreen(graph: AppGraph, create: Boolean, onCreated: () -> Unit, on
             }
         }
         item { SectionTitle("Recordatorios pendientes") }
-        if (reminders.isEmpty()) item { Hint("Créalos hablando: «recuérdame regar las plantas mañana a las 7».") }
+        if (reminders.isEmpty()) item { Hint("Créalos hablando: «recuérdame regar las plantas el lunes a las 7». Los que se repiten («todos los días a las 8») quedan en Rutinas.") }
         items(reminders, key = { "a${it.id}" }) { r ->
             NexusCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -75,7 +75,7 @@ class AgentRunner(
             val step = try {
                 ActionParser.parse(ask(task, screen))
             } catch (e: InvalidPlan) {
-                if (++invalid >= 2) return AgentResult.Stopped("El modelo no devolvió una acción válida: ${e.message}")
+                if (++invalid >= 3) return AgentResult.Stopped("El modelo no devolvió una acción válida: ${e.message}")
                 history += "ERROR: ${e.message}. Responde solo con el JSON indicado."
                 continue
             }
@@ -247,7 +247,7 @@ object AgentPrompt {
     val SYSTEM = """
         Controlas un teléfono Android para cumplir la TAREA del usuario, un paso cada vez.
         Responde SOLO con un objeto JSON:
-        {"plan":["etapa 1","etapa 2"],"stage":1,"thought":"motivo breve","action":"…","id":0,"text":"","submit":false,"direction":"down","expect":"texto que se verá si funciona","confidence":0.0}
+        {"plan":["etapa 1","etapa 2"],"stage":1,"thought":"motivo breve","action":"…","id":0,"text":"","submit":false,"direction":"down","expect":"texto que se verá si funciona","confidence":0.9}
         Acciones: tap(id) · type(id,text,submit) · scroll(direction) · open_app(text) · search(text) · open_url(text) · back · home · wait · done(text) · ask(text)
         Reglas:
         - Incluye "plan" solo en el primer paso o cuando cambies de estrategia: de 2 a 6 etapas. En los demás basta "stage".

@@ -43,7 +43,8 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
             put("app", "NEXUS OS"); put("version", 1); put("createdAt", System.currentTimeMillis())
             putJsonObject("settings") {
                 put("dailyUsd", s.dailyUsd); put("monthlyUsd", s.monthlyUsd); put("saver", s.saver); put("cacheEnabled", s.cacheEnabled); put("bubble", s.bubble)
-                put("speakReplies", s.speakReplies); put("autoMemory", s.autoMemory); put("agentMaxSteps", s.agentMaxSteps)
+                put("speakReplies", s.speakReplies); put("autoMemory", s.autoMemory); put("agentMaxSteps", s.agentMaxSteps); put("calm", s.calm); put("teachButton", s.teachButton)
+                putJsonArray("askWords") { s.askWords.forEach { add(JsonPrimitive(it)) } }; putJsonArray("askApps") { s.askApps.forEach { add(JsonPrimitive(it)) } }
                 putJsonArray("blockedPackages") { s.blockedPackages.forEach { add(JsonPrimitive(it)) } }
             }
             putJsonArray("memories") { memories.forEach { m -> addJsonObject { put("text", m.text); put("at", m.createdAt) } } }
@@ -79,8 +80,10 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
                     saver = o.flag("saver") ?: s.saver, cacheEnabled = o.flag("cacheEnabled") ?: s.cacheEnabled, bubble = o.flag("bubble") ?: s.bubble,
                     speakReplies = o.flag("speakReplies") ?: s.speakReplies, autoMemory = o.flag("autoMemory") ?: s.autoMemory,
                     agentMaxSteps = o.num("agentMaxSteps")?.toInt()?.coerceIn(5, 30) ?: s.agentMaxSteps,
+                    calm = o.flag("calm") ?: s.calm, teachButton = o.flag("teachButton") ?: s.teachButton,
+                    askWords = s.askWords + o.texts("askWords"), askApps = s.askApps + o.texts("askApps"),
                     // Las protecciones solo se suman: un archivo no puede desproteger una aplicación ni permitir enviar capturas.
-                    blockedPackages = s.blockedPackages + (o["blockedPackages"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                    blockedPackages = s.blockedPackages + o.texts("blockedPackages"),
                 )
             }
         }
@@ -107,7 +110,7 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
         val chats = dao.allConversations().map { it.title to it.updatedAt }.toSet()
         val restored = root.list("conversations").filter { (it.str("title").orEmpty() to (it.num("at") ?: 0)) !in chats }.onEach { o ->
             val id = dao.insert(Conversation(title = o.str("title").orEmpty(), updatedAt = o.num("at") ?: 0))
-            o.list("messages").forEach { m -> dao.insert(Message(conversationId = id, role = if (m.str("role") == "user") "user" else "assistant", text = m.str("text").orEmpty(), createdAt = m.num("at") ?: 0, source = m.str("source").orEmpty())) }
+            o.list("messages").forEach { m -> dao.insert(Message(conversationId = id, role = if (m.str("role") == "user") "user" else "assistant", text = m.str("text").orEmpty(), createdAt = m.num("at") ?: 0, source = linked(m.str("source").orEmpty()))) }
         }
         var experts = 0
         root.list("agents").forEach { o ->
@@ -120,6 +123,9 @@ class Backup(private val context: Context, private val dao: NexusDao, private va
         "Recuperado: ${memories.size} recuerdos, ${restored.size} conversaciones, ${added.size} rutinas, ${learned.size} habilidades (revísalas para poder usarlas) y ${alarms.size} recordatorios.${if (experts > 0) " Y $experts recuerdos de especialistas." else ""}$found"
     }
 
+    /** Un enlace a un informe o a un proyecto lleva su número en el otro teléfono: aquí abriría uno distinto. */
+    private fun linked(source: String) = if (source.startsWith(com.nexus.os.assistant.AssistantEngine.REPORT) || source.startsWith(com.nexus.os.assistant.AssistantEngine.RADAR)) "local" else source
+    private fun JsonObject.texts(k: String) = (this[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.longOrNull
     private fun JsonObject.flag(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull

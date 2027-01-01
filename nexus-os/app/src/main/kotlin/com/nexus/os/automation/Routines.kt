@@ -6,6 +6,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -17,6 +18,8 @@ import com.nexus.os.data.EventLog
 import com.nexus.os.data.NexusDao
 import com.nexus.os.data.Routine
 import com.nexus.os.graph
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDateTime
@@ -38,15 +41,21 @@ class Routines(private val context: Context, private val dao: NexusDao) {
 
     suspend fun delete(id: Long) { work.cancelUniqueWork(name(id)); dao.deleteRoutine(id) }
 
-    fun schedule(r: Routine) {
+    fun schedule(r: Routine) = enqueue(r, ExistingWorkPolicy.REPLACE)
+
+    private fun enqueue(r: Routine, policy: ExistingWorkPolicy) {
         val next = next(r, LocalDateTime.now())
         if (!r.enabled || next == null) { work.cancelUniqueWork(name(r.id)); return }
         val delay = Duration.between(LocalDateTime.now(), next).toMillis().coerceAtLeast(0)
-        work.enqueueUniqueWork(
-            name(r.id), ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<RoutineWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS).setInputData(workDataOf(ID to r.id)).build(),
-        )
+        work.enqueueUniqueWork(name(r.id), policy, OneTimeWorkRequestBuilder<RoutineWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS).setInputData(workDataOf(ID to r.id)).build())
     }
+
+    /** Desde la propia ejecución: deja la siguiente esperando a que esta termine. No depende de que la aplicación siga viva después. */
+    suspend fun chain(r: Routine) { if (!waiting(name(r.id))) enqueue(r, ExistingWorkPolicy.APPEND_OR_REPLACE) }
+    private suspend fun waiting(name: String) = work.getWorkInfosForUniqueWorkFlow(name).first().any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+
+    /** Al abrir la aplicación o reiniciar: ninguna rutina encendida se queda sin su próxima vez. [moved]: cambió la hora del teléfono. */
+    suspend fun restore(moved: Boolean = false) = dao.allRoutines().filter { it.enabled }.forEach { enqueue(it, if (moved) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP) }
 
     fun scheduleMaintenance() = work.enqueueUniquePeriodicWork(
         "mantenimiento", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<MaintenanceWorker>(1, TimeUnit.DAYS).build(),
@@ -65,7 +74,7 @@ class Routines(private val context: Context, private val dao: NexusDao) {
         private fun allowed(line: String) = when (LocalCommandParser.parse(line, LocalDateTime.now())) {
             is LocalCommand.SetVolume, is LocalCommand.StepVolume, is LocalCommand.Torch, is LocalCommand.Say, is LocalCommand.OpenApp,
             is LocalCommand.OpenUrl, is LocalCommand.WebSearch, LocalCommand.ReadNotifications, LocalCommand.TellTime, LocalCommand.TellDate,
-            LocalCommand.Battery, LocalCommand.Home -> true
+            LocalCommand.Battery, LocalCommand.Home, is LocalCommand.Notice -> true
             else -> false
         }
     }
@@ -75,18 +84,20 @@ class RoutineWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val graph = applicationContext.graph
         val routine = graph.dao.routine(inputData.getLong(Routines.ID, -1))?.takeIf { it.enabled } ?: return Result.success()
+        // Antes de nada, la siguiente: aunque una orden falle o Android cierre la aplicación, la rutina sigue repitiéndose.
+        graph.routines.chain(routine)
         val lines = routine.commands.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val report = lines.map { line ->
             val command = LocalCommandParser.parse(line, LocalDateTime.now())
             if (command == null || Routines.invalidLine(line) != null) "✗ $line: orden no válida"
-            else graph.commands.run(command, background = true).let { (if (it.ok) "✓ " else "✗ ") + it.text }
+            else if (command is LocalCommand.Notice) command.text
+            else try { graph.commands.run(command, background = true).let { (if (it.ok) "✓ " else "✗ ") + it.text } }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { graph.log.error("Rutina «${routine.name}»", e); "✗ $line: ${e.message ?: "no se pudo hacer"}" }
         }
         val text = report.joinToString("\n")
         graph.dao.routineRan(routine.id, System.currentTimeMillis(), text)
         graph.log.add(EventLog.ROUTINE, "${routine.name}: $text")
         notify(applicationContext, routine.id.toInt(), routine.name, text, Channels.ROUTINES)
-        // Encadenar la próxima ejecución con REPLACE cancelaría este mismo trabajo antes de terminar.
-        graph.scheduleLater(routine)
         return Result.success()
     }
 }

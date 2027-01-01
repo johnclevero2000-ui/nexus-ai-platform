@@ -25,6 +25,9 @@ class Reminders(private val context: Context, private val dao: NexusDao) {
         return r.copy(id = dao.insert(r)).also(::schedule)
     }
 
+    /** Con los avisos apagados, Android se los come sin decir nada. */
+    fun visible(channel: String = Channels.REMINDERS) = context.getSystemService(NotificationManager::class.java).let { m -> m.areNotificationsEnabled() && m.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE }
+
     suspend fun cancel(id: Long) {
         alarms.cancel(pending(id))
         dao.deleteReminder(id)
@@ -64,9 +67,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val moved = intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED
+        if (!moved && intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val result = goAsync()
-        context.graph.scope.launch { try { context.graph.reminders.rescheduleAll() } finally { result.finish() } }
+        context.graph.scope.launch { try { context.graph.reminders.rescheduleAll(); context.graph.routines.restore(moved) } finally { result.finish() } }
     }
 }
 

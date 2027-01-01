@@ -81,7 +81,7 @@ class AiEngine(
         } catch (e: Exception) {
             // Si la petición pudo llegar a procesarse se anota una estimación: el límite nunca se queda corto.
             val rejected = e is AiException && (e.status in 300..499 || e.code == "empty")
-            val sent = e is CancellationException || partial.isNotEmpty() || (e is AiException && (e.status >= 500 || e.code == "timeout"))
+            val sent = e is CancellationException || partial.isNotEmpty() || (e is AiException && (e.status >= 500 || e.code == "timeout" || e.code == "network"))
             if (!rejected && sent) withContext(NonCancellable) {
                 record(model, purse?.name ?: role.name, ChatResult("", prompt, Tokens.estimate(partial.toString()), null, estimated = true, truncated = true))
             }

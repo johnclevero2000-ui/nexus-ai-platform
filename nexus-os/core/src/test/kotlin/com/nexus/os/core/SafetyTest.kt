@@ -101,7 +101,7 @@ class SafetyTest {
     @Test fun soloExistenLasAccionesPrevistas() {
         val step = ActionParser.parse("```json\n{\"thought\":\"x\",\"action\":\"tap\",\"id\":4,\"confidence\":0.9}\n```")
         assertEquals(AgentAction.Tap(4), step.action)
-        assertEquals(0.0, ActionParser.parse("{\"action\":\"back\"}").confidence, 0.0)
+        assertEquals("callarse no es dudar", 0.5, ActionParser.parse("{\"action\":\"back\"}").confidence, 0.0)
         for (bad in listOf("", "hola", "{}", "{\"action\":\"shell\",\"text\":\"rm -rf /\"}", "{\"action\":\"tap\"}", "{\"action\":\"type\",\"id\":1}", "[1]"))
             assertThrows(bad, InvalidPlan::class.java) { ActionParser.parse(bad) }
     }

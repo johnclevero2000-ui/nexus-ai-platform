@@ -14,10 +14,9 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.nexus.os.graph
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDateTime
@@ -28,7 +27,8 @@ import java.util.concurrent.TimeUnit
 class RadarSchedule(private val context: Context, private val settings: RadarSettingsStore) {
     private val work get() = WorkManager.getInstance(context)
 
-    fun apply() {
+    /** [opening]: la aplicación acaba de arrancar, quizá para ejecutar justo un resumen. Entonces no se toca lo que ya está programado: reemplazarlo lo cancelaría. */
+    fun apply(opening: Boolean = false) {
         val s = settings.value
         if (s.mode == RadarMode.MANUAL) work.cancelUniqueWork(SYNC)
         else work.enqueueUniquePeriodicWork(
@@ -36,16 +36,19 @@ class RadarSchedule(private val context: Context, private val settings: RadarSet
             PeriodicWorkRequestBuilder<RadarWorker>(s.mode.minutes.toLong(), TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(if (s.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build()).build(),
         )
-        DigestKind.entries.forEach { digest(it) }
+        DigestKind.entries.forEach { digest(it, if (opening) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE) }
     }
 
-    fun digest(kind: DigestKind) {
+    /** Desde el propio resumen: el siguiente espera a que este termine. */
+    suspend fun chain(kind: DigestKind) { if (work.getWorkInfosForUniqueWorkFlow(name(kind)).first().none { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }) digest(kind, ExistingWorkPolicy.APPEND_OR_REPLACE) }
+
+    private fun digest(kind: DigestKind, policy: ExistingWorkPolicy) {
         val at = settings.value.digests[kind] ?: run { work.cancelUniqueWork(name(kind)); return }
         val now = LocalDateTime.now()
         var next = now.toLocalDate().atTime(at / 60, at % 60)
         if (kind == DigestKind.WEEKLY) next = next.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
         if (!next.isAfter(now)) next = next.plusDays(if (kind == DigestKind.WEEKLY) 7 else 1)
-        work.enqueueUniqueWork(name(kind), ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<DigestWorker>().setInitialDelay(Duration.between(now, next).toMillis(), TimeUnit.MILLISECONDS).setInputData(workDataOf(KIND to kind.name)).build())
+        work.enqueueUniqueWork(name(kind), policy, OneTimeWorkRequestBuilder<DigestWorker>().setInitialDelay(Duration.between(now, next).toMillis(), TimeUnit.MILLISECONDS).setInputData(workDataOf(KIND to kind.name)).build())
     }
 
     /** Hora estimada de la próxima consulta según Android. */
@@ -66,9 +69,8 @@ class DigestWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val g = applicationContext.graph
         val kind = DigestKind.entries.firstOrNull { it.name == inputData.getString(RadarSchedule.KIND) } ?: return Result.success()
-        g.radarNotifier.digest(g.radarAnalyst.digest(kind.title, System.currentTimeMillis() - kind.hours * 3_600_000L))
-        // Encadenar el siguiente con REPLACE cancelaría este trabajo antes de terminar.
-        g.scope.launch { delay(3_000); g.radarSchedule.digest(kind) }
+        g.radarSchedule.chain(kind)
+        try { g.radarNotifier.digest(g.radarAnalyst.digest(kind.title, System.currentTimeMillis() - kind.hours * 3_600_000L)) } catch (e: CancellationException) { throw e } catch (e: Exception) { g.log.error("Resumen del radar", e) }
         return Result.success()
     }
 }

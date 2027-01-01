@@ -73,6 +73,8 @@ adb logcat -d > "$out/logcat.txt"
 grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
 # Con los avisos ocultos, un bloqueo de NEXUS pasaría sin verse: aquí cuenta como fallo.
 if grep -E 'ANR in com\.nexus\.os( |$)' "$out/logcat.txt"; then echo "BLOQUEO de NEXUS durante las pruebas"; bloqueo=1; fi
+# Un fallo de fondo ya no cierra la aplicación, pero sigue siendo un fallo: aquí no se deja pasar. El de la prueba w09 es a propósito.
+if grep -A3 'NEXUS-FALLO' "$out/logcat.txt" | grep -v 'fallo de prueba' | grep -E 'Exception|Error'; then echo "FALLO DE FONDO durante las pruebas"; bloqueo=1; fi
 # Un cierre corta la tanda y deja pruebas sin correr: repetir solo la que falló lo escondería.
 if grep -l 'Process crashed' "$out"/resultado*.txt; then echo "BLOQUEO: NEXUS se cerró durante las pruebas"; bloqueo=1; fi
 

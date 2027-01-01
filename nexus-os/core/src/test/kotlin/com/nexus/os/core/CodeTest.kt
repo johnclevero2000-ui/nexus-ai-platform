@@ -161,9 +161,44 @@ class CodeTest {
 
     @Test fun protocoloEstricto() {
         val t = Protocol.parse("Claro:\n```json\n{\"note\":\"veo\",\"actions\":[{\"tool\":\"read_file\",\"path\":\"./a.py\"},{\"tool\":\"rm_rf\",\"path\":\"/\"},{\"tool\":\"read_file\",\"path\":\"../../etc/passwd\"},{\"tool\":\"read_file\",\"path\":\"a\",\"sudo\":true},{\"tool\":\"read_file_range\",\"path\":\"a\",\"from\":\"x\",\"to\":3},{\"tool\":\"propose_patch\",\"path\":\"a\",\"edits\":[]}]}\n```")
-        assertEquals("a.py", t.calls.single().path); assertEquals(5, t.bad.size); assertTrue("no existe" in t.bad[0]); assertTrue("salir del proyecto" in t.bad[1]); assertTrue("sudo" in t.bad[2]); assertFalse(t.done)
+        assertEquals("leer con un dato de más es leer", listOf("a.py", "a"), t.calls.map { it.path }); assertEquals(4, t.bad.size); assertTrue("no existe" in t.bad[0]); assertTrue("salir del proyecto" in t.bad[1]); assertFalse(t.done)
+        val w = Protocol.parse("{\"actions\":[{\"tool\":\"delete_file\",\"path\":\"a\",\"dry_run\":true}]}"); assertTrue("al cambiar, lo que no se entiende no se hace", w.calls.isEmpty()); assertTrue("dry_run" in w.bad.single() && "delete_file(path)" in w.bad.single())
         val real = Protocol.parse("{\"actions\":[{\"tool\":\"create_file\",\"path\":\"a.py\",\"content\":\"uno\ndos\\n\"}],\"done\":{\"summary\":\"listo\",\"pending\":[\"probar\"]}}"); assertEquals("uno\ndos\n", real.calls.single().text["content"]); assertTrue(real.done); assertEquals(listOf("probar"), real.pending)
         fails("JSON") { Protocol.parse("no sé") }; assertEquals("a}\"b", Protocol.parse("{\"note\":\"a}\\\"b\"}").note)
+    }
+
+    /** La misma petición, como la escriben distintos modelos. */
+    @Test fun formasDeDecirLoMismo() {
+        for (a in listOf("{\"actions\":[{\"tool\":\"propose_patch\",\"path\":\"a.py\",\"edits\":[{\"find\":\"x\",\"replace\":\"y\"}],\"reason\":\"porque sí\"}]}", "{\"tool\":\"propose_patch\",\"file\":\"a.py\",\"find\":\"x\",\"replace\":\"y\"}",
+            "{\"actions\":[{\"propose_patch\":{\"path\":\"a.py\",\"edits\":{\"old_text\":\"x\",\"new_text\":\"y\"}}}]}", "{\"actions\":[{\"name\":\"propose_patch\",\"arguments\":{\"file_path\":\"a.py\",\"edits\":[{\"search\":\"x\",\"replace\":\"y\"}]}}]}",
+            "{\"tool_calls\":[{\"id\":\"1\",\"type\":\"function\",\"function\":{\"name\":\"propose_patch\",\"arguments\":\"{\\\"path\\\":\\\"a.py\\\",\\\"edits\\\":[{\\\"find\\\":\\\"x\\\",\\\"replace\\\":\\\"y\\\"}]}\"}}]}",
+            "Cambio function() {} y body { color: red }:\n{\"actions\":[{\"tool\":\"propose_patch\",\"path\":\"a.py\",\"edits\":[{\"find\":\"x\",\"replace\":\"y\"}]}]}")) {
+            val t = Protocol.parse(a); assertEquals(a, emptyList<String>(), t.bad); val c = t.calls.single(); assertEquals(a, Tool.propose_patch to "a.py", c.tool to c.path); assertEquals(a, listOf(Edit("x", "y")), c.edits) }
+        assertEquals("crear", "x = 1", Protocol.parse("{\"actions\":[{\"tool\":\"create_file\",\"filename\":\"b.py\",\"code\":\"x = 1\"}]}").calls.single().text["content"])
+        // Una respuesta cortada no se ejecuta a medias.
+        fails("JSON") { Protocol.parse("{\"note\":\"voy\",\"actions\":[{\"tool\":\"delete_file\",\"path\":\"a.py\"},{\"tool\":\"create_file\",\"path\":\"a.py\",\"content\":\"x") }
+    }
+
+    /** El fallo real de la 0.9.109: el modelo mandaba acciones mal escritas y nadie le decía qué estaba mal. */
+    @Test fun unModeloAtascadoRecibeElMotivoYSeRecupera() {
+        val wrong = "{\"plan\":[\"Añadir función para manejar clics\"],\"actions\":[{\"tool\":\"propose_patch\",\"path\":\"src/precios.py\"}]}"; val only = "{\"plan\":[\"Añadir función para manejar clics\"]}"
+        val x = World(shop(), mutableListOf(wrong, only, fix, "{\"done\":{\"summary\":\"ok\"}}")); val s = go(x, "corrige con_igv en precios"); assertEquals(s.problem, TaskStatus.DONE, s.status); assertEquals(setOf("src/precios.py"), s.changed)
+        val told = x.sent[1].last().text; assertTrue(told, "le falta «edits»" in told && "propose_patch(path, edits)" in told && "Ejemplo:" in told); assertTrue("falta «actions»" in x.sent[2].last().text)
+        assertTrue("se ve el motivo", s.steps.any { it.action == "El modelo no avanzó" && "edits" in it.evidence })
+        val y = World(shop(), MutableList(9) { only }); val z = go(y, "corrige con_igv en precios"); assertEquals(TaskStatus.ERROR, z.status); assertTrue(z.problem, "mandó un plan, pero ninguna acción" in z.problem); assertEquals("sin otro modelo no se insiste", 3, y.sent.size)
+        val b = World(shop(), MutableList(3) { only }.apply { add(fix); add("{\"done\":{\"summary\":\"ok\"}}") }); b.better = "Modelo mayor"; val c = go(b, "corrige con_igv en precios"); assertEquals(TaskStatus.DONE, c.status); assertEquals("una sola vez", 1, b.raised); assertTrue(c.steps.any { it.evidence == "Modelo mayor" })
+    }
+
+    @Test fun terminarSinHacerNadaSeDice() {
+        val x = World(shop(), mutableListOf("{\"summary\":\"Ya está el catálogo\"}", "{\"done\":{\"summary\":\"Ya está\"}}")); val s = go(x, "añade un catálogo"); assertEquals(2, x.sent.size); assertTrue(s.pending.toString(), "No se cambió ningún archivo" in s.pending)
+    }
+
+    @Test fun reescribirUnArchivoEntero() {
+        fun make(text: String) = "{\"actions\":[{\"tool\":\"create_file\",\"path\":\"src/precios.py\",\"content\":\"$text\"}]}"
+        val auto = ToolKind.entries.associateWith { Permission.AUTO }
+        val old = shop().text("src/precios.py"); val whole = old.replace("(1 + IGV)", "(1.0 + IGV)").replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+        val x = World(shop(), mutableListOf(make(whole))); go(x, "corrige con_igv en precios", perms = auto); assertEquals("aun con permiso, pregunta", 1, x.asked.size); assertTrue("(1.0 + IGV)" in x.w.text("src/precios.py")); assertEquals(old, x.points.single().single().before)
+        for (bad in listOf("IGV = 1", whole + "\\n# ... resto del código igual")) { val y = World(shop(), mutableListOf(make(bad))); go(y, "corrige con_igv en precios", perms = auto); assertTrue(y.points.isEmpty()); assertEquals(old, y.w.text("src/precios.py")); assertTrue("usa propose_patch" in y.sent[1].last().text) }
     }
 
     @Test fun laPoliticaMandaSobreElModelo() {
@@ -198,6 +233,8 @@ class CodeTest {
         override suspend fun mkdir(path: String) = w.mkdir(path)
         override suspend fun save(s: TaskState) { saved += TaskCodec.decode(TaskCodec.encode(s))!!.also { assertEquals(s, it) } }
         override suspend fun ready() = Unit
+        var better: String? = null; var raised = 0
+        override suspend fun stronger(messages: List<ChatMessage>, maxTokens: Int, leftUsd: Double): String? { raised++; return better }
     }
     private fun go(world: World, goal: String, mode: CodeMode = CodeMode.AGENT, limits: AgentLimits = AgentLimits(), selected: List<String> = emptyList(), perms: Map<ToolKind, Permission> = ToolPolicy.DEFAULT) = runBlocking { CodeAgent(world, ToolPolicy(mode, perms, selected.toSet()), limits).run(TaskState(goal, mode, selected)) }
     private val fix = "{\"note\":\"El signo estaba mal\",\"actions\":[{\"tool\":\"propose_patch\",\"path\":\"src/precios.py\",\"edits\":[{\"find\":\"(1 + IGV)\",\"replace\":\"(1.0 + IGV)\"}]},{\"tool\":\"run_tests\"}]}"

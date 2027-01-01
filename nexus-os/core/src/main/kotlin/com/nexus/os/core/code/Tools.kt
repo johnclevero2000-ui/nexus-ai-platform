@@ -66,7 +66,8 @@ object Protocol {
         val o = objectIn(answer) ?: fail("La respuesta no es un objeto JSON válido")
         fun list(k: String) = (o[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.take(300) }.filter { it.isNotEmpty() }
         fun str(k: String, x: JsonObject = o) = (x[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        val actions = (o["actions"] ?: o["acciones"])?.let { it as? JsonArray ?: if (it is JsonObject) JsonArray(listOf(it)) else null }.orEmpty()
+        // Una acción suelta, sin la lista que la envuelve, se entiende igual.
+        val actions = (o["actions"] ?: o["acciones"] ?: o["tool_calls"] ?: o["action"] ?: o.takeIf { "tool" in it })?.let { it as? JsonArray ?: if (it is JsonObject) JsonArray(listOf(it)) else null }.orEmpty()
         val calls = ArrayList<Call>(); val bad = ArrayList<String>()
         actions.take(MAX_CALLS).forEachIndexed { i, a -> try { calls += call(a as? JsonObject ?: fail("no es un objeto")) } catch (e: CodeException) { bad += "Acción ${i + 1}: ${e.message}" } }
         if (actions.size > MAX_CALLS) bad += "Solo se admiten $MAX_CALLS acciones por respuesta; se ignoraron ${actions.size - MAX_CALLS}"
@@ -75,31 +76,61 @@ object Protocol {
         return Turn(str("note").take(600), list("plan").take(12), calls, bad, done, ((end as? JsonObject)?.let { str("summary", it) } ?: str("summary")).take(1_500), pending)
     }
 
-    private fun call(o: JsonObject): Call {
+    /** Otros nombres que usan los modelos para lo mismo. Solo cambian cómo se lee la petición: lo que pide se revisa igual en [ToolPolicy]. */
+    private val ALIAS = mapOf("path" to listOf("file", "filename", "file_path", "filepath", "filePath", "archivo", "ruta"), "content" to listOf("contents", "code", "contenido", "text"), "edits" to listOf("changes", "patches", "edit"),
+        "from" to listOf("start", "start_line"), "to" to listOf("end", "end_line", "new_path"), "name" to listOf("query", "pattern"), "text" to listOf("query", "pattern"), "query" to listOf("q", "text"), "command" to listOf("cmd"))
+    private val FIND = listOf("find", "search", "old", "old_text", "old_string", "original"); private val REPLACE = listOf("replace", "new", "new_text", "new_string", "replacement")
+    /** Explicaciones que el modelo añade a una acción. No cambian lo que hace. */
+    private val CHAT = setOf("note", "reason", "description", "explanation", "why", "comment", "thought", "id", "type", "motivo", "nota", "descripcion")
+
+    /** La misma acción escrita como la esperamos: {"tool":"…","path":"…"}. */
+    private fun flat(o: JsonObject): JsonObject {
+        val f = o["function"] as? JsonObject; val b = f ?: o
+        if ("tool" !in b) b.entries.singleOrNull { (k, v) -> v is JsonObject && Tool.entries.any { it.name == k } }?.let { (k, v) -> return JsonObject(v as JsonObject + ("tool" to JsonPrimitive(k))) }
+        val id = b["tool"] ?: b["action"] ?: b["name"] ?: return b
+        val key = listOf("args", "arguments", "parameters", "params", "input").firstOrNull { it in b }
+        val inner = key?.let { k -> b[k] as? JsonObject ?: (b[k] as? JsonPrimitive)?.contentOrNull?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() } }
+        return JsonObject((if (inner != null) inner + b.filterKeys { it in CHAT } else if ("tool" in b) b else b - (if ("action" in b) "action" else "name")) + ("tool" to id))
+    }
+
+    private fun call(raw: JsonObject): Call {
+        var o = flat(raw)
         val id = (o["tool"] as? JsonPrimitive)?.contentOrNull ?: fail("falta «tool»")
         val t = Tool.entries.firstOrNull { it.name == id } ?: fail("la herramienta «${id.take(40)}» no existe")
-        val extra = o.keys - "tool" - t.args.map { it.name }.toSet(); if (extra.isNotEmpty()) fail("«$id» no admite ${extra.joinToString { "«${it.take(30)}»" }}")
+        val known = t.args.map { it.name }.toSet()
+        for (a in t.args) if (a.name !in o) ALIAS[a.name]?.firstOrNull { it in o && it !in known }?.let { k -> o = JsonObject(o - k + (a.name to o.getValue(k))) }
+        // Un solo cambio, sin la lista.
+        if (t == Tool.propose_patch && "edits" !in o) { val a = FIND.firstOrNull { it in o }; val b = REPLACE.firstOrNull { it in o }; if (a != null && b != null) o = JsonObject(o - a - b + ("edits" to JsonArray(listOf(JsonObject(mapOf("find" to o.getValue(a), "replace" to o.getValue(b))))))) }
+        // Al leer, un dato de más da igual. Al cambiar o ejecutar podría querer decir algo que no se va a hacer: se rechaza y se explica.
+        val extra = o.keys - "tool" - known - CHAT; if (extra.isNotEmpty() && t.kind != ToolKind.READ) fail("«$id» no admite ${extra.joinToString { "«${it.take(30)}»" }}. Se escribe así: ${t.usage}")
         val text = LinkedHashMap<String, String>(); val number = LinkedHashMap<String, Int>(); var edits = emptyList<Edit>()
         for (a in t.args) {
-            val v = o[a.name]; if (v == null || v is JsonPrimitive && v.contentOrNull == null) { if (a.required) fail("a «$id» le falta «${a.name}»"); continue }
+            val v = o[a.name]; if (v == null || v is JsonPrimitive && v.contentOrNull == null) { if (a.required) fail("a «$id» le falta «${a.name}». Se escribe así: ${t.usage}"); continue }
             when (a.kind) {
                 ArgKind.NUMBER -> number[a.name] = (v as? JsonPrimitive)?.intOrNull ?: (v as? JsonPrimitive)?.longOrNull?.toInt() ?: fail("«${a.name}» debe ser un número")
-                ArgKind.EDITS -> edits = (v as? JsonArray ?: fail("«edits» debe ser una lista")).map { e -> val x = e as? JsonObject ?: fail("cada cambio lleva «find» y «replace»"); Edit(prim(x, "find"), prim(x, "replace")) }.also { if (it.isEmpty() || it.size > 40) fail("«edits» lleva entre 1 y 40 cambios") }
+                ArgKind.EDITS -> edits = (v as? JsonArray ?: (v as? JsonObject)?.let { JsonArray(listOf(it)) } ?: fail("«edits» debe ser una lista")).map { e -> val x = e as? JsonObject ?: fail("cada cambio lleva «find» y «replace»"); Edit(prim(x, FIND), prim(x, REPLACE)) }.also { if (it.isEmpty() || it.size > 40) fail("«edits» lleva entre 1 y 40 cambios") }
                 else -> { val s = (v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: fail("«${a.name}» debe ser un texto"); if (s.length > a.max) fail("«${a.name}» es demasiado largo"); if (a.required && s.isBlank() && a.name != "content") fail("«${a.name}» está vacío")
                     if (s.isNotBlank() || a.name == "content") text[a.name] = if (a.kind == ArgKind.PATH) (if (s.trim() in setOf(".", "/", "./")) if (a.required) fail("falta la ruta") else continue else Paths.clean(s)) else s }
             }
         }
         return Call(t, text, number, edits)
     }
-    private fun prim(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: fail("cada cambio lleva «find» y «replace» como texto")
+    private fun prim(o: JsonObject, names: List<String>) = (names.firstOrNull { it in o }?.let { o[it] } as? JsonPrimitive)?.takeIf { it.isString }?.content ?: fail("cada cambio lleva «find» y «replace» como texto")
 
-    /** El primer objeto completo: algunos modelos lo rodean de explicaciones o de ```json. */
+    private val TOP = setOf("actions", "acciones", "tool_calls", "action", "done", "plan", "note", "summary", "pending")
+
+    /**
+     * El primer objeto completo que tenga la forma acordada: algunos modelos lo rodean de explicaciones, de ```json o de código con llaves. Un trozo de dentro
+     * de una respuesta cortada no vale: haría solo una parte de lo pedido.
+     */
     fun objectIn(s: String): JsonObject? {
-        var from = s.indexOf('{')
+        /** Hubo antes un objeto sin cerrar: lo que siga puede ser su interior. */
+        var from = s.indexOf('{'); var before = false
         while (from >= 0) {
             var depth = 0; var quoted = false; var i = from
             while (i < s.length) { val c = s[i]; if (quoted) { if (c == '\\') i++ else if (c == '"') quoted = false } else when (c) { '"' -> quoted = true; '{' -> depth++; '}' -> if (--depth == 0) break }; i++ }
-            if (i < s.length) runCatching { json.parseToJsonElement(controls(s.substring(from, i + 1))) as? JsonObject }.getOrNull()?.let { return it }
+            if (i < s.length) runCatching { json.parseToJsonElement(controls(s.substring(from, i + 1))) as? JsonObject }.getOrNull()?.let { o -> if (o.keys.any { it in TOP } || o.keys.any { it == "tool" || it == "function" } && !before) return o }
+            if (i >= s.length) before = true
             from = s.indexOf('{', from + 1)
         }
         return null

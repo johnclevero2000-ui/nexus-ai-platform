@@ -212,7 +212,7 @@ fun TabItem(on: Boolean, pick: () -> Unit, modifier: Modifier = Modifier, conten
 /** Opciones que pasan a otra fila si no caben. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Wrap(modifier: Modifier = Modifier, content: @Composable () -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+fun Wrap(modifier: Modifier = Modifier, content: @Composable () -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
 /** Poco sitio para dos columnas: pantalla estrecha, letra grande o las dos cosas. */
 @Composable

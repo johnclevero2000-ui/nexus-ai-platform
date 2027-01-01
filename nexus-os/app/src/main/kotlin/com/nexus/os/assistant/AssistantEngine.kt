@@ -67,7 +67,15 @@ class AssistantEngine(
     val conversation: StateFlow<Long?> = _conversation.asStateFlow()
     private var job: Job? = null
 
-    fun open(id: Long?) { if (!_turn.value.busy) _conversation.value = id }
+    /** Se puede mirar otra conversación mientras una espera respuesta: la respuesta va siempre a la suya. */
+    fun open(id: Long?) { _conversation.value = id }
+
+    /** Borra una conversación. Si estaba esperando una respuesta, se detiene antes: si no, llegaría a un sitio que ya no existe. */
+    suspend fun delete(id: Long) {
+        if (_conversation.value == id) _conversation.value = null
+        if (_turn.value.chat == id) job?.let { it.cancel(); it.join() }
+        dao.deleteConversation(id)
+    }
 
     fun stop() { job?.cancel(); code.stop(); agents.stop(); agent.stop("Detenido por ti"); research.cancel(); speaker.stop() }
 
@@ -87,15 +95,19 @@ class AssistantEngine(
         val local = if (coding != null || expert != null) null else parsed
         val asked = if (mode == Mode.CHAT || stopping || skill != null || expert != null || coding != null) null else RadarCommands.parse(safe)
         val wasActive = _turn.value.busy || code.running() || agents.running() || agent.state.value.running || research.state.value.running
-        if (stopping) stop() else if (_turn.value.busy) return
+        if (stopping) stop() else if (_turn.value.busy) {
+            // Sin esto, una orden dictada sobre otra aplicación se perdía en silencio.
+            if (fromOverlay) scope.launch { show("Todavía estoy con lo anterior. Di «para» si quieres detenerlo.") }
+            return
+        }
         val previous = job
         _turn.value = TurnState(busy = true)
         job = scope.launch {
             previous?.join()
-            _turn.value = TurnState(busy = true)
+            _turn.value = TurnState(busy = true); var chat: Long? = null
             try {
-                val id = _conversation.value ?: dao.insert(Conversation(title = safe.clip(48), updatedAt = now())).also { _conversation.value = it }
-                _turn.value = _turn.value.copy(chat = id)
+                val id = _conversation.value?.takeIf { dao.conversation(it) != null } ?: dao.insert(Conversation(title = safe.clip(48), updatedAt = now())).also { _conversation.value = it }
+                chat = id; _turn.value = _turn.value.copy(chat = id)
                 val userMessage = dao.add(Message(conversationId = id, role = "user", text = safe, createdAt = now()))
                 when {
                     stopping -> reply(id, if (wasActive) "Detenido." else "No había nada en marcha.", "local", false)
@@ -116,11 +128,11 @@ class AssistantEngine(
                 }
             } catch (e: CancellationException) {
                 val partial = _turn.value.streaming
-                withContext(NonCancellable) { _conversation.value?.let { if (partial.isNotEmpty()) reply(it, "$partial\n(detenido)", "detenido", false) } }
+                withContext(NonCancellable) { chat?.let { if (partial.isNotEmpty()) reply(it, "$partial\n(detenido)", "detenido", false) } }
                 throw e
             } catch (e: Exception) {
                 log.error("Asistente", e)
-                _conversation.value?.let { reply(it, if (e is AiException) e.message!! else "Algo falló: ${e.message ?: e.javaClass.simpleName}", "error", false) }
+                chat?.let { reply(it, if (e is AiException) e.message!! else "Algo falló: ${e.message ?: e.javaClass.simpleName}", "error", false) }
             } finally {
                 _turn.value = TurnState()
             }
@@ -219,6 +231,8 @@ class AssistantEngine(
     }
 
     private suspend fun reply(id: Long, text: String, source: String, speak: Boolean) {
+        // Una tarea o un informe pueden terminar después de que borres su conversación.
+        if (dao.conversation(id) == null) return
         dao.add(Message(conversationId = id, role = "assistant", text = text, createdAt = now(), source = source))
         if (speak) withContext(Dispatchers.Main) { speaker.speak(text) }
     }

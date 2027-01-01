@@ -13,6 +13,11 @@ sealed interface LocalCommand {
     data class Torch(val on: Boolean) : LocalCommand
     data class Remind(val text: String, val at: LocalDateTime) : LocalCommand
     data class RemindWithoutTime(val text: String) : LocalCommand
+    /** Aviso que se repite. [days]: bit 0 = lunes … bit 6 = domingo. */
+    data class RemindEvery(val text: String, val minuteOfDay: Int, val days: Int, val first: LocalDateTime) : LocalCommand
+    /** Mostrar un texto. Es lo que hace una rutina que solo avisa. */
+    data class Notice(val text: String) : LocalCommand
+    data class Calculate(val answer: String) : LocalCommand
     data class Remember(val fact: String) : LocalCommand
     data class Forget(val topic: String) : LocalCommand
     data class Say(val text: String) : LocalCommand
@@ -59,12 +64,17 @@ object LocalCommandParser {
     private val SEARCH = Regex("^(?:busca|buscar|buscame|googlea)(?: en (?:internet|google|la web))?\\s+(.+?)(?: en (?:internet|google|la web))?$")
     private val URL = Regex("^(?:https?://)?(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:/\\S*)?$")
     private val VOLUME_SET = Regex("^(?:pon|sube|baja|ajusta|cambia)?\\s*(?:el )?volumen (?:al|a) (\\d{1,3})\\s*(?:%|por ciento)?$")
-    private val VOLUME_UP = Regex("^(?:sube|subele|aumenta)(?: (?:el|al))? volumen$")
-    private val VOLUME_DOWN = Regex("^(?:baja|bajale|reduce|disminuye)(?: (?:el|al))? volumen$")
+    private val VOLUME_END = Regex("^(?:pon |sube |baja )?(?:el )?volumen (?:al|a) (maximo|tope|minimo|cero)$")
+    private const val BIT = "(?: un (?:poco|poquito))?"
+    private val VOLUME_UP = Regex("^(?:sube|subele|aumenta)$BIT(?: (?:el|al))? volumen$BIT$")
+    private val VOLUME_DOWN = Regex("^(?:baja|bajale|reduce|disminuye)$BIT(?: (?:el|al))? volumen$BIT$")
     private val MUTE = Regex("^(?:silencio|silencia(?: (?:el )?(?:telefono|celular|volumen))?|quita el volumen)$")
-    private val TORCH = Regex("^(enciende|prende|activa|apaga|desactiva) (?:la )?(?:linterna|luz)$")
+    private val TORCH = Regex("^(enciende|prende|activa|apaga|desactiva) (?:la )?(?:linterna|luz|el flash|flash)$")
     private val REMIND = Regex("^(?:recuerdame|recordarme|avisame|ponme un recordatorio(?: para)?|crea un recordatorio(?: para)?)\\s+(.+)$")
     private val REMEMBER = Regex("^(?:recuerda|memoriza|guarda en (?:tu )?memoria|anota)\\s+(?:que\\s+)?(.+)$")
+    /** «Recuerda llamar a mamá a las 5» pide un aviso, no guardar un dato. */
+    private val REMEMBER_TO = Regex("^recuerda ((?!que )[a-z]+(?:ar|er|ir)(?:me|te|lo|la|le|los|las|les)?\\b.*)$")
+    private val NOTICE = Regex("^avisa:? (.+)$")
     private val FORGET = Regex("^(?:olvida|olvidate de|borra de (?:tu )?memoria)\\s+(?:que\\s+|lo de\\s+)?(.+)$")
     private val SAY = Regex("^(?:di|lee en voz alta|anuncia)\\s+(.+)$")
     private val NOTE = Regex("^(?:crea|haz|escribe|guarda) (?:una |un )?(?:nota|archivo)(?: (?:llamad[ao]|con (?:el )?nombre) ([a-z0-9_ .-]{1,40}?))?(?: (?:que diga|con el texto|con)|:) (.+)$")
@@ -85,9 +95,9 @@ object LocalCommandParser {
     private val SCROLL_UP = Regex("^(?:sube|desplaza(?:te)?(?: hacia)? arriba|sigue subiendo|sube (?:la )?(?:pantalla|pagina))$")
     private val BACK = Regex("^(?:atras|vuelve(?: atras)?|regresa|ve atras)$")
     private val HOME = Regex("^(?:inicio|ve al inicio|pantalla de inicio|ir a inicio|ve a inicio)$")
-    private val TIME = Regex("^(?:que hora es|dime la hora|la hora|hora)$")
+    private val TIME = Regex("^(?:que hora (?:es|tienes)(?: ahora)?|(?:me )?(?:dime|dices|das|decirme) la hora|la hora|hora)$")
     private val DATE = Regex("^(?:que (?:fecha|dia) es(?: hoy)?|dime la fecha|fecha)$")
-    private val BATTERY = Regex("^(?:(?:cuanta|que|nivel de|como esta la|dime la) )?bateria(?: (?:tengo|me queda|queda))?$")
+    private val BATTERY = Regex("^(?:(?:cuanta|que|nivel de|como esta la|a cuanto esta la|dime la) )?bateria(?: (?:tengo|me queda|queda))?$")
     private val AGAIN = Regex("^(?:otra vez|de nuevo|repite(?:lo)?|hazlo (?:otra vez|de nuevo)|repite lo ultimo)$")
     private val MORE = Regex("^(?:(?:un )?poco mas|mas|aun mas|mas todavia)$")
     private val LESS = Regex("^(?:(?:un )?poco menos|menos|aun menos)$")
@@ -109,16 +119,20 @@ object LocalCommandParser {
         if (s.isEmpty()) return null
         if (STOP.matches(s)) return LocalCommand.Stop
         SIMULATE.find(s)?.let { return LocalCommand.Simulate(original(input, it.groupValues[1])) }
-        REMIND.find(s)?.let { m ->
+        (REMIND.find(s) ?: REMEMBER_TO.find(s)?.takeIf { TimeParser.find(it.groupValues[1], now) != null })?.let { m ->
             val body = m.groupValues[1]
             val time = TimeParser.find(body, now)
             val text = original(input, (time?.rest ?: body).removePrefix("que ").removePrefix("de ").removePrefix("para ").trim())
+            if (time != null && time.days != 0) return LocalCommand.RemindEvery(text.ifEmpty { "Recordatorio" }, time.at.hour * 60 + time.at.minute, time.days, time.at)
             return if (time == null) LocalCommand.RemindWithoutTime(text) else LocalCommand.Remind(text.ifEmpty { "Recordatorio" }, time.at)
         }
         REMEMBER.find(s)?.let { return LocalCommand.Remember(original(input, it.groupValues[1])) }
         RESEARCH.firstNotNullOfOrNull { it.find(s) }?.let { return LocalCommand.Research(original(input, it.groupValues[1])) }
         FORGET.find(s)?.let { return LocalCommand.Forget(it.groupValues[1]) }
         VOLUME_SET.find(s)?.let { return LocalCommand.SetVolume(it.groupValues[1].toInt().coerceIn(0, 100)) }
+        VOLUME_END.find(s)?.let { return LocalCommand.SetVolume(when (it.groupValues[1]) { "maximo", "tope" -> 100; "minimo" -> 10; else -> 0 }) }
+        NOTICE.find(s)?.let { return LocalCommand.Notice(original(input, it.groupValues[1])) }
+        Calculator.answer(s)?.let { return LocalCommand.Calculate(it) }
         TORCH.find(s)?.let { return LocalCommand.Torch(it.groupValues[1] !in setOf("apaga", "desactiva")) }
         when {
             VOLUME_UP.matches(s) -> return LocalCommand.StepVolume(true)

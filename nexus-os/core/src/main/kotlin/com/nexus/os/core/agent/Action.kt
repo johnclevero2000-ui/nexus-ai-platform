@@ -64,11 +64,11 @@ object ActionParser {
             "ask" -> AgentAction.Ask(need("text"))
             else -> throw InvalidPlan("acción desconocida «${name.clip(20)}»")
         }
-        // Sin confianza declarada se trata como duda, no como certeza.
         return PlannedStep(
             action = action,
             thought = str("thought").clip(200),
-            confidence = o["confidence"].number()?.coerceIn(0.0, 1.0) ?: 0.0,
+            // Los modelos económicos a veces la omiten. Eso no significa que duden, y lo sensible pide permiso de todas formas.
+            confidence = o["confidence"].number()?.coerceIn(0.0, 1.0) ?: 0.5,
             expect = str("expect").take(80),
             plan = (o["plan"] as? JsonArray).orEmpty().mapNotNull { it.text()?.trim()?.clip(80)?.takeIf(String::isNotEmpty) }.take(8),
             stage = o["stage"].number()?.toInt()?.coerceIn(0, 8) ?: 0,

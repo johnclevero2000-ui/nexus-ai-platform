@@ -12,7 +12,7 @@ class EventLog(private val dao: NexusDao, private val scope: CoroutineScope) {
     fun add(kind: String, text: String) {
         val safe = Redactor.redact(text).clip(600)
         if (BuildConfig.DEBUG) Log.i("NEXUS", "$kind: $safe")
-        scope.launch { dao.insert(LogEvent(at = System.currentTimeMillis(), kind = kind, text = safe)) }
+        scope.launch { runCatching { dao.insert(LogEvent(at = System.currentTimeMillis(), kind = kind, text = safe)) } }
     }
 
     fun error(where: String, e: Throwable) = add(ERROR, "$where: ${e.javaClass.simpleName} ${e.message.orEmpty()}")

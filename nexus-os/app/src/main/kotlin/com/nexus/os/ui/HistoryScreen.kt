@@ -127,8 +127,7 @@ fun HistoryScreen(graph: AppGraph, onBack: () -> Unit, onOpen: (Long) -> Unit) {
         }
     }
     deleting?.let { c -> ConfirmDialog("Borrar conversación", "«${c.title}» se borrará del teléfono y no se puede recuperar.", "Borrar", { deleting = null }) {
-        if (graph.assistant.conversation.value == c.id) graph.assistant.open(null)
-        scope.launch { graph.dao.deleteConversation(c.id) }
+        graph.scope.launch { graph.assistant.delete(c.id) }
     } }
     if (clearing) ConfirmDialog("Vaciar registro", "Se borrará todo el registro de actividad y errores.", "Vaciar", { clearing = false }) { scope.launch { graph.dao.clearLog() } }
 }

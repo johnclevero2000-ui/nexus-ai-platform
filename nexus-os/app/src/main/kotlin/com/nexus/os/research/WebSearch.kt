@@ -26,14 +26,15 @@ fun interface SearchProvider {
  * resolverlo: pasa al siguiente. Wikipedia siempre se consulta por su servicio público y es el último recurso.
  */
 class WebSearch : SearchProvider {
-    private var skipDuck = false
+    /** Si no da resultados se descansa un rato, no para siempre: pudo ser una búsqueda rara o un corte. */
+    private var skipUntil = 0L
 
     override suspend fun search(session: WebReader.Session, query: String): SearchOutcome {
         val used = mutableListOf<String>()
         val hits = mutableListOf<Hit>()
-        if (!skipDuck) {
+        if (System.currentTimeMillis() > skipUntil) {
             val found = page(session, "https://html.duckduckgo.com/html/?kl=pe-es&q=" + Uri.encode(query), DUCK)
-            if (found.isEmpty()) skipDuck = true else { hits += found; used += "DuckDuckGo" }
+            if (found.isEmpty()) skipUntil = System.currentTimeMillis() + 600_000 else { hits += found; used += "DuckDuckGo" }
         }
         if (hits.isEmpty()) page(session, "https://www.bing.com/search?setlang=es&q=" + Uri.encode(query), BING).let { if (it.isNotEmpty()) { hits += it; used += "Bing" } }
         wikipedia(query).let { if (it.isNotEmpty()) { hits += it; used += "Wikipedia" } }

@@ -48,7 +48,7 @@ class Listener(private val context: Context) {
             override fun onEndOfSpeech() { state.value = state.value.copy(level = 0f) }
             override fun onEvent(t: Int, p: Bundle?) = Unit
             override fun onPartialResults(p: Bundle?) { best(p)?.let { state.value = state.value.copy(partial = it) } }
-            override fun onResults(p: Bundle?) { release(); state.value = ListenState(); best(p)?.let(onText) }
+            override fun onResults(p: Bundle?) { release(); val text = best(p); state.value = ListenState(error = if (text == null) explain(SpeechRecognizer.ERROR_NO_MATCH) else null); text?.let(onText) }
             override fun onError(code: Int) {
                 release()
                 // El idioma puede no estar descargado para uso sin conexión: se prueba con el reconocedor normal.

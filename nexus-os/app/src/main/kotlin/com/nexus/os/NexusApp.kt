@@ -79,6 +79,7 @@ import com.nexus.os.ui.Page
 import com.nexus.os.visual.VisualAssistant
 import com.nexus.os.voice.Listener
 import com.nexus.os.voice.Speaker
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -110,7 +111,7 @@ open class NexusApp : Application() {
         registerActivityLifecycleCallbacks(graph.visible)
         recordCrashes()
         graph.radarNotifier.createChannels()
-        graph.scope.launch { graph.routines.scheduleMaintenance(); if (radarInBackground) graph.radarSchedule.apply() }
+        graph.scope.launch { graph.routines.scheduleMaintenance(); graph.routines.restore(); if (radarInBackground) graph.radarSchedule.apply(opening = true) }
     }
 
     /** En las pruebas el radar solo consulta cuando la prueba lo pide. */
@@ -141,7 +142,9 @@ class AppGraph(
     radarHttp: Http = UrlHttp(),
     codeWeb: Web = UrlWeb(),
 ) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Un fallo en una tarea de fondo se anota y solo termina esa tarea: no cierra la aplicación con todo lo demás. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> unexpected(e) })
+    private fun unexpected(e: Throwable) { android.util.Log.e("NEXUS-FALLO", "Tarea de fondo", e); if (e is Error && e !is NotImplementedError && e !is AssertionError) throw e; log.error("Fallo interno", e) }
     val visible = VisibleActivity()
     internal val database = Room.databaseBuilder(app, NexusDatabase::class.java, "nexus.db").build()
     val dao = database.dao()
@@ -168,7 +171,7 @@ class AppGraph(
     val documents = DocumentReader(app, files, ocr)
     val backup: Backup = Backup(app, dao, settings, routines, reminders, { radarBackup }, { database.agents() }) { LearningPolicy(screen.detector(), app.packageName) }
     val diagnostics by lazy { Diagnostics(app, this) }
-    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, simulate = { agent.simulate(it) }, foreground = visible::get)
+    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, routines, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, simulate = { agent.simulate(it) }, foreground = visible::get)
     private val notice = SessionNotice(app)
     val agent: AgentController = AgentController(scope, screen, ai, secrets::hasApiKey, settings, dao, power, log, notice, app.packageName) { action, service -> commands.open(action, service) }
     /** Página que debe mostrar la aplicación al abrirse desde el panel flotante. */
@@ -223,8 +226,6 @@ class AppGraph(
 
     val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, radarTools, codeTools, agentTools, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
-    /** Reprograma una rutina cuando su ejecución actual ya terminó. */
-    fun scheduleLater(r: Routine) { scope.launch { delay(3_000); dao.routine(r.id)?.let(routines::schedule) } }
 }
 
 /** Sin proyectos = la pantalla principal del radar. */

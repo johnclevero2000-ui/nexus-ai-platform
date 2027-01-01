@@ -184,7 +184,8 @@ class OpenUncensoredClient(
                 throw e
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive()
-                throw if (e is SocketTimeoutException) AiException(0, "timeout", "OpenUncensored tardó demasiado en responder")
+                throw if (e is SocketTimeoutException && "connect" in e.message.orEmpty().lowercase()) AiException(0, "unreached", "No pude conectar con OpenUncensored")
+                else if (e is SocketTimeoutException) AiException(0, "timeout", "OpenUncensored tardó demasiado en responder")
                 // Sin conexión establecida no se envió nada; con un corte a medias no se puede saber.
                 else if (e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException) AiException(0, "unreached", "Sin conexión con OpenUncensored (${e.javaClass.simpleName})")
                 else AiException(0, "network", "Sin conexión con OpenUncensored (${e.javaClass.simpleName})")

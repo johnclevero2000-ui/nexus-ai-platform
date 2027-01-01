@@ -71,6 +71,50 @@ class CommandTest {
         assertEquals(LocalCommand.RemindWithoutTime("comprar pan"), p("recuérdame comprar pan"))
     }
 
+    /** Lunes 28 de diciembre de 2026, 21:00. Antes, el día se ignoraba si no iba pegado a la hora y el aviso quedaba para hoy. */
+    @Test fun recordatoriosConDia() {
+        fun at(s: String, mo: Int, d: Int, h: Int, mi: Int = 0, y: Int = 2026, text: String) { val r = remind(s); assertEquals(s, LocalDateTime.of(y, mo, d, h, mi), r.at); assertEquals(s, text, r.text) }
+        at("recuérdame el viernes a las 7 ir al banco", 1, 1, 7, y = 2027, text = "ir al banco")
+        at("recuérdame ir al banco el próximo viernes a las 7 de la noche", 1, 1, 19, y = 2027, text = "ir al banco")
+        at("recuérdame mañana ir al banco a las 9", 12, 29, 9, text = "ir al banco")
+        at("recuérdame pasado mañana a las 9 ir al banco", 12, 30, 9, text = "ir al banco")
+        at("recuérdame el lunes a las 8 de la mañana reunión", 1, 4, 8, y = 2027, text = "reunión")
+        at("recuérdame el 15 de enero a las 10 pagar la luz", 1, 15, 10, y = 2027, text = "pagar la luz")
+        at("recuérdame el 30 a las 10 pagar la luz", 12, 30, 10, text = "pagar la luz")
+        at("recuérdame el 2 de setiembre de 2027 a las 4 cita", 9, 2, 16, y = 2027, text = "cita")
+        at("recuérdame mañana a las 3 ir al dentista", 12, 29, 15, text = "ir al dentista")
+        at("recuérdame mañana a las 3 de la madrugada ver el eclipse", 12, 29, 3, text = "ver el eclipse")
+        at("recuérdame mañana a las 8 por la noche llamar", 12, 29, 20, text = "llamar")
+        at("recuerda llamar a mamá a las 10", 12, 28, 22, text = "llamar a mamá")
+        assertEquals(LocalCommand.Remember("llamar a mamá me alegra"), p("recuerda llamar a mamá me alegra"))
+        assertTrue("sin hora se pregunta", p("recuérdame el viernes pagar la luz") is LocalCommand.RemindWithoutTime)
+        assertTrue("esa fecha no existe", p("recuérdame el 31 de febrero a las 8 algo") is LocalCommand.RemindWithoutTime)
+    }
+
+    @Test fun recordatoriosQueSeRepiten() {
+        fun every(s: String, minute: Int, days: Int, text: String) { val r = p(s) as LocalCommand.RemindEvery; assertEquals(s, Triple(minute, days, text), Triple(r.minuteOfDay, r.days, r.text)); assertTrue(r.first.isAfter(now)) }
+        every("recuérdame todos los días a las 8 tomar agua", 480, 127, "tomar agua")
+        every("recuérdame tomar la pastilla cada día a las 9 de la noche", 1260, 127, "tomar la pastilla")
+        every("recuérdame cada lunes a las 7 sacar la basura", 420, 1, "sacar la basura")
+        every("recuérdame los martes y jueves a las 6 de la tarde ir al gimnasio", 1080, 10, "ir al gimnasio")
+        every("recuérdame de lunes a viernes a las 6:30 de la mañana levantarme", 390, 31, "levantarme")
+        every("recuérdame los fines de semana a las 10 regar", 600, 96, "regar")
+        every("recuérdame todos los sábados y domingos a las 10 regar", 600, 96, "regar")
+        assertEquals(LocalCommand.Notice("tomar agua"), p("avisa: tomar agua"))
+    }
+
+    @Test fun cuentasSinGastar() {
+        fun is_(s: String, r: String) = assertEquals(s, LocalCommand.Calculate(r), p(s))
+        is_("¿Cuánto es 25 por 4?", "25 por 4 = 100"); is_("15% de 230", "15% de 230 = 34.5"); is_("cuanto es el 18 por ciento de 1,500", "18 por ciento de 1,500 = 270"); is_("calcula (3 + 2) * 8", "(3 + 2) * 8 = 40")
+        is_("100 entre 3", "100 entre 3 = 33.333333"); is_("2 más 3 por 4", "2 mas 3 por 4 = 14"); is_("cuánto es 1000000 por 2", "1000000 por 2 = 2,000,000"); is_("cuánto es 10 menos 25", "10 menos 25 = -15"); is_("cuanto es 5 entre 0", "No se puede dividir entre cero.")
+        for (s in listOf("01-05-2027", "999-888-777", "cuánto es una docena", "cuánto cuesta un pasaje a Lima por 2 días", "5 por ciento", "24/7", "cuánto es 2 +")) assertFalse(s, p(s) is LocalCommand.Calculate)
+    }
+
+    @Test fun masFormasDePedirLoMismo() {
+        assertEquals(LocalCommand.StepVolume(true), p("sube el volumen un poco")); assertEquals(LocalCommand.StepVolume(false), p("baja un poco el volumen")); assertEquals(LocalCommand.SetVolume(100), p("pon el volumen al máximo"))
+        assertEquals(LocalCommand.Torch(false), p("apaga el flash")); assertEquals(LocalCommand.TellTime, p("me dices la hora")); assertEquals(LocalCommand.Battery, p("a cuánto está la batería"))
+    }
+
     @Test fun rutinas() {
         val seven = LocalTime.of(7, 0)
         assertEquals(LocalDateTime.of(2026, 12, 29, 7, 0), Schedule.next(seven, DayOfWeek.entries.toSet(), now))
