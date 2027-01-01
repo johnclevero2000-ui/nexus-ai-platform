@@ -119,7 +119,7 @@ private class DesignState {
     /** Puntos de restauración de lo hecho aquí, para el botón Deshacer. */
     val undo = mutableStateListOf<Long>()
     /** Se está guardando algo desde aquí: lo que cambie en el disco es nuestro. */
-    var saving = false
+    var saving = false; /** Cuántas veces se guardó. */ var writes = 0
     var web: WebView? = null; var ready by mutableStateOf(false); var scroll = 0
     /** Sube cuando cambia algo que la página usa: estilos o fotos. */
     var tick by mutableStateOf(0)
@@ -135,7 +135,8 @@ internal fun DesignPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
     if (page == null) return
     val st = remember(p.id, page) { DesignState() }; val context = LocalContext.current
     var adding by remember { mutableStateOf(false) }; var painting by remember { mutableStateOf(false) }; var business by remember { mutableStateOf(false) }; var template by remember { mutableStateOf(false) }; var choosing by remember { mutableStateOf(false) }; var asking by remember { mutableStateOf(false) }; var removing by remember { mutableStateOf(false) }
-    LaunchedEffect(version, page) { while (st.saving) delay(30); val t = withContext(Dispatchers.IO) { work.textOrNull(page) }; if (t != st.html) {
+    LaunchedEffect(version, page) { var t: String?; do { while (st.saving) delay(30); val n = st.writes; t = withContext(Dispatchers.IO) { work.textOrNull(page) } } while (st.saving || n != st.writes) // Si entre medias se guardó algo, lo leído ya es viejo.
+        if (t != st.html) {
         // La cambió otro, como el agente. Deshacer aquí borraría lo suyo, y lo que estabas escribiendo no se pierde en silencio.
         if (st.html != null) { st.undo.clear(); val lost = st.typed.values.filter { it.isNotBlank() }; if (lost.isNotEmpty()) { ui.message = "La página cambió fuera del diseño mientras escribías. No he puesto tus textos sin guardar, para no estropearla: ${lost.joinToString(" · ") { "«$it»" }.clip(600)}"; ui.bad = true } }
         st.picked = null; st.typed.clear(); st.html = t } }
@@ -148,7 +149,7 @@ internal fun DesignPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
         val base = st.html; val changes = withContext(Dispatchers.IO) { files.map { (f, t) -> FileChange(f, if (f == page) base else if (work.exists(f)) work.text(f) else null, t) }.filter { it.before != it.after } }; st.typed.clear(); if (changes.isEmpty()) return
         // El texto nuevo se adelanta para que los índices sigan valiendo mientras se guarda.
         val now = files[page]; st.saving = true; if (now != null) st.html = now; st.picked = pick
-        try { st.undo += ui.projects.apply(p, changes, Projects.DESIGN + label); if (changes.any { it.path != page }) st.tick++ } catch (e: Exception) { st.html = base; st.picked = null; throw e } finally { st.saving = false }
+        try { st.undo += ui.projects.apply(p, changes, Projects.DESIGN + label); if (changes.any { it.path != page }) st.tick++ } catch (e: Exception) { st.html = base; st.picked = null; throw e } finally { st.saving = false; st.writes++ }
     }
     suspend fun commit() { val t = st.html ?: return; if (st.typed.isNotEmpty()) write("textos", mapOf(page to HtmlEdit.set(t, st.typed.toMap())), st.picked) }
     fun act(f: suspend (String) -> Unit) = ui.work("Guardando…") { commit(); f(st.html ?: throw CodeException("La página no se puede leer")) }
@@ -159,13 +160,13 @@ internal fun DesignPane(ui: CodeUi, p: CodeProject, s: CodeSettings) {
 
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? -> val i = st.picked; if (u != null && i != null) act { t ->
         val n = HtmlDoc(t).all[i]; val img = image(n) ?: throw CodeException("Aquí no hay una imagen que cambiar"); val (bytes, ext) = shrink(context, u); val name = n.attr("alt") ?: img.attr("alt") ?: "foto"; val (path, src) = WebStudio.imagePath(page, name, ext) { work.exists(it) }
-        st.saving = true; try { ui.projects.newFile(p, path, bytes) } finally { st.saving = false }; write("foto", mapOf(page to HtmlEdit.attribute(t, img.index, "src", src)), i) } }
+        st.saving = true; try { ui.projects.newFile(p, path, bytes) } finally { st.saving = false; st.writes++ }; write("foto", mapOf(page to HtmlEdit.attribute(t, img.index, "src", src)), i) } }
 
     Column(Modifier.fillMaxSize()) {
         // En pantallas bajas, al elegir algo la barra deja su sitio a la página.
         if (node == null || LocalConfiguration.current.screenHeightDp > 740) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { adding = true }) { Text("Añadir sección") }; OutlinedButton(onClick = { painting = true }) { Text("Colores") }
-            OutlinedButton(enabled = st.undo.isNotEmpty() && ui.busy.isEmpty(), onClick = { ui.work("Deshaciendo…") { st.typed.clear(); st.picked = null; val id = st.undo.removeAt(st.undo.lastIndex); st.saving = true; try { ui.projects.restore(p, id); st.html = withContext(Dispatchers.IO) { work.textOrNull(page) }; st.tick++ } finally { st.saving = false }; ui.say("Deshecho") } }) { Text("Deshacer") } }
+            OutlinedButton(enabled = st.undo.isNotEmpty() && ui.busy.isEmpty(), onClick = { ui.work("Deshaciendo…") { st.typed.clear(); st.picked = null; val id = st.undo.removeAt(st.undo.lastIndex); st.saving = true; try { ui.projects.restore(p, id); st.html = withContext(Dispatchers.IO) { work.textOrNull(page) }; st.tick++ } finally { st.saving = false; st.writes++ }; ui.say("Deshecho") } }) { Text("Deshacer") } }
             MoreMenu("Más del diseño", listOfNotNull(MenuItem("Ver página") { act { ui.show(page) } }, MenuItem("WhatsApp y moneda") { business = true }, MenuItem("Abrir el código") { act { ui.open(page, doc?.let { d -> node?.let { n -> d.source.take(n.start).count { it == '\n' } + 1 } } ?: 0) } }, MenuItem("Usar plantilla") { template = true }, if (pages.orEmpty().size > 1) MenuItem("Cambiar de página") { choosing = true } else null)) }
         if (node == null) Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Hint("Toca un texto, una foto o una sección para cambiarla.") }
         if (html == null) Box(Modifier.padding(16.dp)) { Hint("Este archivo no se puede leer como texto.", Alert) } else DesignView(ui, p, page, html, st, s.previewNet, Modifier.weight(1f).fillMaxWidth()) { pick(it) }

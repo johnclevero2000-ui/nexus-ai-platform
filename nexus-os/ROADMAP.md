@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 1 de enero de 2027: versión oficial 0.8.99; versión de prueba 0.9.125, con el diseño rojo y negro, los arreglos de la [auditoría](docs/AUDITORIA.md) y la página web a la vista en Code y NEXUS Studio.
+Estado al 1 de enero de 2027: versión oficial 0.8.99; versión de prueba 0.9.126, con el diseño rojo y negro, los arreglos de la [auditoría](docs/AUDITORIA.md) y la página web a la vista en Code y NEXUS Studio.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
