@@ -214,6 +214,10 @@ fun TabItem(on: Boolean, pick: () -> Unit, modifier: Modifier = Modifier, conten
 @Composable
 fun Wrap(modifier: Modifier = Modifier, content: @Composable () -> Unit) = FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
+/** Poco sitio para dos columnas: pantalla estrecha, letra grande o las dos cosas. */
+@Composable
+fun tight(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / androidx.compose.ui.platform.LocalDensity.current.fontScale < 230
+
 /** Frase de ejemplo que se puede tocar. Crece con su texto. */
 @Composable
 fun Suggestion(text: String, onClick: () -> Unit) = Box(Modifier.heightIn(min = 48.dp).background(PanelHigh, RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) { Text(text, style = MaterialTheme.typography.bodyMedium, color = Ink) }

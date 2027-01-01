@@ -43,7 +43,7 @@ batería y con *Ajustes → Reducir movimiento*. Si el teléfono va justo, baja 
 
 - **Nivel de voz:** el núcleo se mueve con el volumen solo si el reconocedor de Android lo informa. Si no, usa el movimiento normal de «Escucha».
 - **Letra de la barra:** crece hasta un 130 %. Con más, los cinco nombres se pisarían. El resto respeta el tamaño que tengas en Android.
-- **Radar con letra al 200 % en pantallas estrechas:** «Buscar ahora» queda más abajo y hay que desplazarse.
+- **Letra al 200 % en pantallas estrechas:** los datos pasan a una columna, el dibujo del Radar se retira y «Agentes» queda solo con su icono.
 - **Datos que no existen no se rellenan:** si no hay compilación, prueba o precio, la pantalla dice «ninguna» o «coste desconocido».
 
 ## Arreglos encontrados al probarlo

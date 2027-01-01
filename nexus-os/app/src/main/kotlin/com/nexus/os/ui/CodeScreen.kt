@@ -174,7 +174,7 @@ internal fun statusColor(s: TaskStatus) = when (s) { TaskStatus.DONE -> Good; Ta
 internal fun rememberStatus(ui: CodeUi, p: CodeProject): Sync.Status? { val v by ui.projects.version.collectAsStateWithLifecycle(); return produceState<Sync.Status?>(null, p.id, p.baseCommit, v) { value = runCatching { ui.projects.status(p) }.getOrNull() }.value }
 
 @Composable
-private fun Row2(a: String, b: String, color: Color = Color.Unspecified) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(a, Modifier.weight(0.42f), color = Mist, style = MaterialTheme.typography.bodyMedium); Text(b, Modifier.weight(0.58f), color = color, style = MaterialTheme.typography.bodyMedium) }
+private fun Row2(a: String, b: String, color: Color = Color.Unspecified) = if (tight()) Column(Modifier.fillMaxWidth()) { Hint(a); Text(b, color = color, style = MaterialTheme.typography.bodyMedium) } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Text(a, Modifier.weight(0.42f), color = Mist, style = MaterialTheme.typography.bodyMedium); Text(b, Modifier.weight(0.58f), color = color, style = MaterialTheme.typography.bodyMedium) }
 
 @Composable
 private fun ToolsPane(ui: CodeUi) = LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding) {

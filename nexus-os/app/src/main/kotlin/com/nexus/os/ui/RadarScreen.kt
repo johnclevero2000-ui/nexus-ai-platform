@@ -344,7 +344,7 @@ private fun Home(graph: AppGraph, settings: RadarSettings, show: (Long) -> Unit,
                             if (attempt != null && attempt > (good ?: 0) + 1_000) Hint("Último intento: hace ${Ago.text(clock - attempt)}", Warn)
                         }
                     }
-                    Sweep(state.running, Modifier.weight(1f).aspectRatio(1f))
+                    if (!tight()) Sweep(state.running, Modifier.weight(1f).aspectRatio(1f))
                 }
                 if (state.running) OutlinedButton(onClick = graph.radar::cancel, Modifier.fillMaxWidth()) { Text("Cancelar") } else Button(onClick = { graph.radar.start() }, Modifier.fillMaxWidth()) { Text("Buscar ahora") }
             }
@@ -391,7 +391,7 @@ private fun Home(graph: AppGraph, settings: RadarSettings, show: (Long) -> Unit,
 
 internal fun stateIcon(s: SourceState) = when (s) { SourceState.ACTIVE -> Icons.Rounded.CheckCircle; SourceState.FAILING, SourceState.OFFLINE -> Icons.Rounded.Warning; else -> Icons.Rounded.Schedule }
 internal fun stateColor(s: SourceState) = when (s) { SourceState.ACTIVE -> Good; SourceState.LIMITED, SourceState.OFFLINE, SourceState.SETUP -> Amber; SourceState.FAILING -> Alert; else -> Mist.copy(alpha = 0.5f) }
-@Composable internal fun Fact(label: String, value: String?, none: String = "Datos insuficientes") = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(value ?: none, Modifier.weight(1.1f), style = MaterialTheme.typography.bodyMedium, color = if (value == null) Mist.copy(alpha = 0.6f) else Mist) }
+@Composable internal fun Fact(label: String, value: String?, none: String = "Datos insuficientes") = if (tight()) Column { Text(label, style = MaterialTheme.typography.bodyMedium); Hint(value ?: none, if (value == null) Mist.copy(alpha = 0.6f) else Mist) } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(value ?: none, Modifier.weight(1.1f), style = MaterialTheme.typography.bodyMedium, color = if (value == null) Mist.copy(alpha = 0.6f) else Mist) }
 
 private class Stat(val value: String, val label: String, val go: () -> Unit)
 @Composable

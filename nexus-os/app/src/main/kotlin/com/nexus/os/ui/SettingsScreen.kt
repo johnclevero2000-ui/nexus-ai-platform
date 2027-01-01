@@ -136,10 +136,10 @@ fun SettingsScreen(graph: AppGraph, onPage: (Page) -> Unit) {
         },
         Block("Modelos de IA", "modelos catálogo actualizar ahorro extremo conversación tareas en pantalla visión precio automático sincronización gasto coste") {
             Group {
-                Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(if (models.isEmpty()) "Catálogo sin descargar" else models.count { it.available }.let { if (it == 1) "1 disponible" else "$it disponibles" }, fontWeight = FontWeight.Bold); if (models.isNotEmpty()) Hint("Actualizado ${dateTime(graph.catalog.updatedAt)}") }
-                    TextButton(onClick = { scope.launch { status = "Descargando catálogo…"; status = runCatching { "Catálogo actualizado: ${graph.catalog.refresh().size} modelos" }.getOrElse { it.message } } }) { Text("Actualizar catálogo") }
-                }
+                val about: @Composable () -> Unit = { Text(if (models.isEmpty()) "Catálogo sin descargar" else models.count { it.available }.let { if (it == 1) "1 disponible" else "$it disponibles" }, fontWeight = FontWeight.Bold); if (models.isNotEmpty()) Hint("Actualizado ${dateTime(graph.catalog.updatedAt)}") }
+                val refresh: @Composable () -> Unit = {TextButton(onClick = { scope.launch { status = "Descargando catálogo…"; status = runCatching { "Catálogo actualizado: ${graph.catalog.refresh().size} modelos" }.getOrElse { it.message } } }) { Text("Actualizar catálogo") }}
+                if (tight()) Column(Modifier.padding(start = 16.dp, top = 8.dp)) { about(); refresh() }
+                else Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).padding(vertical = 8.dp)) { about() }; refresh() }
                 Divider()
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { SwitchRow("Ahorro extremo", if (s.saver) "Elige siempre el más económico con buena puntuación y pide respuestas cortas" else "Puedes fijar un modelo. Puede costar más", s.saver) { v -> graph.settings.update { it.copy(saver = v) } } }
                 Slot.entries.forEach { slot -> Divider(); val now = slot.now(s, models); NavRow(null, slot.label, if (now.second) "Automático" else "Elegido por ti", value = now.first?.let { ModelNames.short(it.id) } ?: "Sin catálogo") { detail = slot } }

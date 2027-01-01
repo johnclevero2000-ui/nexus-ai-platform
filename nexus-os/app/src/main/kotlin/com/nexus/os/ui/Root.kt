@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -164,7 +165,7 @@ fun NexusRoot(graph: AppGraph) {
 @Composable
 private fun HomeHeader(graph: AppGraph, agents: Boolean, onAgents: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     NexusMark(); Text("NEXUS", Modifier.weight(1f).padding(start = 10.dp).semantics { heading() }, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-    if (agents) TextButton(onClick = onAgents) { Icon(Icons.Rounded.Groups, null, Modifier.size(20.dp)); Text(" Agentes", maxLines = 1) }
+    if (agents) if (tight()) IconButton(onClick = onAgents) { Icon(Icons.Rounded.Groups, "Agentes", tint = Accent) } else TextButton(onClick = onAgents) { Icon(Icons.Rounded.Groups, null, Modifier.size(20.dp)); Text(" Agentes", maxLines = 1) }
     NewConversationButton(graph)
 }
 
