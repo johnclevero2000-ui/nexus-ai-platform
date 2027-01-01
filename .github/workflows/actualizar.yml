@@ -6,7 +6,7 @@ jobs:
   actualizar:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { vieja: ["0.9.114", "0.8.99"] } }
+    strategy: { fail-fast: false, matrix: { vieja: ["0.8.99"] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
