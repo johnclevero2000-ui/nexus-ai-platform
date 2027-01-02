@@ -84,7 +84,7 @@
 - **Buscadores:** pueden pedir verificar que eres una persona. NEXUS no intenta saltárselo: usa el siguiente o se queda con Wikipedia.
 - **Páginas de pago o con sesión** no se leen: el lector no usa tus cuentas. Los PDF de internet tampoco, por ahora.
 - **La copia de seguridad** todavía no incluye los informes; guárdalos en PDF.
-- **Ningún modelo real ha respondido todavía.** Hace falta tu clave: se prueba desde *Ajustes → Diagnóstico*.
+- **Modelos reales:** las pruebas automáticas usan un proveedor simulado. En el teléfono del dueño ya respondió uno real y mostró un fallo (`tap(13)`), corregido en la 0.9.140. Tras actualizar, repite *Ajustes → Diagnóstico → Agente con IA*.
 - **«Comprobado en pantalla»** significa que se ve el texto esperado. No garantiza que la otra aplicación terminara bien, por ejemplo que un mensaje se
   entregara.
 - **Instrucciones maliciosas:** ningún filtro las reconoce todas. Por eso las acciones sensibles piden permiso siempre; lee lo que apruebas.

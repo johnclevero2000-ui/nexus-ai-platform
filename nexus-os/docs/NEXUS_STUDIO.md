@@ -116,6 +116,15 @@ Falta verlo en un Samsung, con un modelo real y con cuentas reales de Telegram o
 - Actualizar encima desde la 0.9.128 y la 0.8.99, en Android 15: conserva historial, recordatorio y alarma
 - Permisos de Android, componentes, identificador y firma: iguales que en la 0.9.128
 
+### Comprobado en la 0.9.140
+
+- Núcleo lógico: 203 de 203
+- Android 16 y 17 emulados: 145 de 145. Android 14: 139 y Android 15: 140; las demás se omitieron porque necesitan servicios de internet que ese servidor no alcanzaba. Diseño: bien en las cuatro versiones
+- La APK optimizada que se entrega, recorrida en las cuatro versiones
+- Actualizar encima desde la 0.9.134 y la 0.8.99, en Android 15: conserva historial, recordatorio y alarma
+- Permisos, componentes, identificador y firma: iguales que en la 0.9.134
+- Falta verlo en el Samsung, con el modelo real
+
 ## Lo que no hace todavía
 
 - Convertir una web en APK, editor visual de apps Android y compilar dentro del teléfono
