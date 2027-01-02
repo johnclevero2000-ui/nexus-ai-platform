@@ -70,7 +70,7 @@ if [ -n "$fallidas" ] && [ "$(echo "$fallidas" | wc -l)" -le 3 ]; then
 fi
 # Se guarda ahora: el reinicio del final borra el registro.
 adb logcat -d > "$out/logcat.txt"
-grep -E 'NEXUS-TEST| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
+grep -E 'NEXUS-TEST|NEXUS-DEMO| NEXUS  *:|FATAL|System.out: PROVEEDOR' "$out/logcat.txt" || true
 # Un cierre sin excepción de Kotlin deja su rastro aquí: fallo nativo o falta de memoria.
 grep -E 'Fatal signal|F/DEBUG|F DEBUG|F/libc|F/chromium|F chromium|Process com\.nexus\.os.*(died|killed)|[kK]illing .*com\.nexus\.os|lowmemorykiller.*nexus|Force stopping com\.nexus\.os' "$out/logcat.txt" | head -80 || true
 # Con los avisos ocultos, un bloqueo de NEXUS pasaría sin verse: aquí cuenta como fallo.

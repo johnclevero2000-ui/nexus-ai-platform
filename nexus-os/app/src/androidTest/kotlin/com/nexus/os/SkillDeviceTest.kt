@@ -67,6 +67,8 @@ class SkillDeviceTest {
         shell("mkdir -p /sdcard/nexus-shots")
         shell("pm grant com.nexus.os android.permission.POST_NOTIFICATIONS")
         if (NexusAccessibilityService.current.value == null) {
+            // Si ya estaba escrito igual, Android no vuelve a conectar el servicio.
+            shell("settings delete secure enabled_accessibility_services"); Thread.sleep(500)
             shell("settings put secure enabled_accessibility_services com.nexus.os/com.nexus.os.screen.NexusAccessibilityService")
             shell("settings put secure accessibility_enabled 1")
         }
@@ -265,7 +267,10 @@ class SkillDeviceTest {
     }
 
     @Test fun k6_buscaEnChrome() {
+        // Chrome pregunta por sus avisos encima de la página la segunda vez que se abre.
+        shell("pm grant $CHROME android.permission.POST_NOTIFICATIONS")
         shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $CHROME/com.google.android.apps.chrome.Main"); Thread.sleep(4_000)
+        for (t in listOf("No thanks", "No, gracias")) device.findObject(By.text(t))?.let { it.click(); Thread.sleep(1_000) }
         startTeaching(); Thread.sleep(3_000)
         shot("k6-chrome-inicio")
         (device.findObject(By.res(CHROME, "search_box_text")) ?: find(By.res(CHROME, "url_bar"))).click(); Thread.sleep(1_500)
