@@ -8,7 +8,7 @@ jobs:
     steps:
       - run: |
           docker run --rm --security-opt seccomp=unconfined termux/termux-docker:aarch64 bash -c '
-          set -x; uname -m; apt-get update -y >/dev/null 2>&1; apt-get install -y curl gnupg >/dev/null 2>&1; mkdir -p $PREFIX/etc/apt/keyrings; U=https://hermes-assets.nousresearch.com/releases/termux/canary
+          uname -m; apt-get update -y >/dev/null 2>&1; apt-get install -y curl gnupg >/dev/null 2>&1; mkdir -p $PREFIX/etc/apt/keyrings $PREFIX/etc/apt/sources.list.d; U=https://hermes-assets.nousresearch.com/releases/termux/canary
           curl -fsSL $U/key.asc -o $PREFIX/etc/apt/keyrings/hermes-agent.asc && gpg --show-keys --with-fingerprint $PREFIX/etc/apt/keyrings/hermes-agent.asc
           echo "deb [signed-by=$PREFIX/etc/apt/keyrings/hermes-agent.asc] $U hermes-canary main" > $PREFIX/etc/apt/sources.list.d/hermes-agent.list
           apt-get update 2>&1 | tail -5; apt-cache policy hermes-agent; apt-get install -y hermes-agent 2>&1 | tail -15; timeout 120 hermes --version; echo "OFICIAL codigo $?"
