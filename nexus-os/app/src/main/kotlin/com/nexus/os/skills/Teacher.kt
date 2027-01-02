@@ -57,6 +57,8 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
     private var firstDirtyAt = 0L
     private var ignoreClicksUntil = 0L
     private var scrollIndex = -1
+    /** El campo con el cursor y lo que tenía al llegar a él. */
+    private var watched: Pair<String, String>? = null
 
     fun policy() = LearningPolicy(screen.detector(), context.packageName)
 
@@ -72,7 +74,7 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
         val end = CompletableDeferred<Boolean>().also { done = it }
         _state.value = TeachState(active = true, app = label, correcting = values != null)
         recorder = r
-        scrollIndex = -1
+        scrollIndex = -1; watched = null
         log.add(EventLog.SKILL, "Demostración iniciada en $label")
         try {
             notice.teaching(label)
@@ -162,6 +164,7 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
                 // Un cambio de texto solo cuenta si el usuario está en ese campo; muchas aplicaciones los modifican solas.
                 if (e.isPassword) return
                 val source = e.source
+                if (com.nexus.os.BuildConfig.DEBUG) android.util.Log.i("NEXUS-DEMO", "texto en $pkg: ${source?.viewIdResourceName}, foco ${source?.isFocused}, editable ${source?.isEditable}, ${e.text.joinToString("").length} letras")
                 if (source == null || !source.isFocused) { if (source?.isPassword != true) r.late(pkg, e.text.joinToString("")); return }
                 if (source.isPassword || !source.isEditable) return
                 r.text(pkg, NodeReader().single(source), if (source.isShowingHintText) "" else e.text.joinToString("").ifEmpty { source.text?.toString().orEmpty() })
@@ -211,7 +214,12 @@ class Teacher(private val context: Context, private val scope: CoroutineScope, p
                 update { it.copy(paused = if (home) "vuelve a una aplicación autorizada" else problem?.let { p -> "${here.second} $p" } ?: "${here.second} no está autorizada", candidate = if (home || problem != null) null else here) }
                 continue
             }
-            if (r.typing) withContext(Dispatchers.Default) { service.focusedField() }?.let { (pkg, field, text) -> if (!field.password) { r.refresh(pkg, field, text); show() } }
+            val at = withContext(Dispatchers.Default) { service.focusedField() }
+            if (at == null) watched = null else { val (app, field, text) = at; val id = "$app/${field.viewId}/${field.hint}"
+                if (r.typing) r.refresh(app, field, text)
+                // Algunas versiones de Chrome no avisan de cada letra: si el campo donde está el cursor cambió con el teclado abierto, lo escribió la persona.
+                else if (watched?.first == id && watched?.second != text && text.isNotBlank() && !r.isTyped && r.isAllowed(app) && withContext(Dispatchers.Default) { service.keyboardVisible() }) r.text(app, field, text)
+                if (watched?.first != id || r.isTyped) watched = id to text; show() }
             val t = System.currentTimeMillis()
             // La pantalla se lee cuando se queda quieta, o cada dos segundos si no para de moverse.
             if (dirtyAt != 0L && (t - dirtyAt > 450 || t - firstDirtyAt > 2_000)) {
