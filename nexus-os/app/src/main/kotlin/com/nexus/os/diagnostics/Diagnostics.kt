@@ -65,6 +65,7 @@ enum class Check(val title: String, val about: String, val ai: Boolean = false, 
     RADAR("Radar", "Pregunta a GitHub sin gastar cuota y revisa el trabajo en segundo plano"),
     CAPTURE("Captura de pantalla", "Si iniciaste una sesión de captura"),
     TERMUX("Termux", "Ejecuta una orden inofensiva y recoge la salida"),
+    CORE("Motor Agent Core", "Versión de Hermes, memoria que usa y si responde. No gasta"),
     SPEECH("Voz de salida", "Genera audio y mide el resultado"),
     USAGE("Tokens y batería", "Gasto registrado y consumo medido durante 15 segundos"),
     INSTALL("Instalación y firma", "Versión, firma y restricciones de batería"),
@@ -111,6 +112,7 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
                 Check.USAGE -> usage()
                 Check.INSTALL -> install()
                 Check.RADAR -> radar()
+                Check.CORE -> core()
                 Check.CHAT -> chat()
                 Check.VISION -> vision()
                 Check.AGENT_AI -> if (needsKey()) noKey else agent("averigua en los ajustes de Android qué versión de Android tiene este teléfono")
@@ -254,6 +256,13 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
         return if (seen != null) Outcome(Level.OK, "Abrí y leí la página en ${seen.appLabel}")
         else Outcome(Level.FAIL, "Se abrió el navegador, pero no pude leer la página en 25 s. Si apareció una bienvenida o un aviso, acéptalo tú y repite")
     }
+
+    private suspend fun core(): Outcome { val c = graph.core
+        when (c.box.missing()) { "TERMUX" -> return Outcome(Level.SKIPPED, "Falta Termux. Es opcional: solo lo usa Agent Core"); "PERMISO" -> return Outcome(Level.WARN, "Falta el permiso «Usar Termux»") }
+        val s = c.box.state(); if (s.version != com.nexus.os.core.hermes.HermesSetup.COMMIT) return Outcome(Level.SKIPPED, if (s.version.isEmpty()) "Sin instalar. Es opcional: Más → Agent Core" else "Instalada una versión anterior: actualízala en Más → Agent Core")
+        val v = c.client.version(); val mb = c.box.processes().filter { it.engine }.sumOf { it.mb }; val next = graph.coreSettings.wakeAt
+        val more = (if (next > 0) "; próxima tarea programada en ${com.nexus.os.core.radar.Ago.text(maxOf(0, next - System.currentTimeMillis()))}" else "") + "; hoy gastó ${com.nexus.os.ai.AiEngine.usd(graph.dao.costOf(com.nexus.os.hermes.CoreSettings.ROLE, com.nexus.os.ai.AiEngine.startOfDay()))}"
+        return if (v != null) Outcome(Level.OK, "Hermes $v responde y usa $mb MB$more") else if (s.alive) Outcome(Level.WARN, "El proceso vive pero no responde. Apágalo y enciéndelo$more") else Outcome(Level.OK, "Instalado y apagado: se enciende al pedirle algo$more") }
 
     private suspend fun radar(): Outcome {
         if (!graph.network.online()) return Outcome(Level.FAIL, "No hay conexión")

@@ -70,7 +70,7 @@ class BootReceiver : BroadcastReceiver() {
         val moved = intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED
         if (!moved && intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val result = goAsync()
-        context.graph.scope.launch { try { context.graph.reminders.rescheduleAll(); context.graph.routines.restore(moved) } finally { result.finish() } }
+        context.graph.scope.launch { try { context.graph.reminders.rescheduleAll(); context.graph.routines.restore(moved); com.nexus.os.hermes.CoreAlarm.set(context, context.graph.coreSettings.wakeAt) } finally { result.finish() } }
     }
 }
 

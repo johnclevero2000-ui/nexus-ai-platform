@@ -23,10 +23,11 @@ enum class ToolGroup(val label: String, val detail: String, val tools: Set<Strin
     HELPERS("Agentes ayudantes", "Repartir el trabajo. Gasta más", setOf("delegate_task"), Permit.ASK, true),
     JOBS("Programar tareas", "Dejar tareas para después", setOf("cronjob_manage"), Permit.ASK, true),
     WEB("Buscar en internet", "Con el buscador de NEXUS", setOf("mcp__nexus__web_search", "mcp__nexus__web_read"), Permit.ALLOW, false),
+    OWN("Tus herramientas", "Las que tú revisaste y encendiste. Las que salen a internet o escriben archivos preguntan", emptySet(), Permit.ALLOW, true),
     PHONE("Usar el teléfono", "Abrir aplicaciones y actuar en pantalla, con las protecciones de NEXUS", setOf("mcp__nexus__phone_task", "mcp__nexus__phone_open", "mcp__nexus__phone_order"), Permit.ASK, true),
     SCREEN("Ver la pantalla", "Leer el texto de la aplicación abierta", setOf("mcp__nexus__phone_screen"), Permit.ASK, true);
 
-    companion object { fun of(tool: String) = entries.firstOrNull { tool in it.tools } }
+    companion object { fun of(tool: String) = if (tool.startsWith(McpServer.PREFIX + OwnTool.PREFIX)) OWN else entries.firstOrNull { tool in it.tools } }
 }
 
 sealed interface GateResult {
@@ -39,7 +40,7 @@ sealed interface GateResult {
  * Decide si el motor puede usar una herramienta. Lo consulta Hermes antes de cada una, y vive aquí, fuera de su alcance: nada de lo que escriba el
  * modelo, ni de lo que lea en una página, puede cambiarlo.
  */
-class Gate(private val mode: Autonomy, private val permits: Map<ToolGroup, Permit> = emptyMap()) {
+class Gate(private val mode: Autonomy, private val permits: Map<ToolGroup, Permit> = emptyMap(), /** Lo que el especialista no usa. Solo resta. */ private val off: Set<ToolGroup> = emptySet(), /** Herramientas propias que preguntan siempre. */ private val careful: Set<String> = emptySet()) {
     fun judge(tool: String, args: JsonObject): GateResult {
         val group = ToolGroup.of(tool) ?: return GateResult.Deny("NEXUS no reconoce la herramienta «${tool.take(40)}»")
         val words = flat(args)
@@ -49,6 +50,8 @@ class Gate(private val mode: Autonomy, private val permits: Map<ToolGroup, Permi
         if (group in setOf(ToolGroup.MEMORY, ToolGroup.SKILLS, ToolGroup.JOBS) && words.any(Redactor::hasSecret)) return GateResult.Deny("guardaría una clave o un dato sensible")
         val permit = when (mode) { Autonomy.EXPERT -> permits[group] ?: group.auto; Autonomy.ASSISTED -> if (group.risky) Permit.ASK else group.auto; Autonomy.AUTONOMOUS -> if (permits[group] == Permit.DENY) Permit.DENY else group.auto }
         if (permit == Permit.DENY || permits[group] == Permit.DENY) return GateResult.Deny("desactivaste «${group.label}»")
+        if (group in off) return GateResult.Deny("este agente no usa «${group.label}»")
+        if (tool in careful) return GateResult.Ask(group.label, tool)
         val order = (args["command"] ?: args["code"]).text().orEmpty()
         if (group == ToolGroup.SHELL) danger(order)?.let { return GateResult.Ask("${group.label}: $it", "") }
         if (permit == Permit.ASK) return GateResult.Ask(group.label, if (group == ToolGroup.PHONE) "" else group.name)
@@ -69,6 +72,8 @@ class Gate(private val mode: Autonomy, private val permits: Map<ToolGroup, Permi
             Regex("\\b(?:curl|wget)\\b[^;&]*\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b|\\beval\\b|base64\\s+(?:-d|--decode)[^;&]*\\|") to "ejecuta código descargado",
             Regex("\\b(?:kill|pkill|killall|reboot|shutdown|crontab|chown|chmod\\s+-R|mount|umount|sudo|su)\\b") to "cambia el sistema o detiene programas",
         )
+        /** Lo que no se admite ni dentro de una herramienta propia. */
+        fun forbidden(text: String): String? = if (OWN.containsMatchIn(text)) "toca la configuración del motor" else if (SECRETS.containsMatchIn(text)) "toca archivos con claves" else null
         /** Por qué una orden siempre pide permiso, o null. Es una ayuda contra accidentes, no un muro: el muro es preguntar y el espacio aparte. */
         fun danger(order: String): String? { val clean = order.replace("\\\n", " ").replace(Regex("[\"'\\\\]"), ""); return DANGERS.firstOrNull { (r, _) -> r.containsMatchIn(clean) }?.second }
     }

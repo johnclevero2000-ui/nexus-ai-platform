@@ -9,6 +9,8 @@ import com.nexus.os.core.ai.OpenUncensoredClient
 import com.nexus.os.core.ai.Role
 import com.nexus.os.core.hermes.AiProvider
 import com.nexus.os.core.hermes.Approval
+import com.nexus.os.core.hermes.CoreAgent
+import com.nexus.os.core.hermes.CoreAgents
 import com.nexus.os.core.hermes.Gate
 import com.nexus.os.core.hermes.GateResult
 import com.nexus.os.core.hermes.HermesClient
@@ -20,6 +22,8 @@ import com.nexus.os.core.hermes.LocalReply
 import com.nexus.os.core.hermes.LocalRequest
 import com.nexus.os.core.hermes.LocalServer
 import com.nexus.os.core.hermes.McpServer
+import com.nexus.os.core.hermes.OwnTool
+import com.nexus.os.core.hermes.Permit
 import com.nexus.os.core.hermes.RelayDesk
 import com.nexus.os.core.hermes.RelayTicket
 import com.nexus.os.core.hermes.RelayUsage
@@ -60,7 +64,7 @@ enum class Phase(val label: String) {
 /** Una línea de lo que va haciendo. [ok] null: en marcha. */
 data class Step(val id: String, val title: String, val detail: String, val ok: Boolean?, val result: String = "")
 data class Question(val approval: Approval, val group: ToolGroup?, val title: String, val detail: String, /** Lo que cubriría «en esta conversación», o vacío. */ val rule: String)
-data class Turn(val text: String, val answer: String = "", val steps: List<Step> = emptyList(), val state: String = "running", val note: String = "", val tokens: Int = 0, val usd: Double = 0.0, val at: Long = System.currentTimeMillis(), val run: String = "") { val running get() = state == "running" }
+data class Turn(val text: String, val answer: String = "", val steps: List<Step> = emptyList(), val state: String = "running", val note: String = "", val tokens: Int = 0, val usd: Double = 0.0, val at: Long = System.currentTimeMillis(), val run: String = "", /** El especialista que la hizo. */ val agent: String = "") { val running get() = state == "running" }
 data class CoreLive(val phase: Phase = Phase.UNKNOWN, val detail: String = "", val version: String = "", val turns: List<Turn> = emptyList(), val question: Question? = null) {
     val busy get() = turns.lastOrNull()?.running == true
     fun headline() = when { question != null -> "Espera tu permiso"; busy -> "Trabajando"; else -> phase.label }
@@ -73,6 +77,7 @@ data class CoreLive(val phase: Phase = Phase.UNKNOWN, val detail: String = "", v
 class CoreEngine(private val context: Context, private val scope: CoroutineScope, private val settings: CoreSettings, private val secrets: SecretStore, private val ai: AiEngine, private val catalog: CatalogRepository, private val log: EventLog, termux: Termux, private val tools: CoreTools,
     /** Dirección de OpenUncensored; las pruebas ponen la suya. */ private val baseUrl: String, private val stopPhone: () -> Unit, private val looking: () -> Boolean) {
     val box = CoreBox(termux)
+    val shell = CoreShell(box, scope, settings, log)
     private val state = MutableStateFlow(CoreLive()); val live: StateFlow<CoreLive> = state.asStateFlow()
     private val gear = Mutex(); private var work: Job? = null; private var server: LocalServer? = null; private var idle: Job? = null
     private val json = Json { ignoreUnknownKeys = true }; private val random = SecureRandom()
@@ -107,7 +112,7 @@ class CoreEngine(private val context: Context, private val scope: CoroutineScope
     private fun watchInstall() = scope.launch(Dispatchers.Default) { while (isActive) { delay(5_000); val s = runCatching { box.state() }.getOrNull() ?: continue; if (state.value.phase != Phase.INSTALLING) break
         when { s.state == "listo" && s.version == HermesSetup.COMMIT -> { state.update { it.copy(version = s.version) }; phase(Phase.OFF, "Instalado"); break }; s.state == "error" -> { phase(Phase.BROKEN, "La instalación se cortó en «${s.step}»"); break }; else -> phase(Phase.INSTALLING, s.step) } } }
 
-    fun uninstall() = scope.launch(Dispatchers.Default) { gear.withLock { try { shut(); phase(Phase.STOPPING, "Quitando el motor"); box.uninstall(); state.update { it.copy(version = "") }; phase(Phase.ABSENT, "Quitado. Tu memoria, tus habilidades y tus archivos siguen en Termux") } catch (e: CancellationException) { throw e } catch (e: Exception) { phase(Phase.BROKEN, e.message.orEmpty()) } } }
+    fun uninstall() = scope.launch(Dispatchers.Default) { gear.withLock { try { shut(); phase(Phase.STOPPING, "Quitando el motor"); box.uninstall(); state.update { it.copy(version = "") }; settings.wakeAt = 0; CoreAlarm.set(context, 0); phase(Phase.ABSENT, "Quitado. Tu memoria, tus habilidades y tus archivos siguen en Termux") } catch (e: CancellationException) { throw e } catch (e: Exception) { phase(Phase.BROKEN, e.message.orEmpty()) } } }
 
     fun turnOn() = scope.launch(Dispatchers.Default) { runCatching { ready() }.onFailure { if (it is CancellationException) throw it } }
     fun turnOff() = scope.launch(Dispatchers.Default) { gear.withLock { shut() } }
@@ -115,7 +120,7 @@ class CoreEngine(private val context: Context, private val scope: CoroutineScope
     /** Abre la puerta por la que el motor nos habla. Falso si tuvo que cambiar de puerto: el motor encendido ya no nos encontraría. */
     private fun open(): Boolean { if (server != null) return true; val before = settings.port; val s = LocalServer(scope, token, before, ::serve); server = s; settings.port = s.port; return s.port == before }
 
-    private suspend fun fingerprint(): Pair<Map<String, String>, String> { val c = settings.value; val size = runCatching { model(false, 20_000).contextLength }.getOrNull() ?: 131_072; val f = HermesSetup.files(c, settings.port, token, key, size); return f to com.nexus.os.core.code.Hash.of(f.toSortedMap().entries.joinToString("\u0000") { it.key + "=" + it.value }) }
+    private suspend fun fingerprint(): Pair<Map<String, String>, String> { val c = settings.value; val size = runCatching { model(false, 20_000).contextLength }.getOrNull() ?: 131_072; val f = HermesSetup.files(c, settings.port, token, key, size, java.time.ZoneId.systemDefault().id); return f to com.nexus.os.core.code.Hash.of(f.toSortedMap().entries.joinToString("\u0000") { it.key + "=" + it.value } + "\u0000" + settings.tools.value.filter { it.on }.joinToString("\u0001") { it.name + it.about + it.fields }) }
 
     /** Deja el motor encendido y con los ajustes de ahora. */
     private suspend fun ready() = gear.withLock {
@@ -132,7 +137,21 @@ class CoreEngine(private val context: Context, private val scope: CoroutineScope
     private suspend fun shut() { idle?.cancel(); work?.cancel(); rules.clear(); if (box.missing() == null && state.value.version.isNotEmpty()) { phase(Phase.STOPPING); runCatching { box.stop() } }; server?.close(); server = null; if (state.value.phase == Phase.STOPPING) phase(Phase.OFF); CoreService.keepAlive(context, false) }
 
     /** Sin uso se apaga solo: encendido gasta memoria y batería. Con tareas programadas activas se queda. */
-    private fun rest() { idle?.cancel(); val m = settings.value.idleMinutes; if (m <= 0) return; idle = scope.launch(Dispatchers.Default) { delay(m * 60_000L); if (!state.value.busy && runCatching { client.jobs().none { it.enabled } }.getOrDefault(true)) { log.add(EventLog.AGENT, "Motor apagado por inactividad"); scope.launch(Dispatchers.Default) { gear.withLock { shut() } } } } }
+    private fun rest(minutes: Int = settings.value.idleMinutes) { idle?.cancel(); idle = scope.launch(Dispatchers.Default) { plan(); if (minutes <= 0) return@launch; delay(minutes * 60_000L)
+        while (true) { val soon = plan().let { it > 0 && it - System.currentTimeMillis() < 20 * 60_000L }; if (!state.value.busy && !soon && System.currentTimeMillis() - lastAsk > 3 * 60_000L) break; delay(60_000) }
+        log.add(EventLog.AGENT, "Motor apagado por inactividad"); scope.launch(Dispatchers.Default) { gear.withLock { shut() } } } }
+
+    // --- Tareas programadas ---
+
+    @Volatile private var lastAsk = 0L
+    /** Apunta en Android la hora de la próxima, para encender el motor aunque esté apagado. Devuelve esa hora, o cero. */
+    suspend fun plan(): Long { val next = runCatching { client.jobs() }.getOrElse { if (it is CancellationException) throw it; return settings.wakeAt }.filter { it.enabled }.mapNotNull { j -> j.next?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } }.minOrNull() ?: 0L
+        settings.wakeAt = next; CoreAlarm.set(context, next); return next }
+    /** Llegó la hora. Enciende el motor, que se pone al día solo, espera a que acabe y lo vuelve a apagar si nadie lo usa. */
+    suspend fun wake() { val was = state.value.phase == Phase.ON; val due = settings.wakeAt; log.add(EventLog.AGENT, "Hora de una tarea programada")
+        try { ready(); val limit = System.currentTimeMillis() + 20 * 60_000L; lastAsk = System.currentTimeMillis(); while (System.currentTimeMillis() < limit) { delay(10_000); if (plan() != due && System.currentTimeMillis() - lastAsk > 45_000) break }
+            if (!looking()) CoreService.tell(context, "Terminó una tarea programada"); if (!was && !state.value.busy && settings.value.idleMinutes > 0) rest(1) }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { log.error("Tarea programada", e); CoreService.tell(context, "No pude hacer tu tarea programada. Abre NEXUS para ver por qué") } }
     fun tired() { log.add(EventLog.AGENT, "Android pidió descansar: el motor se apaga"); halt(); turnOff() }
 
     /** Botón de emergencia: para la tarea, lo que esté haciendo en la pantalla y cualquier permiso pendiente. */
@@ -144,10 +163,20 @@ class CoreEngine(private val context: Context, private val scope: CoroutineScope
     fun openConversation(id: String) = scope.launch(Dispatchers.Default) { if (state.value.busy) return@launch; runCatching { ready(); val all = client.messages(id); settings.session = id; rules.clear(); val out = ArrayList<Turn>()
         for (m in all) when (m.role) { "user" -> out += Turn(m.text, state = "completed"); "assistant" -> if (m.text.isNotBlank()) out.lastOrNull()?.let { out[out.size - 1] = it.copy(answer = (it.answer + "\n\n" + m.text).trim()) } }; state.update { it.copy(turns = out.takeLast(30)) } } }
 
+    /** Desde el chat o por voz. */
+    fun order(text: String): Result<String> = when { state.value.busy -> Result.failure(CoreException("El motor está con otra tarea. Espera o detenla")); !(box.missing() == null) -> Result.failure(CoreException("El motor no está instalado. Entra en Más → Agent Core")); state.value.version.isNotEmpty() && state.value.version != HermesSetup.COMMIT -> Result.failure(CoreException("Falta instalar el motor en Más → Agent Core"))
+        else -> { send(text); val t = state.value.turns.last(); if (t.running) Result.success("${t.agent} se pone con ello. Te aviso al terminar o si necesita tu permiso.") else Result.failure(CoreException(t.note)) } }
+
     fun send(text: String) { val t = text.trim().take(12_000); if (t.isEmpty() || state.value.busy) return; if (Redactor.hasSecret(t)) { state.update { it.copy(turns = it.turns + Turn(t.take(40) + "…", state = "failed", note = "Tu mensaje parece llevar una clave o una contraseña. Quítala: los modelos no deben recibirla")) }; return }
-        idle?.cancel(); spentTokens = 0; spentUsd = 0.0; state.update { it.copy(turns = it.turns + Turn(t)) }; log.add(EventLog.AGENT, "Tarea para el motor")
-        work = scope.launch(Dispatchers.Default) { try { ready(); if (settings.session.isEmpty()) settings.session = "nexus-" + java.util.UUID.randomUUID(); val id = client.start(t, settings.session, null, java.util.UUID.randomUUID().toString()); last { it.copy(run = id) }; settings.pending = "$id|${System.currentTimeMillis()}"; follow(id) }
+        idle?.cancel(); spentTokens = 0; spentUsd = 0.0; val a = settings.agent.value.let { id -> if (id == CoreAgents.AUTO) CoreAgents.pick(t) else settings.all().firstOrNull { it.id == id } ?: CoreAgents.GENERAL }; agent = a; state.update { it.copy(turns = it.turns + Turn(t, agent = a.name)) }; log.add(EventLog.AGENT, "Tarea para ${a.name}")
+        work = scope.launch(Dispatchers.Default) { try { ready(); if (settings.session.isEmpty()) settings.session = "nexus-" + java.util.UUID.randomUUID(); val id = client.start(t, settings.session, a.guide.ifBlank { null }, java.util.UUID.randomUUID().toString()); last { it.copy(run = id) }; settings.pending = "$id|${System.currentTimeMillis()}"; follow(id) }
             catch (e: CancellationException) { throw e } catch (e: Exception) { finish("failed", note = e.message ?: "No se pudo empezar") } } }
+
+    /** El especialista de la tarea en curso. */
+    @Volatile private var agent: CoreAgent = CoreAgents.GENERAL
+    /** Añade algo a la tarea en marcha: el motor lo lee en su siguiente paso. */
+    fun steer(text: String) { val t = text.trim().take(2_000); val run = state.value.turns.lastOrNull()?.takeIf { it.running }?.run.orEmpty(); if (t.isEmpty() || run.isEmpty()) return; if (Redactor.hasSecret(t)) return last { it.copy(note = "Ese mensaje parece llevar una clave y no se envió") }
+        scope.launch(Dispatchers.Default) { runCatching { client.steer(run, t) }.onSuccess { last { it.copy(steps = it.steps + Step("", "Le dijiste", t, true)) } }.onFailure { if (it is CancellationException) throw it; last { x -> x.copy(note = "No se pudo añadir: ${it.message}") } } } }
 
     /** Al volver a abrir NEXUS: si el motor seguía con algo, se recupera. */
     private suspend fun resume() { val id = settings.pending.substringBefore('|'); if (id.isEmpty() || state.value.busy) return
@@ -187,10 +216,14 @@ class CoreEngine(private val context: Context, private val scope: CoroutineScope
 
     private fun gate(body: String): LocalReply { val o = json.parseToJsonElement(body) as JsonObject; val tool = (o["tool"] as? JsonPrimitive)?.contentOrNull.orEmpty(); val args = o["args"] as? JsonObject ?: JsonObject(emptyMap()); val c = settings.value
         fun say(what: String, why: String = "", id: String = "") = LocalReply(200, buildJsonObject { put("say", what); put("why", why); put("id", id) }.toString())
-        return when (val g = Gate(c.mode, c.permits).judge(tool, args)) {
+        val mine = state.value.busy; val careful = settings.tools.value.filter { it.on && it.alerts.isNotEmpty() && c.permits[ToolGroup.OWN] != Permit.ALLOW }.map { OWN + it.name }.toSet()
+        return when (val g = Gate(c.mode, c.permits, if (mine) CoreAgents.merge(c.permits, agent) else emptySet(), careful).judge(tool, args)) {
             GateResult.Allow -> { grant(tool, args); say("allow") }
-            is GateResult.Deny -> { log.add(EventLog.SECURITY, "El motor no pudo usar ${name(tool)}: ${g.reason}"); say("deny", g.reason) }
+            is GateResult.Deny -> { log.add(EventLog.SECURITY, "El motor no pudo usar ${name(tool)}: ${g.reason}"); if (mine) refused(name(tool), args, "NEXUS no lo permite: ${g.reason}"); say("deny", g.reason) }
             is GateResult.Ask -> if (g.rule.isNotEmpty() && g.rule in rules) { grant(tool, args); say("allow") } else { val id = count.incrementAndGet().toString(); waiting[id] = Wait(tool, args, ToolGroup.of(tool), g.reason, g.rule); say("ask", g.reason, id) } } }
+
+    /** Lo que no llegó a hacerse también se ve: Hermes no avisa de ello. */
+    private fun refused(title: String, args: JsonObject, why: String) = last { t -> if (!t.running) t else t.copy(steps = t.steps + Step("", title, Redactor.redact(args.values.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty().take(300)), false, why)) }
 
     private suspend fun ask(run: String, a: Approval) { val id = a.reason.substringBefore('|', ""); val w = waiting[id]
         // Hermes también vigila por su cuenta: si pregunta por la orden exacta que acabas de aprobar, no se te pregunta dos veces.
@@ -202,14 +235,14 @@ class CoreEngine(private val context: Context, private val scope: CoroutineScope
 
     /** [session]: no volver a preguntar lo mismo en esta conversación. Solo si la regla lo admite. */
     fun answer(yes: Boolean, session: Boolean = false) { val q = state.value.question ?: return; val run = state.value.turns.lastOrNull()?.run.orEmpty(); state.update { it.copy(question = null) }; CoreService.hush(context)
-        scope.launch(Dispatchers.Default) { val id = q.approval.reason.substringBefore('|', ""); val w = waiting.remove(id); if (yes) { w?.let { grant(it.tool, it.args); approved = (it.args["command"] as? JsonPrimitive)?.contentOrNull.orEmpty() }; if (session && q.rule.isNotEmpty()) rules += q.rule }
+        scope.launch(Dispatchers.Default) { val id = q.approval.reason.substringBefore('|', ""); val w = waiting.remove(id); if (yes) { w?.let { grant(it.tool, it.args); approved = (it.args["command"] as? JsonPrimitive)?.contentOrNull.orEmpty() }; if (session && q.rule.isNotEmpty()) rules += q.rule } else refused(w?.let { name(it.tool) } ?: q.title, w?.args ?: JsonObject(mapOf("x" to JsonPrimitive(q.approval.command))), "No lo autorizaste")
             log.add(EventLog.AGENT, (if (yes) "Autorizado: " else "No autorizado: ") + q.title); runCatching { client.answer(run, q.approval, if (yes) "once" else "deny") }.onFailure { if (it is CancellationException) throw it; last { t -> t.copy(note = it.message.orEmpty()) } } } }
 
     // --- Lo que el motor nos pide ---
 
     @Volatile private var spentTokens = 0; @Volatile private var spentUsd = 0.0
     private val relay = LlmRelay(RelayDesk { aux, prompt -> lend(aux, prompt) })
-    private val mcp = McpServer(com.nexus.os.BuildConfig.VERSION_NAME, tools.all.map { t -> com.nexus.os.core.hermes.PhoneTool(t.name, t.about, t.fields) { a -> if (grants.remove(MCP + t.name + "|" + canon(JsonObject(a.mapValues { JsonPrimitive(it.value) })))) { log.add(EventLog.AGENT, "El motor usa: ${name(MCP + t.name)}"); t.run(a) } else Result.failure(CoreException("NEXUS no autorizó esta acción")) } })
+    private val mcp = McpServer(com.nexus.os.BuildConfig.VERSION_NAME) { (tools.all + settings.tools.value.filter { it.on }.map { o -> com.nexus.os.core.hermes.PhoneTool(OwnTool.PREFIX + o.name, o.about, o.fields) { a -> box.tool(o, a).map { Redactor.redact(com.nexus.os.core.safety.InjectionGuard.clean(it).text) } } }).map { t -> com.nexus.os.core.hermes.PhoneTool(t.name, t.about, t.fields) { a -> if (grants.remove(MCP + t.name + "|" + canon(JsonObject(a.mapValues { JsonPrimitive(it.value) })))) { log.add(EventLog.AGENT, "El motor usa: ${name(MCP + t.name)}"); t.run(a) } else Result.failure(CoreException("NEXUS no autorizó esta acción")) } } }
 
     private suspend fun serve(r: LocalRequest): LocalReply = when {
         r.path == "/gate" && r.method == "POST" -> gate(r.body)
@@ -218,21 +251,21 @@ class CoreEngine(private val context: Context, private val scope: CoroutineScope
         r.path == "/mcp" -> mcp.handle(r)
         else -> LocalReply(404, "{}") }
 
-    private fun provider(): AiProvider? = settings.value.provider.takeIf { it.isNotEmpty() }?.let { id -> settings.providers.value.firstOrNull { it.id == id } ?: throw AiException(404, "no_provider", "El proveedor elegido ya no existe") }
+    private fun provider(mine: Boolean = state.value.busy): AiProvider? = ((if (mine) agent.provider else null) ?: settings.value.provider).takeIf { it.isNotEmpty() }?.let { id -> settings.providers.value.firstOrNull { it.id == id } ?: throw AiException(404, "no_provider", "El proveedor elegido ya no existe") }
     /** El modelo que tocaría ahora. No gasta. */
     suspend fun model(aux: Boolean, need: Int): ModelInfo { val p = provider()
         if (p != null) { p.problem()?.let { throw AiException(400, "provider", it) }; return ModelInfo(if (aux) p.auxModel.ifBlank { p.model } else p.model, true, null, p.inputPerMTok ?: 0.0, p.outputPerMTok ?: 0.0, false) }
-        val cheap = ai.pick(Role.AGENT, need); return if (aux || !settings.value.strong) cheap else ai.stronger(Role.AGENT, need, cheap) ?: cheap }
+        val cheap = ai.pick(Role.AGENT, need); return if (aux || !((if (state.value.busy) agent.strong else null) ?: settings.value.strong)) cheap else ai.stronger(Role.AGENT, need, cheap) ?: cheap }
 
-    private suspend fun lend(aux: Boolean, prompt: Int): RelayTicket { val c = settings.value; val p = provider()
+    private suspend fun lend(aux: Boolean, prompt: Int): RelayTicket { val c = settings.value; val p = provider(); val a = agent; lastAsk = System.currentTimeMillis()
         // Las tareas programadas y el repaso de lo aprendido no son de esta tarea: los frena el límite en dinero.
-        val mine = state.value.busy; if (mine && spentTokens + prompt > c.taskTokens) throw AiException(0, "budget", "La tarea llegó a su tope de ${c.taskTokens} tokens. Puedes subirlo en Ajustes del motor")
+        val mine = state.value.busy; val cap = if (a.taskTokens > 0) minOf(a.taskTokens, c.taskTokens) else c.taskTokens; if (mine && spentTokens + prompt > cap) throw AiException(0, "budget", "La tarea llegó a su tope de $cap tokens. Puedes subirlo en Ajustes del motor" + if (cap < c.taskTokens) " o en ${a.name}" else "")
         val secret = if (p == null) secrets.apiKey() ?: throw AiException(401, "missing_key", "Falta tu clave de OpenUncensored en Ajustes") else secrets.extra("ia_${p.id}") ?: if (p.local) null else throw AiException(401, "missing_key", "Falta la clave de ${p.label}")
-        val m = model(aux, prompt + c.answerTokens); val close = ai.lend(m, prompt, c.answerTokens, CoreSettings.purse(c))
+        val m = model(aux, prompt + c.answerTokens); if (mine && a.dailyUsd > 0 && settings.spent(a.id) + com.nexus.os.core.ai.Budget.cost(m, prompt, c.answerTokens) > a.dailyUsd) throw AiException(0, "budget", "${a.name} llegaría a su límite de hoy, de ${AiEngine.usd(a.dailyUsd)}"); val close = ai.lend(m, prompt, c.answerTokens, CoreSettings.purse(c))
         return object : RelayTicket { override val baseUrl = p?.baseUrl ?: this@CoreEngine.baseUrl; override val key = secret; override val model = m.id; override val maxTokens = c.answerTokens; override val openUncensored = p == null || p.baseUrl.trimEnd('/') == OpenUncensoredClient.BASE_URL
-            override suspend fun settle(usage: RelayUsage?) { val usd = close(usage); if (usage != null && mine) { spentTokens += usage.prompt + usage.completion; spentUsd += usd; last { if (it.running) it.copy(tokens = spentTokens, usd = spentUsd) else it } } } } }
+            override suspend fun settle(usage: RelayUsage?) { val usd = close(usage); if (usage != null && mine) { spentTokens += usage.prompt + usage.completion; spentUsd += usd; if (a.dailyUsd > 0) settings.addSpent(a.id, usd); last { if (it.running) it.copy(tokens = spentTokens, usd = spentUsd) else it } } } } }
 
-    companion object { private const val MCP = "mcp__nexus__"
+    companion object { private const val MCP = McpServer.PREFIX; private const val OWN = MCP + OwnTool.PREFIX
         fun name(tool: String) = when (tool) { "terminal" -> "Terminal"; "process_manage" -> "Procesos"; "read_file" -> "Leer archivo"; "write_file" -> "Escribir archivo"; "patch" -> "Cambiar archivo"; "search_files" -> "Buscar en archivos"; "memory" -> "Memoria"; "session_search" -> "Recordar conversaciones"; "skill_view", "skills_list" -> "Consultar habilidad"; "skill_manage" -> "Guardar habilidad"; "delegate_task" -> "Repartir trabajo"; "cronjob_manage" -> "Programar tarea"
-            MCP + "phone_open" -> "Abrir aplicación"; MCP + "phone_order" -> "Orden del teléfono"; MCP + "phone_task" -> "Usar el teléfono"; MCP + "phone_screen" -> "Ver la pantalla"; MCP + "web_search" -> "Buscar en internet"; MCP + "web_read" -> "Leer página"; else -> tool.take(40) } }
+            MCP + "phone_open" -> "Abrir aplicación"; MCP + "phone_order" -> "Orden del teléfono"; MCP + "phone_task" -> "Usar el teléfono"; MCP + "phone_screen" -> "Ver la pantalla"; MCP + "web_search" -> "Buscar en internet"; MCP + "web_read" -> "Leer página"; else -> if (tool.startsWith(OWN)) "Tu herramienta ${tool.removePrefix(OWN)}" else tool.take(40) } }
 }

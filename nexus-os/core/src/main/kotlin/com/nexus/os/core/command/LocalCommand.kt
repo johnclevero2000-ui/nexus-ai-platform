@@ -43,6 +43,8 @@ sealed interface LocalCommand {
     /** «Un poco más», «un poco menos»: sobre la última orden que admite grados. */
     data class More(val more: Boolean) : LocalCommand
     /** Ensayar una tarea sin ejecutarla. */
+    /** Una tarea para NEXUS AGENT CORE. */
+    data class Core(val task: String) : LocalCommand
     data class Simulate(val task: String) : LocalCommand
 }
 
@@ -101,6 +103,7 @@ object LocalCommandParser {
     private val AGAIN = Regex("^(?:otra vez|de nuevo|repite(?:lo)?|hazlo (?:otra vez|de nuevo)|repite lo ultimo)$")
     private val MORE = Regex("^(?:(?:un )?poco mas|mas|aun mas|mas todavia)$")
     private val LESS = Regex("^(?:(?:un )?poco menos|menos|aun menos)$")
+    private val CORE = Regex("^(?:(?:agente|motor|hermes|agent core)[:,]|(?:pidele|dile|encargale|pide|di) (?:al? )?(?:agente|motor|agent core|hermes)(?: que|:|,)?|con el (?:motor|agent core)[:,]?) ?(.{3,})$")
     private val SIMULATE = Regex("^(?:simula(?:r)?|ensaya(?:r)?|prueba sin hacerlo|que harias si te pido|que pasaria si te pido)(?: la tarea| esta tarea)?:? (?:que )?(.+)$")
     private val HELP = Regex("^(?:ayuda|que puedes hacer|comandos|ordenes)$")
 
@@ -118,6 +121,7 @@ object LocalCommandParser {
         val s = clean(input)
         if (s.isEmpty()) return null
         if (STOP.matches(s)) return LocalCommand.Stop
+        CORE.find(s)?.let { return LocalCommand.Core(original(input, it.groupValues[1])) }
         SIMULATE.find(s)?.let { return LocalCommand.Simulate(original(input, it.groupValues[1])) }
         (REMIND.find(s) ?: REMEMBER_TO.find(s)?.takeIf { TimeParser.find(it.groupValues[1], now) != null })?.let { m ->
             val body = m.groupValues[1]

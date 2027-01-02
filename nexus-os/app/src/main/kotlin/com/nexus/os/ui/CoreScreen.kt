@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,7 @@ import com.nexus.os.AppGraph
 import com.nexus.os.ai.AiEngine
 import com.nexus.os.core.hermes.AiProvider
 import com.nexus.os.core.hermes.Autonomy
+import com.nexus.os.core.hermes.CoreAgents
 import com.nexus.os.core.hermes.CoreChoices
 import com.nexus.os.core.hermes.HermesJob
 import com.nexus.os.core.hermes.HermesSession
@@ -77,10 +79,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class CoreTab(val label: String) { TASK("Tarea"), FILES("Archivos"), MEMORY("Memoria"), SKILLS("Habilidades"), JOBS("Horario"), SETTINGS("Ajustes") }
+private enum class CoreTab(val label: String) { TASK("Tarea"), AGENTS("Agentes"), FILES("Archivos"), SHELL("Terminal"), TOOLS("Herramientas"), MEMORY("Memoria"), SKILLS("Habilidades"), JOBS("Horario"), SETTINGS("Ajustes") }
 
 /** Una operación a la vez, con su aviso. */
-private class CoreUi(val graph: AppGraph, val scope: CoroutineScope) { var busy by mutableStateOf(""); var message by mutableStateOf<String?>(null); var bad by mutableStateOf(false)
+internal class CoreUi(val graph: AppGraph, val scope: CoroutineScope) { var busy by mutableStateOf(""); var message by mutableStateOf<String?>(null); var bad by mutableStateOf(false)
     fun work(what: String, f: suspend () -> Unit) { if (busy.isNotEmpty()) return; busy = what; message = null; bad = false; scope.launch { try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { message = e.message ?: "No se pudo"; bad = true } finally { busy = "" } } }
     fun say(t: String) { message = t; bad = false } }
 
@@ -90,12 +92,12 @@ fun CoreScreen(graph: AppGraph, onBack: () -> Unit, onCode: () -> Unit) {
     LaunchedEffect(Unit) { if (!live.phase.moving && !live.busy) graph.core.look() }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Agent Core", onBack) { Text(live.headline(), Modifier.padding(end = 4.dp), color = if (live.phase == Phase.ON) Good else if (live.phase == Phase.BROKEN) Alert else Mist, style = MaterialTheme.typography.bodySmall); if (live.busy) StopButton(label = "PARAR") { graph.core.halt() } }
-        if (live.phase in setOf(Phase.OFF, Phase.STARTING, Phase.ON, Phase.STOPPING) || live.version == HermesSetup.COMMIT) Tabs(CoreTab.entries.map { it.label }, tab.ordinal) { tab = CoreTab.entries[it]; ui.message = null }
+        if (live.phase in setOf(Phase.OFF, Phase.STARTING, Phase.ON, Phase.STOPPING) || live.version == HermesSetup.COMMIT) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) { CoreTab.entries.forEach { t -> TabItem(t == tab, { tab = t; ui.message = null }) { Text(t.label, style = MaterialTheme.typography.labelLarge, fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal, color = if (t == tab) Ink else Mist, maxLines = 1, softWrap = false) } } }
         if (ui.busy.isNotEmpty() || live.phase.moving) { LinearProgressIndicator(Modifier.fillMaxWidth().heightIn(max = 3.dp)); Hint("  " + ui.busy.ifEmpty { live.detail.ifEmpty { live.phase.label } }) }
         ui.message?.let { Notice(it, ui.bad, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), close = { ui.message = null }) }
         Box(Modifier.weight(1f)) {
             if (live.version != HermesSetup.COMMIT || live.phase in setOf(Phase.NO_TERMUX, Phase.NO_PERMIT, Phase.ABSENT, Phase.INSTALLING)) Setup(graph, live.phase, live.detail) else when (tab) {
-                CoreTab.TASK -> TaskPane(graph, c); CoreTab.FILES -> FilesPane(ui, onCode); CoreTab.MEMORY -> MemoryPane(ui, c); CoreTab.SKILLS -> SkillsPane(ui, c); CoreTab.JOBS -> JobsPane(ui); CoreTab.SETTINGS -> SettingsPane(ui, c) }
+                CoreTab.TASK -> TaskPane(graph, c) { tab = CoreTab.AGENTS }; CoreTab.AGENTS -> AgentsPane(ui) { tab = CoreTab.TASK }; CoreTab.SHELL -> ShellPane(ui) { tab = CoreTab.TASK }; CoreTab.TOOLS -> ToolsPane(ui) { tab = CoreTab.TASK }; CoreTab.FILES -> FilesPane(ui, onCode); CoreTab.MEMORY -> MemoryPane(ui, c); CoreTab.SKILLS -> SkillsPane(ui, c); CoreTab.JOBS -> JobsPane(ui); CoreTab.SETTINGS -> SettingsPane(ui, c) }
         }
     }
     live.question?.let { q -> Permission(q, { graph.core.answer(true) }, { graph.core.answer(true, session = true) }, { graph.core.answer(false) }) { graph.core.halt() } }
@@ -122,7 +124,7 @@ private fun Setup(graph: AppGraph, phase: Phase, detail: String) { val context =
 private val IDEAS = listOf("Crea un script de Python que ordene una lista de gastos y pruébalo", "Busca las novedades de Android 17 y hazme un resumen en un archivo", "Hazme un juego de adivinar el número y comprueba que funciona")
 
 @Composable
-private fun TaskPane(graph: AppGraph, c: CoreChoices) { val live by graph.core.live.collectAsStateWithLifecycle(); var text by rememberSaveable { mutableStateOf("") }; val list = rememberLazyListState(); val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }; var past by remember { mutableStateOf<List<HermesSession>?>(null) }; val scope = rememberCoroutineScope()
+private fun TaskPane(graph: AppGraph, c: CoreChoices, agents: () -> Unit) { val chosen by graph.coreSettings.agent.collectAsStateWithLifecycle(); val mine by graph.coreSettings.agents.collectAsStateWithLifecycle(); val live by graph.core.live.collectAsStateWithLifecycle(); var text by rememberSaveable { mutableStateOf("") }; val list = rememberLazyListState(); val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }; var past by remember { mutableStateOf<List<HermesSession>?>(null) }; val scope = rememberCoroutineScope()
     LaunchedEffect(live.turns.size, live.turns.lastOrNull()?.steps?.size, live.turns.lastOrNull()?.answer?.length?.div(200)) { if (live.turns.isNotEmpty()) list.scrollToItem(live.turns.size) }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -132,9 +134,10 @@ private fun TaskPane(graph: AppGraph, c: CoreChoices) { val live by graph.core.l
             if (live.turns.isNotEmpty() && !live.busy) item { Wrap { OutlinedButton({ graph.core.newConversation() }) { Text("Nueva conversación") } } }
             if (live.turns.isEmpty() && live.phase == Phase.ON) item { Wrap { OutlinedButton({ scope.launch { past = runCatching { graph.core.client.sessions() }.getOrDefault(emptyList()) } }) { Text("Conversaciones anteriores") } } }
         }
+        if (!live.busy) TextButton(agents, Modifier.padding(horizontal = 12.dp)) { Text("Agente: " + if (chosen == CoreAgents.AUTO) "elige NEXUS" + (if (text.length > 8) " (${CoreAgents.pick(text).name})" else "") else (CoreAgents.BUILT_IN + mine).firstOrNull { it.id == chosen }?.name ?: "NEXUS") }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(text, { text = it.take(12_000) }, Modifier.weight(1f), placeholder = { Text("Escribe la tarea") }, maxLines = 6, enabled = !live.phase.moving || live.phase == Phase.STARTING)
-            if (live.busy) StopButton(label = "PARAR") { graph.core.halt() } else Button({ if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS); graph.core.send(text); text = "" }, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, "Enviar") }
+            OutlinedTextField(text, { text = it.take(12_000) }, Modifier.weight(1f), placeholder = { Text(if (live.busy) "Añade una indicación" else "Escribe la tarea") }, maxLines = 6, enabled = !live.phase.moving || live.phase == Phase.STARTING)
+            Button({ if (live.busy) { graph.core.steer(text); text = ""; return@Button }; if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS); graph.core.send(text); text = "" }, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, "Enviar") }
         }
     }
     past?.let { all -> ListDialog("Conversaciones", { past = null }) { if (all.isEmpty()) item { Hint("Todavía no hay ninguna.") }; items(all, key = { it.id }) { s -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Choice(s.title.take(80), "${s.messages} mensajes · ${dateTime(s.at)}") { past = null; graph.core.openConversation(s.id) } }; IconButton({ scope.launch { runCatching { graph.core.client.deleteSession(s.id) }; past = past?.filter { it.id != s.id } } }) { Icon(Icons.Rounded.Delete, "Borrar conversación", tint = Mist) } } } } }
@@ -142,7 +145,7 @@ private fun TaskPane(graph: AppGraph, c: CoreChoices) { val live by graph.core.l
 
 @Composable
 private fun TurnCard(t: Turn) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    NexusCard(highlight = true) { Text(t.text) }
+    NexusCard(highlight = true) { Text(t.text); if (t.agent.isNotEmpty() && t.agent != CoreAgents.GENERAL.name) Hint("Con ${t.agent}") }
     var all by remember(t.at) { mutableStateOf(false) }; val shown = if (all) t.steps else t.steps.takeLast(4)
     if (t.steps.size > shown.size) TextButton({ all = true }) { Text("Ver los ${t.steps.size} pasos") }
     shown.forEach { s -> var open by remember(s.id, s.title) { mutableStateOf(false) }
@@ -187,7 +190,7 @@ private suspend fun toCode(graph: AppGraph, folder: String, files: List<BoxFile>
     val p = graph.projects.create(folder.take(60), kind.name, texts.mapValues { it.value.decodeToString() }); (data - texts.keys).forEach { (path, b) -> graph.projects.newFile(p, path, b) }; graph.projects.activate(p.id); return data.size }
 
 @Composable
-private fun TextEditor(title: String, initial: String, close: () -> Unit, save: (String) -> Unit) { var t by remember { mutableStateOf(initial) }
+internal fun TextEditor(title: String, initial: String, close: () -> Unit, save: (String) -> Unit) { var t by remember { mutableStateOf(initial) }
     AlertDialog(close, title = { Text(title.substringAfterLast('/')) }, text = { OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 460.dp), textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)) },
         confirmButton = { Button({ close(); save(t) }, enabled = t != initial && t.length <= 60_000) { Text("Guardar") } }, dismissButton = { OutlinedButton(close) { Text("Cerrar") } }) }
 
@@ -242,19 +245,20 @@ private fun SkillsPane(ui: CoreUi, c: CoreChoices) { val box = ui.graph.core.box
 private val TIMES = listOf("Cada hora" to "every 1h", "Cada 6 horas" to "every 6h", "Cada día a las 8:00" to "0 8 * * *", "Cada lunes a las 8:00" to "0 8 * * 1")
 
 @Composable
-private fun JobsPane(ui: CoreUi) { val core = ui.graph.core; val live by core.live.collectAsStateWithLifecycle(); var jobs by remember { mutableStateOf<List<HermesJob>?>(null) }; var what by rememberSaveable { mutableStateOf("") }; var time by rememberSaveable { mutableStateOf(TIMES[2].second) }; var kill by remember { mutableStateOf<HermesJob?>(null) }
+private fun JobsPane(ui: CoreUi) { val core = ui.graph.core; val live by core.live.collectAsStateWithLifecycle(); var jobs by remember { mutableStateOf<List<HermesJob>?>(null) }; var what by rememberSaveable { mutableStateOf("") }; var time by rememberSaveable { mutableStateOf(TIMES[2].second) }; var kill by remember { mutableStateOf<HermesJob?>(null) }; var result by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(live.phase) { if (live.phase == Phase.ON) ui.work("Leyendo…") { jobs = core.client.jobs() } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Hint("Tareas que el agente repite solo. Funcionan mientras el motor está encendido: Android puede apagarlo para ahorrar batería, y entonces se ponen al día al volver a encenderlo. Cada una gasta tokens. Sin ti delante, lo que necesite permiso no se hace.") }
+        item { Hint("Tareas que el agente repite solo. Si el motor está apagado, NEXUS lo enciende a la hora y lo vuelve a apagar; con el ahorro de batería activo, Android puede retrasarlo. Cada vez gasta tokens. Sin ti delante, lo que necesite permiso no se hace.") }
         if (live.phase != Phase.ON) item { Button({ core.turnOn() }, enabled = !live.phase.moving) { Text("Encender el motor") } } else {
             item { NexusCard { OutlinedTextField(what, { what = it.take(1_000) }, Modifier.fillMaxWidth(), label = { Text("Qué hacer") }, minLines = 2); FlowTimes(time) { time = it }; OutlinedTextField(time, { time = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Cuándo (every 2h, o formato cron)") }, singleLine = true)
-                Button({ ui.work("Programando…") { core.client.addJob(what.lines().first().take(50), what, time.trim()); what = ""; jobs = core.client.jobs(); ui.say("Programada") } }, enabled = what.isNotBlank() && time.isNotBlank()) { Text("Programar") } } }
+                Button({ ui.work("Programando…") { core.client.addJob(what.lines().first().take(50), what, time.trim()); what = ""; jobs = core.client.jobs(); core.plan(); ui.say("Programada") } }, enabled = what.isNotBlank() && time.isNotBlank()) { Text("Programar") } } }
             if (jobs?.isEmpty() == true) item { Hint("No hay tareas programadas.") }
             items(jobs.orEmpty(), key = { it.id }) { j -> NexusCard { Text(j.name.ifBlank { j.prompt.take(50) }, fontWeight = FontWeight.Bold); Hint(j.schedule + (if (j.enabled) j.next?.let { " · próxima: ${it.take(16).replace('T', ' ')}" }.orEmpty() else " · en pausa") + (j.last?.let { " · última: $it" } ?: ""))
-                Wrap { OutlinedButton({ ui.work("…") { core.client.jobAction(j.id, if (j.enabled) "pause" else "resume"); jobs = core.client.jobs() } }) { Text(if (j.enabled) "Pausar" else "Reanudar") }; OutlinedButton({ ui.work("Lanzando…") { core.client.jobAction(j.id, "run"); ui.say("Se hará en el próximo minuto") } }) { Text("Hacer ahora") }; OutlinedButton({ kill = j }) { Text("Borrar") } } } }
+                Wrap { OutlinedButton({ ui.work("…") { core.client.jobAction(j.id, if (j.enabled) "pause" else "resume"); jobs = core.client.jobs(); core.plan() } }) { Text(if (j.enabled) "Pausar" else "Reanudar") }; OutlinedButton({ ui.work("Lanzando…") { core.client.jobAction(j.id, "run"); ui.say("Se hará en el próximo minuto") } }) { Text("Hacer ahora") }; OutlinedButton({ ui.work("Leyendo…") { val f = core.box.list("hermes/cron/output/${j.id}", 2).maxByOrNull { it.path } ?: throw com.nexus.os.hermes.CoreException("Todavía no hay resultados"); result = j.name to com.nexus.os.core.safety.Redactor.redact(core.box.text("hermes/cron/output/${j.id}/${f.path}")) } }) { Text("Último resultado") }; OutlinedButton({ kill = j }) { Text("Borrar") } } } }
         }
     }
-    kill?.let { j -> ConfirmDialog("Borrar tarea", "«${j.name}» dejará de repetirse.", "Borrar", { kill = null }) { ui.work("Borrando…") { core.client.deleteJob(j.id); jobs = core.client.jobs() } } }
+    result?.let { (n, t) -> ReadDialog(n, t) { result = null } }
+    kill?.let { j -> ConfirmDialog("Borrar tarea", "«${j.name}» dejará de repetirse.", "Borrar", { kill = null }) { ui.work("Borrando…") { core.client.deleteJob(j.id); jobs = core.client.jobs(); core.plan() } } }
 }
 @Composable private fun FlowTimes(now: String, pick: (String) -> Unit) = Wrap { TIMES.forEach { (l, v) -> FilterChip(now == v, { pick(v) }, { Text(l) }) } }
 
@@ -289,8 +293,9 @@ private fun SettingsPane(ui: CoreUi, c: CoreChoices) { val graph = ui.graph; val
     }
     edit?.let { p -> ProviderDialog(graph, p) { edit = null } }
     if (gone) ConfirmDialog("Quitar el motor", "Se borran Hermes y su Debian, y se libera cerca de 1 GB. Tu memoria, tus habilidades y los archivos que creó se quedan en Termux.", "Quitar", { gone = false }) { core.uninstall() }
-    logs?.let { t -> AlertDialog({ logs = null }, title = { Text("Registro del motor") }, text = { SelectionContainer { Text(t, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } }, confirmButton = { Button({ copy(context, t) }) { Text("Copiar") } }, dismissButton = { OutlinedButton({ logs = null }) { Text("Cerrar") } }) }
+    logs?.let { t -> ReadDialog("Registro del motor", t) { logs = null } }
 }
+@Composable internal fun ReadDialog(title: String, t: String, close: () -> Unit) { val context = LocalContext.current; AlertDialog(close, title = { Text(title) }, text = { SelectionContainer { Text(t, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } }, confirmButton = { Button({ copy(context, t) }) { Text("Copiar") } }, dismissButton = { OutlinedButton(close) { Text("Cerrar") } }) }
 
 @Composable
 private fun ProviderDialog(graph: AppGraph, start: AiProvider, close: () -> Unit) { var label by remember { mutableStateOf(start.label) }; var url by remember { mutableStateOf(start.baseUrl) }; var model by remember { mutableStateOf(start.model) }; var aux by remember { mutableStateOf(start.auxModel) }; var i by remember { mutableStateOf(start.inputPerMTok?.toString().orEmpty()) }; var o by remember { mutableStateOf(start.outputPerMTok?.toString().orEmpty()) }; var key by remember { mutableStateOf("") }; var error by remember { mutableStateOf<String?>(null) }

@@ -16,8 +16,8 @@ import kotlinx.serialization.json.putJsonObject
 class PhoneTool(val name: String, val about: String, val fields: Map<String, String>, val run: suspend (Map<String, String>) -> Result<String>)
 
 /** Servidor MCP mínimo por HTTP: presenta las funciones del teléfono al motor con el protocolo que ya entiende. */
-class McpServer(private val version: String, private val tools: List<PhoneTool>) {
-    private val json = Json { ignoreUnknownKeys = true }
+class McpServer(private val version: String, private val list: () -> List<PhoneTool>) {
+    private val tools get() = list(); private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun handle(r: LocalRequest): LocalReply {
         if (r.method == "DELETE") return LocalReply(200, "{}"); if (r.method != "POST") return LocalReply(405, "{}")
@@ -37,5 +37,6 @@ class McpServer(private val version: String, private val tools: List<PhoneTool>)
             else -> bad(-32601, "Método no admitido")
         }
     }
+    companion object { /** Así llama Hermes a las funciones de este servidor. */ const val PREFIX = "mcp__nexus__" }
     private fun result(id: kotlinx.serialization.json.JsonElement, text: String, error: Boolean) = LocalReply(200, buildJsonObject { put("jsonrpc", "2.0"); put("id", id); putJsonObject("result") { put("content", buildJsonArray { add(buildJsonObject { put("type", "text"); put("text", text) }) }); put("isError", error) } }.toString())
 }

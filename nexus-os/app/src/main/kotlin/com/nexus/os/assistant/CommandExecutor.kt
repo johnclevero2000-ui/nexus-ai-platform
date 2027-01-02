@@ -46,7 +46,7 @@ class CommandExecutor(
     private val files: FileStore,
     private val documents: DocumentReader,
     private val summarizer: Summarizer,
-    private val diagnose: suspend () -> String,
+    private val diagnose: suspend () -> String, private val core: (String) -> Result<String>,
     private val stop: () -> Boolean,
     /** Ensayo de una tarea, sin ejecutarla. */
     private val simulate: (String) -> String,
@@ -107,6 +107,7 @@ class CommandExecutor(
             LocalCommand.Home -> service()?.let { global(it, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) } ?: needsAccess()
             LocalCommand.Help -> ok(HELP)
             is LocalCommand.Simulate -> ok(simulate(c.task))
+            is LocalCommand.Core -> core(c.task).fold({ ok(it) }, { fail(it.message ?: "El motor no está listo") })
             LocalCommand.Again, is LocalCommand.More -> fail("No hay nada que repetir.")
             LocalCommand.Diagnose -> ok(diagnose())
             // Lo atiende AssistantEngine; una rutina no puede lanzarlo.

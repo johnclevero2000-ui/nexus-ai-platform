@@ -1,5 +1,6 @@
 # Motor Hermes Agent para NEXUS. Lo ejecuta Termux; los datos llegan como argumentos, nunca dentro de este texto.
 # Uso: motor.sh instalar|iniciar|parar|estado|quitar COMMIT VERSION
+#      motor.sh orden|salida|cortar NUMERO …  ·  procesos  ·  matar PID  ·  herramienta DATOS  ·  paquetes NOMBRE…
 set -u
 D="$HOME/.nexus-core"; N=nexus-core; mkdir -p "$D/hermes" "$D/trabajo"; chmod 700 "$D"; cd "$D" || exit 1
 ACCION="${1:-estado}"; COMMIT="${2:-}"; VERSION="${3:-}"
@@ -16,7 +17,7 @@ instalar() {
   etapa "2 de 4 · Descargando Debian"
   proot-distro login $N -- true 2>/dev/null || { proot-distro remove $N 2>/dev/null || true; proot-distro install --name $N debian:13-slim; }
   etapa "3 de 4 · Instalando herramientas"
-  dentro /bin/sh -c 'command -v git >/dev/null && command -v python3 >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates python3 curl; }'
+  dentro /bin/sh -c 'command -v git >/dev/null && command -v python3 >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates python3 curl tzdata; }'
   etapa "4 de 4 · Instalando Hermes Agent"
   dentro /bin/bash -ec '
     C="$1"; V="$2"; S=/opt/nexus-hermes; export HERMES_HOME=/root/.hermes UV_NO_CONFIG=1
@@ -53,7 +54,31 @@ parar() {
   rm -f motor.pid; command -v termux-wake-unlock >/dev/null && termux-wake-unlock; echo parado
 }
 
+# La terminal y las herramientas propias no ven la carpeta de Hermes: ni su memoria, ni sus ajustes, ni su clave local.
+suelto() { proot-distro login $N --isolated --bind "$D/trabajo:/root/trabajo" -- "$@"; }
+numero() { case "$1" in ''|*[!0-9]*) echo "Número no válido"; exit 2 ;; esac; }
+
+orden() {
+  numero "$1"; mkdir -p terminal; find terminal -type f -mtime +1 -delete 2>/dev/null; T="terminal/$1"; rm -f "$T".*; cat > "$T.sh"
+  nohup setsid proot-distro login $N --isolated --bind "$D/trabajo:/root/trabajo" --bind "$D/terminal:/root/.terminal" -- /bin/bash -c '
+    F="/root/.terminal/$1"; trap "R=\$?; pwd > $F.cwd; echo \$R > $F.fin" EXIT; export HOME=/root TERM=dumb LANG=C.UTF-8 PYTHONUNBUFFERED=1
+    cd "$2" 2>/dev/null || cd /root/trabajo; . "$F.sh"' nexus "$1" "$2" > "$T.log" 2>&1 < /dev/null &
+  echo $! > "$T.pid"; echo en-marcha
+}
+salida() {
+  numero "$1"; numero "$2"; T="terminal/$1"; V=no; P=$(cat "$T.pid" 2>/dev/null) && kill -0 "$P" 2>/dev/null && V=si
+  printf '%s\n%s\n%s\n' "$V" "$(cat "$T.fin" 2>/dev/null)" "$(cat "$T.cwd" 2>/dev/null)"; tail -c "+$2" "$T.log" 2>/dev/null | head -c 24000 | base64 -w0
+}
+cortar() { numero "$1"; P=$(cat "terminal/$1.pid" 2>/dev/null) || exit 0; kill -TERM -- "-$P" 2>/dev/null; sleep 1; kill -KILL -- "-$P" 2>/dev/null; echo cortado; }
+
 case "$ACCION" in
+  orden) orden "$2" "$3" ;;
+  salida) salida "$2" "$3" ;;
+  cortar) cortar "$2" ;;
+  procesos) ps -A -o pid,etime,rss,args 2>/dev/null | tail -n +2 | grep -v 'motor.sh procesos\|ps -A -o\|cut -c\|tail -n' | cut -c 1-300 ;;
+  matar) numero "$2"; kill -TERM "$2" 2>/dev/null; echo hecho ;;
+  herramienta) suelto /bin/bash -c 'cd /root/trabajo; export LANG=C.UTF-8; exec timeout 120 /usr/bin/python3 -I - "$1"' nexus "$2" ;;
+  paquetes) shift; suelto /bin/sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q >/dev/null && apt-get install -y -q --no-install-recommends "$@" 2>&1 | tail -n 3' nexus "$@" ;;
   instalar) instalar ;;
   iniciar) iniciar ;;
   parar) parar ;;

@@ -171,7 +171,7 @@ class AppGraph(
     val documents = DocumentReader(app, files, ocr)
     val backup: Backup = Backup(app, dao, settings, routines, reminders, { radarBackup }, { database.agents() }) { LearningPolicy(screen.detector(), app.packageName) }
     val diagnostics by lazy { Diagnostics(app, this) }
-    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, routines, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, stop = { agent.stop("Detenido por ti") }, simulate = { agent.simulate(it) }, foreground = visible::get)
+    val commands: CommandExecutor = CommandExecutor(app, device, dao, reminders, routines, speaker, screen, pageReader, files, documents, summarizer, diagnose = { diagnostics.quickSummary() }, core = { t -> core.order(t).onSuccess { goTo.value = Page.CORE } }, stop = { agent.stop("Detenido por ti") }, simulate = { agent.simulate(it) }, foreground = visible::get)
     private val notice = SessionNotice(app)
     val agent: AgentController = AgentController(scope, screen, ai, secrets::hasApiKey, settings, dao, power, log, notice, app.packageName) { action, service -> commands.open(action, service) }
     /** Página que debe mostrar la aplicación al abrirse desde el panel flotante. */

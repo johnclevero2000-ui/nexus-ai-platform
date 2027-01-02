@@ -111,6 +111,7 @@
 
         <receiver android:name=".automation.ReminderReceiver" android:exported="false" />
         <receiver android:name=".radar.RadarReceiver" android:exported="false" />
+        <receiver android:name=".hermes.CoreAlarm" android:exported="false" />
         <receiver android:name=".assistant.StopReceiver" android:exported="false" />
         <receiver android:name=".assistant.FinishTeachingReceiver" android:exported="false" />
         <receiver android:name=".terminal.TermuxReceiver" android:exported="false" />
