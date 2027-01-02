@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 2 de enero de 2027: versión 0.9.139, «de prueba». Corrige lo que salió al usarla en un teléfono con Android 17: el agente entiende las acciones escritas como `tap(13)` y Termux explica qué línea pegar. Las anteriores, 0.9.134 (**Construir** lo que imagines) y 0.9.128, también figuran «de prueba» en GitHub hasta que el dueño marque una como definitiva.
+Estado al 2 de enero de 2027: versión 0.9.140, «de prueba». Corrige lo que salió al usarla en un teléfono con Android 17: el agente entiende las acciones escritas como `tap(13)` y Termux explica qué línea pegar. El aviso de «Tarea terminada» ya no tapa los botones al abrir NEXUS. Las anteriores, 0.9.134 (**Construir** lo que imagines) y 0.9.128, también figuran «de prueba» en GitHub hasta que el dueño marque una como definitiva.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente

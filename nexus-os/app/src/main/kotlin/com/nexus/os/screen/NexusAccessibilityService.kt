@@ -51,6 +51,7 @@ class NexusAccessibilityService : AccessibilityService() {
         scope = MainScope().also { s ->
             // Dentro de NEXUS la burbuja sobra y taparía contenido.
             s.launch { combine(graph.settings.flow, graph.visible.isShown) { c, shown -> (c.bubble && !shown) to c.teachButton }.distinctUntilChanged().collect { overlay.setBubbleEnabled(it.first) } }
+            s.launch { graph.visible.isShown.collect { if (it) overlay.opened() } }
         }
     }
 

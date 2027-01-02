@@ -217,6 +217,9 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
         if (result !is AgentResult.NeedsUser) background = graph.scope.launch(Dispatchers.Main) { delay(7_000); if (mode == Mode.RESULT) { background = null; idle() } }
     }
 
+    /** NEXUS acaba de ponerse delante: el resultado ya se ve dentro, y su aviso taparía los botones de arriba. */
+    fun opened() { if (mode == Mode.RESULT) idle() }
+
     private fun stop() = button("DETENER", DANGER) { graph.agent.stop("Detenido por ti") }
 
     fun remove() {

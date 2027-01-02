@@ -336,6 +336,15 @@ class SkillDeviceTest {
         assertFalse(log.contains("tomate77"))
     }
 
+    /** El aviso del resultado no puede quedarse tapando los botones de NEXUS. */
+    @Test fun k9_alAbrirNexusSeQuitaElResultado() {
+        val l = save(teachSearch(), "Buscar producto"); variant("normal")
+        assertTrue(start(l, mapOf("producto" to "gorras")).get() is AgentResult.Completed)
+        find(By.text("Tarea terminada")); shell("am start -W -n com.nexus.os/.MainActivity")
+        assertTrue("el aviso sigue encima", device.wait(Until.gone(By.text("Tarea terminada")), 2_500))
+        assertTrue(runBlocking { graph.dao.skillRuns().first() }.isNotEmpty())
+    }
+
     @Test fun k9_exportaImportaPausaYLimites() {
         val l = save(teachSearch(), "Buscar producto")
         val file = File(context.cacheDir, "habilidad.json")
