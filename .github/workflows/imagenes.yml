@@ -1,0 +1,9 @@
+name: Imágenes disponibles
+on: { push: { branches: [nexus-mejora/prueba-de-flujo], paths: ['.github/workflows/imagenes.yml'] } }
+permissions: { contents: read }
+jobs:
+  ver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E 'system-images;android-(36|37|Cinn)[^ ]*' | grep x86_64; $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E 'platforms;android-3[67]|^ *emulator'
