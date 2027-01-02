@@ -105,6 +105,17 @@ La APK optimizada, la que se instala, tiene su propio recorrido en los tres Andr
 
 Falta verlo en un Samsung, con un modelo real y con cuentas reales de Telegram o WhatsApp.
 
+### Comprobado en la 0.9.134
+
+- Núcleo lógico: 202 de 202
+- Android 14 y 16 emulados: 144 de 144, más las del diseño. Android 15: 139 y las del diseño; otras 5 se omitieron porque ese servidor no llegaba a GitHub
+- En Android 16, el emulador se apagó a mitad en la primera pasada y se repitió entera; en la segunda, una prueba del Radar que esta versión no toca necesitó un segundo intento
+- Construir: plan, permisos, partes y servidor, con un proveedor de IA simulado. **Falta verlo con un modelo real**, que es quien decide la calidad de lo que se construye
+- En Termux de verdad, dentro del emulador: las pruebas del bot, el servidor de una página y `/clima` con internet real; un sitio no aprobado se rechaza
+- Fotos, audios, botones, encuestas y ubicaciones: contra servidores simulados de los tres canales
+- Actualizar encima desde la 0.9.128 y la 0.8.99, en Android 15: conserva historial, recordatorio y alarma
+- Permisos de Android, componentes, identificador y firma: iguales que en la 0.9.128
+
 ## Lo que no hace todavía
 
 - Convertir una web en APK, editor visual de apps Android y compilar dentro del teléfono
