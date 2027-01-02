@@ -31,9 +31,9 @@ class CoreSettings(context: Context) {
         state.value = s
     }
 
-    private fun loadProviders() = prefs.getStringSet("providers", null).orEmpty().mapNotNull { id -> fun s(k: String) = prefs.getString("pr_${id}_$k", null); AiProvider(id, s("label") ?: return@mapNotNull null, s("url").orEmpty(), s("model").orEmpty(), s("in")?.toDoubleOrNull(), s("out")?.toDoubleOrNull(), s("aux").orEmpty()) }.sortedBy { it.label }
+    private fun loadProviders() = prefs.getStringSet("providers", null).orEmpty().mapNotNull { id -> fun s(k: String): String? { return prefs.getString("pr_${id}_$k", null) }; AiProvider(id, s("label") ?: return@mapNotNull null, s("url").orEmpty(), s("model").orEmpty(), s("in")?.toDoubleOrNull(), s("out")?.toDoubleOrNull(), s("aux").orEmpty()) }.sortedBy { it.label }
     @Synchronized fun save(p: AiProvider) { p.problem()?.let { throw IllegalArgumentException(it) }
-        prefs.edit { putStringSet("providers", prefs.getStringSet("providers", null).orEmpty() + p.id); fun s(k: String, v: String?) = putString("pr_${p.id}_$k", v); s("label", p.label); s("url", p.baseUrl); s("model", p.model); s("in", p.inputPerMTok?.toString()); s("out", p.outputPerMTok?.toString()); s("aux", p.auxModel) }; list.value = loadProviders() }
+        prefs.edit { putStringSet("providers", prefs.getStringSet("providers", null).orEmpty() + p.id); fun s(k: String, v: String?) { putString("pr_${p.id}_$k", v) }; s("label", p.label); s("url", p.baseUrl); s("model", p.model); s("in", p.inputPerMTok?.toString()); s("out", p.outputPerMTok?.toString()); s("aux", p.auxModel) }; list.value = loadProviders() }
     @Synchronized fun remove(id: String) { prefs.edit { putStringSet("providers", prefs.getStringSet("providers", null).orEmpty() - id); listOf("label", "url", "model", "in", "out", "aux").forEach { remove("pr_${id}_$it") } }; list.value = loadProviders(); if (value.provider == id) update { it.copy(provider = "") } }
 
     /** Con qué puerto y ajustes se encendió el motor la última vez, y la tarea que quedó a medias. */
