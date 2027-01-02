@@ -392,7 +392,8 @@ class RadarDeviceTest {
         Thread.sleep(1_500); world.fail = Reply(503, emptyMap(), "{}"); later(); sync(Trigger.MANUAL)
         assertEquals("la última correcta no se mueve", good, runBlocking { dao.state(com.nexus.os.radar.RadarEngine.LAST) }!!.at); assertTrue("el intento sí queda anotado", runBlocking { dao.state(com.nexus.os.radar.RadarEngine.TRY) }!!.at > good); assertEquals(n, runBlocking { dao.repoCount() })
         openRadar(); assertNotNull(seen(By.textContains("Los resultados anteriores siguen aquí"), 8_000)); assertNotNull(look(By.textStartsWith("Último intento"))); assertNotNull(look(By.textStartsWith("Última actualización correcta"))); assertNotNull(look(By.text("Reintentar"))); shot("s29-fuente-caida"); seek("teclado")
-        world.fail = null; sync(Trigger.MANUAL); openRadar(); device.wait(androidx.test.uiautomator.Until.gone(By.textContains("Los resultados anteriores siguen aquí")), 8_000); assertNull("al recuperarse desaparece", look(By.textContains("Los resultados anteriores siguen aquí")))
+        // Tras un fallo la fuente descansa un rato: se adelanta, como al principio.
+        world.fail = null; later(); sync(Trigger.MANUAL); openRadar(); device.wait(androidx.test.uiautomator.Until.gone(By.textContains("Los resultados anteriores siguen aquí")), 8_000); assertNull("al recuperarse desaparece", look(By.textContains("Los resultados anteriores siguen aquí")))
     }
 
     @Test fun s09_favoritosSobrevivenALaLimpieza() = runBlocking {

@@ -202,9 +202,13 @@ class DeviceTest {
 
     @Test fun a5_contrasenaNuncaSaleDelTelefono() {
         target("password")
-        val r = begin("inicia sesión").get()
-        shot("a5-contrasena")
-        assertTrue("$r", r is AgentResult.NeedsUser)
+        fun tap(t: String) = (device.wait(Until.findObject(By.text(t)), 15_000) ?: error("No apareció «$t»")).click()
+        val pending = begin("inicia sesión")
+        assertNotNull("espera a la persona", device.wait(Until.findObject(By.text("Te toca a ti")), 20_000)); shot("a5-contrasena")
+        // Seguir con la contraseña todavía a la vista no la enseña: vuelve a esperar.
+        tap("SEGUIR"); Thread.sleep(2_500); assertNotNull(device.wait(Until.findObject(By.text("Te toca a ti")), 15_000)); assertTrue(provider.chats.isEmpty())
+        tap("DETENER"); val r = pending.get()
+        assertTrue("$r", r is AgentResult.Stopped)
         assertTrue(provider.chats.isEmpty())
         val read = runBlocking { graph.pageReader.read() }
         assertTrue(read.isFailure)
