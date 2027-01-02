@@ -29,6 +29,14 @@ class FileStore(private val context: Context, private val log: EventLog) {
     fun folders(): List<FileItem> = resolver.persistedUriPermissions.filter { it.isReadPermission }
         .mapNotNull { DocumentFile.fromTreeUri(context, it.uri)?.takeIf(DocumentFile::exists)?.let(::item) }
 
+    /** El almacenamiento de Android puede tardar un instante en responder: una carpeta que no contesta no es una carpeta sin permiso. */
+    suspend fun ready(): List<FileItem> = io {
+        var found = folders()
+        for (i in 1..4) { if (found.isNotEmpty() || !authorized()) break; kotlinx.coroutines.delay(700); found = folders() }
+        found
+    }
+    fun authorized() = resolver.persistedUriPermissions.any { it.isReadPermission }
+
     suspend fun list(folder: Uri): List<FileItem> = io {
         doc(folder).listFiles().map(::item).sortedWith(compareBy({ !it.folder }, { it.name.lowercase() }))
     }

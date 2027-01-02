@@ -125,7 +125,8 @@ class CommandExecutor(
     }
 
     private suspend fun withFolders(block: suspend (List<FileItem>) -> Outcome): Outcome {
-        val folders = files.folders()
+        val folders = files.ready()
+        if (folders.isEmpty() && files.authorized()) return fail("Tu carpeta autorizada no responde ahora. Prueba otra vez o vuelve a elegirla en Rutinas → Archivos.")
         if (folders.isEmpty()) return fail("Primero autoriza una carpeta en Rutinas → Archivos. NEXUS solo ve las que elijas.")
         return try { block(folders) } catch (e: CancellationException) { throw e } catch (e: AiException) { throw e } catch (e: Exception) { fail(e.message ?: "No se pudo completar.") }
     }

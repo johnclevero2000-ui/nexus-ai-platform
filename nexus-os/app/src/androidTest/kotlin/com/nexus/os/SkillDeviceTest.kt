@@ -271,7 +271,7 @@ class SkillDeviceTest {
         shell("pm grant $CHROME android.permission.POST_NOTIFICATIONS")
         shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $CHROME/com.google.android.apps.chrome.Main"); Thread.sleep(4_000)
         for (t in listOf("No thanks", "No, gracias")) device.findObject(By.text(t))?.let { it.click(); Thread.sleep(1_000) }
-        startTeaching(); Thread.sleep(3_000)
+        Thread.sleep(3_000); startTeaching(); Thread.sleep(3_000)
         shot("k6-chrome-inicio")
         (device.findObject(By.res(CHROME, "search_box_text")) ?: find(By.res(CHROME, "url_bar"))).click(); Thread.sleep(1_500)
         // Letra a letra: de golpe, el teclado del emulador a veces las desordena. Se compara con lo que de verdad quedó escrito.
@@ -298,7 +298,7 @@ class SkillDeviceTest {
      */
     @Test fun k6b_actuaDentroDeUnaPagina() {
         shell("pm grant $CHROME android.permission.POST_NOTIFICATIONS")
-        provider.pages["/panel"] = """<!doctype html><html lang="es"><meta name="viewport" content="width=device-width"><title>Panel</title><style>body{font:22px sans-serif;padding:170px 16px}button,input{font:22px sans-serif;padding:14px;margin:10px 0;display:block}</style>
+        provider.pages["/p/panel"] = """<!doctype html><html lang="es"><meta name="viewport" content="width=device-width"><title>Panel</title><style>body{font:22px sans-serif;padding:170px 16px}button,input{font:22px sans-serif;padding:14px;margin:10px 0;display:block}</style>
             <p id="r">0</p><form id="f"><p>Hola, entra a tu cuenta</p><input type="password" aria-label="Clave"><button type="button" onclick="f.remove();d.hidden=false">Entrar</button></form>
             <div id="d" hidden><h1>Mi panel</h1><button id="m">Abrir menú</button><button id="n">Botón muerto</button><div id="o"></div><a href="/otra">Ayuda</a></div>
             <script>setInterval(()=>r.textContent=Date.now(),250);m.addEventListener('pointerdown',e=>{if(e.isTrusted)o.innerHTML='<button onclick="o.textContent=\'Tienes 42 créditos\'">Ver créditos</button>'})</script></html>"""
@@ -311,8 +311,8 @@ class SkillDeviceTest {
                 else -> """{"action":"wait","confidence":0.9}"""
             }
         }
-        fun openPage() { shell("am start -W -a android.intent.action.VIEW -d ${provider.site}/panel $CHROME"); Thread.sleep(3_000); for (t in listOf("No thanks", "No, gracias")) device.findObject(By.text(t))?.let { it.click(); Thread.sleep(1_000) } }
-        openPage(); find(By.text("Entrar"))
+        fun openPage() { shell("am start -W -a android.intent.action.VIEW -d ${provider.site}/p/panel $CHROME"); Thread.sleep(3_000); for (t in listOf("No thanks", "No, gracias")) device.findObject(By.text(t))?.let { it.click(); Thread.sleep(1_000) } }
+        openPage(); shot("k6b-pagina"); find(By.text("Entrar"))
         val done = CompletableDeferred<AgentResult>(); assertNull(graph.agent.start("averigua cuántos créditos tengo en la página que está abierta") { done.complete(it) })
         find(By.text("Te toca a ti")); shot("k6b-te-toca"); assertTrue("la pantalla de la contraseña no sale del teléfono", provider.chats.isEmpty())
         find(By.text("Entrar")).click(); find(By.text("Mi panel")); press("SEGUIR")
@@ -325,7 +325,7 @@ class SkillDeviceTest {
         val end = CompletableDeferred<AgentResult>(); assertNull(graph.agent.start("consigue la bienvenida en la página que está abierta") { end.complete(it) })
         val s = end.get(150); val steps = graph.agent.state.value.steps; android.util.Log.i("NEXUS-TEST", "PÁGINA $s $steps")
         assertTrue("$s", s is AgentResult.Stopped); assertTrue("${provider.chats.size} consultas", provider.chats.size <= 7)
-        provider.pages.remove("/panel")
+        provider.pages.remove("/p/panel")
     }
 
     /** Una aplicación que se dibuja sola no informa de los toques: SEÑALAR la enseña, y el OCR local la encuentra al repetir. */
