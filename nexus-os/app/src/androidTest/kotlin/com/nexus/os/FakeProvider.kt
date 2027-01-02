@@ -22,7 +22,7 @@ class FakeProvider : AutoCloseable {
     @Volatile var rankings = "{\"models\":[]}"
     @Volatile var answer: (String) -> String = { "respuesta de prueba" }
     /** Respuesta en vivo completa, para pedir herramientas. Null: se usa [answer]. */
-    @Volatile var raw: ((String) -> String?)? = null
+    @Volatile var live: ((String) -> String?)? = null
 
     init {
         thread(isDaemon = true) {
@@ -58,7 +58,7 @@ class FakeProvider : AutoCloseable {
             status != 200 -> { chats += body; status to """{"error":{"code":"x","message":"y"}}""" }
             else -> {
                 chats += body
-                raw?.invoke(body)?.let { 200 to it } ?: run {
+                live?.invoke(body)?.let { 200 to it } ?: run {
                 println("PROVEEDOR recibe: " + body.takeLast(900))
                 val text = runCatching { answer(body) }.getOrElse { println("PROVEEDOR falla: $it"); throw it }.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
                 200 to "data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\n" +

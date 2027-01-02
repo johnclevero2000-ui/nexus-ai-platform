@@ -65,9 +65,9 @@ class CoreDeviceTest {
     private fun ask(t: String, seconds: Int = 90, during: (CoreLive) -> Unit = {}): Turn { val n = core.live.value.turns.size; core.send(t); var l = until("empezar «$t»", 200) { it.turns.size > n && (it.question != null || !it.busy) }; while (l.question != null) { during(l); l = until("seguir «$t»", seconds) { it.question == null || it.question !== l.question }; l = until("terminar «$t»", seconds) { it.question != null || !it.busy } }
         val r = l.turns.last(); log("«$t» → ${r.state} ${r.steps.map { it.title + "=" + it.ok }} ${r.tokens} tokens ${r.note} ${r.answer.take(260).replace('\n', ' ')}"); return r }
 
-    @Before fun setUp() { Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES; instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES); device = UiDevice.getInstance(instrumentation); shell("mkdir -p /sdcard/nexus-shots"); shell("pm grant com.nexus.os android.permission.POST_NOTIFICATIONS"); graph.secrets.setApiKey("ou-clave-de-prueba-123456"); provider.status = 200; provider.chats.clear(); provider.raw = brain
+    @Before fun setUp() { Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES; instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES); device = UiDevice.getInstance(instrumentation); shell("mkdir -p /sdcard/nexus-shots"); shell("pm grant com.nexus.os android.permission.POST_NOTIFICATIONS"); graph.secrets.setApiKey("ou-clave-de-prueba-123456"); provider.status = 200; provider.chats.clear(); provider.live = brain
         graph.coreSettings.update { CoreChoices(dailyUsd = 1.0, idleMinutes = 0) }; graph.settings.update { it.copy(dailyUsd = 1.0, monthlyUsd = 2.0) } }
-    @After fun tearDown() { provider.raw = null; provider.status = 200; graph.settings.update { it.copy(dailyUsd = 0.10, monthlyUsd = 2.0) } }
+    @After fun tearDown() { provider.live = null; provider.status = 200; graph.settings.update { it.copy(dailyUsd = 0.10, monthlyUsd = 2.0) } }
     private fun termux() { assumeTrue("Termux no está instalado", graph.termux.installed()); shell("pm grant com.nexus.os com.termux.permission.RUN_COMMAND") }
 
     /** De cero a encendido, como lo haría una persona. */
