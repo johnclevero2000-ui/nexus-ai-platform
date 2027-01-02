@@ -36,6 +36,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="${nexusLabel}"
         android:theme="@style/Theme.Nexus"
+        android:networkSecurityConfig="@xml/network"
         android:usesCleartextTraffic="false"
         tools:targetApi="35">
 
@@ -84,6 +85,11 @@
 
         <service
             android:name=".code.CodeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".hermes.CoreService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

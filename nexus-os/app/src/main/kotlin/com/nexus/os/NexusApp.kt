@@ -224,6 +224,10 @@ class AppGraph(
     val openAgents: () -> Unit = { goTo.value = Page.AGENTS; if (!visible.isShown.value) app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     val agentTools = AgentTools(scope, agents, code, codeDao, radarDao, dao, documents, termux, CodeTermux(termux), agent, agent::simulate, codeDocs::find, { codeGo.value = it }, openAgents)
 
+    // NEXUS AGENT CORE
+    val coreSettings = com.nexus.os.hermes.CoreSettings(app)
+    val core: com.nexus.os.hermes.CoreEngine = com.nexus.os.hermes.CoreEngine(app, scope, coreSettings, secrets, ai, catalog, log, termux, com.nexus.os.hermes.CoreTools(commands, agent, screen, WebReader(app, localPages), search), baseUrl, { agent.stop("Detenido por ti") }) { visible.isShown.value }
+
     val assistant = AssistantEngine(scope, dao, ai, commands, agent, research, skills, radarTools, codeTools, agentTools, settings, speaker, log) { NexusAccessibilityService.current.value?.overlay?.message(it) }
 
 }

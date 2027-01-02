@@ -32,6 +32,7 @@ El mensaje del commit decide lo que tarda más:
 - `[device-all]`: en Android 14, 15, 16 y 17
 - `[device-17]`: solo Android 17
 - `[manos]`, junto a `[device]` o `[device-17]`: solo aprender por demostración y tocar una página; nunca publica
+- `[nucleo]`, junto a `[device]` o `[device-17]`: solo NEXUS AGENT CORE, con Hermes de verdad en Termux; nunca publica
 - `[radar]`, junto a `[device]`: solo las pruebas del radar, para iterar; nunca publica
 - `[final]`, junto a `[release]` en `nexus-agents` o `nexus-rojo`: publica como versión normal en vez de «de prueba»
 - `[agents]`, junto a `[device]`: solo las pruebas de NEXUS AGENTS; nunca publica

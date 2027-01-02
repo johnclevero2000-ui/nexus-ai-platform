@@ -21,6 +21,8 @@ class FakeProvider : AutoCloseable {
     @Volatile var catalog = CATALOG
     @Volatile var rankings = "{\"models\":[]}"
     @Volatile var answer: (String) -> String = { "respuesta de prueba" }
+    /** Respuesta en vivo completa, para pedir herramientas. Null: se usa [answer]. */
+    @Volatile var raw: ((String) -> String?)? = null
 
     init {
         thread(isDaemon = true) {
@@ -56,11 +58,12 @@ class FakeProvider : AutoCloseable {
             status != 200 -> { chats += body; status to """{"error":{"code":"x","message":"y"}}""" }
             else -> {
                 chats += body
+                raw?.invoke(body)?.let { 200 to it } ?: run {
                 println("PROVEEDOR recibe: " + body.takeLast(900))
                 val text = runCatching { answer(body) }.getOrElse { println("PROVEEDOR falla: $it"); throw it }.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
                 200 to "data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\n" +
                     (if (usage) "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"cost\":0.0005}}\n\n" else "") + "data: [DONE]\n\n"
-            }
+            } }
         }
         val bytes = out.toByteArray()
         s.getOutputStream().apply {

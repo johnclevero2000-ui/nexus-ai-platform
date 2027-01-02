@@ -2,7 +2,7 @@ name: NEXUS OS
 
 on:
   push:
-    branches: [main, nexus-os, nexus-code, nexus-agents, nexus-rojo]
+    branches: [main, nexus-os, nexus-code, nexus-agents, nexus-rojo, nexus-core]
     paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
   pull_request:
     paths: ["nexus-os/**", ".github/workflows/nexus-os.yml"]
@@ -156,7 +156,7 @@ jobs:
           SIN: ${{ contains(github.event.head_commit.message, '[release]') && 'com.nexus.os.LookDeviceTest' || '' }}
           # [humo]: además de las pruebas elegidas, el recorrido por la APK optimizada. Para iterar.
           HUMO: ${{ contains(github.event.head_commit.message, '[humo]') && '1' || '' }}
-          SOLO: ${{ matrix.parte == 'diseño' && 'com.nexus.os.LookDeviceTest' || contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[manos]') && 'com.nexus.os.SkillDeviceTest,com.nexus.os.StudioDeviceTest#y01_catalogoConElDedo' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.StudioDeviceTest,com.nexus.os.CodeDeviceTest#x02_vistaPreviaAislada,com.nexus.os.CodeDeviceTest#x03_javascriptSinInternet,com.nexus.os.CodeDeviceTest#x15_ordenesPorVozYTexto,com.nexus.os.CodeDeviceTest#x16_recorridoPorTodasLasSecciones,com.nexus.os.CodeDeviceTest#x18_verLaPaginaAlTerminar,com.nexus.os.CodeDeviceTest#x19_realBotEnTermux' || '' }}
+          SOLO: ${{ matrix.parte == 'diseño' && 'com.nexus.os.LookDeviceTest' || contains(github.event.head_commit.message, '[radar]') && 'com.nexus.os.RadarDeviceTest' || contains(github.event.head_commit.message, '[code]') && 'com.nexus.os.CodeDeviceTest' || contains(github.event.head_commit.message, '[agents]') && 'com.nexus.os.AgentsDeviceTest' || contains(github.event.head_commit.message, '[nucleo]') && 'com.nexus.os.CoreDeviceTest' || contains(github.event.head_commit.message, '[manos]') && 'com.nexus.os.SkillDeviceTest,com.nexus.os.StudioDeviceTest#y01_catalogoConElDedo' || contains(github.event.head_commit.message, '[rojo]') && 'com.nexus.os.StudioDeviceTest,com.nexus.os.CodeDeviceTest#x02_vistaPreviaAislada,com.nexus.os.CodeDeviceTest#x03_javascriptSinInternet,com.nexus.os.CodeDeviceTest#x15_ordenesPorVozYTexto,com.nexus.os.CodeDeviceTest#x16_recorridoPorTodasLasSecciones,com.nexus.os.CodeDeviceTest#x18_verLaPaginaAlTerminar,com.nexus.os.CodeDeviceTest#x19_realBotEnTermux' || '' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -180,7 +180,7 @@ jobs:
     name: Publicar Release
     # Solo si se pide con [release] y todas las pruebas, incluidas las del dispositivo, terminaron bien.
     needs: [apk, dispositivo]
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]') && !contains(github.event.head_commit.message, '[code]') && !contains(github.event.head_commit.message, '[agents]') && !contains(github.event.head_commit.message, '[rojo]') && !contains(github.event.head_commit.message, '[manos]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[radar]') && !contains(github.event.head_commit.message, '[code]') && !contains(github.event.head_commit.message, '[agents]') && !contains(github.event.head_commit.message, '[rojo]') && !contains(github.event.head_commit.message, '[manos]') && !contains(github.event.head_commit.message, '[nucleo]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -205,6 +205,6 @@ jobs:
           } > notas.md
           # Desde una rama de trabajo se marca «de prueba», salvo que el commit pida la definitiva con [final].
           extra=(); name=""; [ "$PERMANENTE" = true ] || { extra=(--prerelease); name=' (firma provisional)'; }
-          if [[ "$GITHUB_REF_NAME" == nexus-agents || "$GITHUB_REF_NAME" == nexus-rojo ]] && [ "$FINAL" != true ]; then extra=(--prerelease); name="$name (de prueba)"; fi
+          if [[ "$GITHUB_REF_NAME" == nexus-agents || "$GITHUB_REF_NAME" == nexus-rojo || "$GITHUB_REF_NAME" == nexus-core ]] && [ "$FINAL" != true ]; then extra=(--prerelease); name="$name (de prueba)"; fi
           gh release create "$tag" dist/NEXUS-OS.apk --target "$GITHUB_SHA" --title "NEXUS OS $version$name" --notes-file notas.md "${extra[@]}"
           gh release view "$tag" --json url,assets --jq '"RELEASE \(.url)", (.assets[] | "ASSET \(.url)")'

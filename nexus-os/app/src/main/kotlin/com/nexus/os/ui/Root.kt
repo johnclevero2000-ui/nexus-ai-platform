@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Tune
@@ -83,7 +84,7 @@ enum class Tab(val label: String, val title: String, val icon: ImageVector, val 
 
 enum class Page(val title: String, val home: Tab = Tab.AUTOMATION) {
     FILES("Archivos"), TERMINAL("Terminal"), MEMORY("Memoria", Tab.SETTINGS), APPS("Aplicaciones protegidas", Tab.SETTINGS), DIAGNOSTICS("Diagnóstico", Tab.SETTINGS), BACKUP("Copia de seguridad", Tab.SETTINGS),
-    RESEARCH("Investigar"), SKILLS("Mis habilidades"), VISUAL("Asistente visual"), AGENTS("Agentes"),
+    RESEARCH("Investigar"), SKILLS("Mis habilidades"), VISUAL("Asistente visual"), AGENTS("Agentes"), CORE("Agent Core"),
 }
 
 private val Fixed = listOf(Tab.ASSISTANT, Tab.RADAR, Tab.CODE, Tab.SETTINGS)
@@ -112,7 +113,7 @@ fun NexusRoot(graph: AppGraph) {
 
     Scaffold(
         containerColor = Night, contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
-        bottomBar = { BottomBar(if (page == Page.AGENTS || tab in Hidden) null else tab, { more = true }) { root(it) } },
+        bottomBar = { BottomBar(if (page == Page.AGENTS || page == Page.CORE || tab in Hidden) null else tab, { more = true }) { root(it) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             val holder = rememberSaveableStateHolder()
@@ -123,7 +124,7 @@ fun NexusRoot(graph: AppGraph) {
                     Column(Modifier.fillMaxSize()) {
                         when {
                             t == Tab.ASSISTANT -> HomeHeader(graph, agents.enabled) { open(Page.AGENTS.name) }
-                            p == Page.AGENTS || t == Tab.RADAR || t == Tab.SETTINGS || t == Tab.CODE || t == Tab.HISTORY -> Unit
+                            p == Page.AGENTS || p == Page.CORE || t == Tab.RADAR || t == Tab.SETTINGS || t == Tab.CODE || t == Tab.HISTORY -> Unit
                             else -> ScreenHeader(p?.title ?: t!!.title, ::back)
                         }
                         when (p) {
@@ -137,6 +138,7 @@ fun NexusRoot(graph: AppGraph) {
                             Page.SKILLS -> SkillsScreen(graph)
                             Page.VISUAL -> VisualScreen(graph)
                             Page.AGENTS -> AgentsScreen(graph, ::back)
+                            Page.CORE -> CoreScreen(graph, ::back) { root(Tab.CODE) }
                             null -> when (t!!) {
                                 Tab.ASSISTANT -> AssistantScreen(graph, onReport = { report = it; direct = true; open(Page.RESEARCH.name) }, onSettings = { root(Tab.SETTINGS) }, onPage = { open(it.name) }, onRoutine = { routine = true; open(Tab.AUTOMATION.name) }, onCode = { root(Tab.CODE) })
                                 Tab.RADAR -> RadarScreen(graph)
@@ -156,6 +158,7 @@ fun NexusRoot(graph: AppGraph) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 24.dp)) {
             Text("Más secciones", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Hidden.forEach { t -> NavRow(t.icon, t.label, t.detail) { more = false; open(t.name) } }
+            NavRow(Icons.Rounded.Hub, "Agent Core", "Agente autónomo con Hermes: programa, recuerda y aprende") { more = false; open(Page.CORE.name) }
             if (agents.enabled) NavRow(Icons.Rounded.Groups, "Agentes", "42 especialistas, solos o en equipo") { more = false; open(Page.AGENTS.name) }
             else Hint("  Agentes está desactivado. Se activa en Ajustes.")
         }

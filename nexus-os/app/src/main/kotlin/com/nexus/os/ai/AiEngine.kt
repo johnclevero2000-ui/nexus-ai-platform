@@ -121,6 +121,14 @@ class AiEngine(
     /** Una sola petición, sin repetirla ni guardarla en la caché. Quien llama ya tiene la reserva y anota el resultado. */
     suspend fun once(model: ModelInfo, messages: List<ChatMessage>, maxTokens: Int, onDelta: suspend (String) -> Unit = {}): ChatResult = client.chat(ChatRequest(model.id, messages, maxTokens, 0.3, false), onDelta)
 
+    /** Para el motor de NEXUS AGENT CORE, que hace la petición por su cuenta: comprueba los límites y reserva el peor caso. Devuelve cómo cerrarla con lo que costó; null si se rechazó sin cobrar. */
+    suspend fun lend(model: ModelInfo, promptTokens: Int, maxTokens: Int, purse: Purse): suspend (com.nexus.os.core.hermes.RelayUsage?) -> Double {
+        val worst = Budget.cost(model, promptTokens, maxTokens); reserve(worst, purse); var open = true
+        return { u -> withContext(NonCancellable) {
+            val cost = if (u == null) 0.0 else record(model, purse.name, ChatResult("", u.prompt, u.completion, u.costUsd, u.estimated, false))
+            gate.withLock { if (open) { open = false; reserved -= worst; held[purse.name] = (held[purse.name] ?: 0.0) - worst } }; cost } }
+    }
+
     private suspend fun reserve(worst: Double, purse: Purse?) = gate.withLock {
         check(worst, purse)
         if (purse != null) held[purse.name] = (held[purse.name] ?: 0.0) + worst

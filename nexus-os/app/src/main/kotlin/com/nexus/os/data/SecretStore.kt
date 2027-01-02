@@ -54,6 +54,11 @@ class SecretStore(context: Context) {
         prefs.edit { putString(name, Base64.encodeToString(bytes, Base64.NO_WRAP)) }
     }
 
+    /** Claves de otros proveedores de IA y las que usa el motor para hablar con NEXUS dentro del teléfono. */
+    fun extra(name: String): String? = read("extra_$name")
+    fun setExtra(name: String, value: String?) = if (value.isNullOrBlank()) prefs.edit { remove("extra_$name") } else write("extra_$name", value)
+    fun hasExtra(name: String): Boolean = prefs.contains("extra_$name")
+
     fun hasApiKey(): Boolean = prefs.contains(API_KEY)
     fun clear() = prefs.edit { remove(API_KEY) }
 

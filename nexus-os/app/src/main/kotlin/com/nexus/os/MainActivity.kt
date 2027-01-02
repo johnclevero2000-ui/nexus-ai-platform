@@ -27,11 +27,12 @@ class MainActivity : ComponentActivity() {
     private fun radar(i: Intent) {
         if (i.getBooleanExtra(CODE, false)) { graph.codeGo.value = com.nexus.os.code.CodeGo(com.nexus.os.code.CodeSection.AGENT); i.removeExtra(CODE) }
         if (i.getBooleanExtra(AGENTS, false)) { graph.goTo.value = com.nexus.os.ui.Page.AGENTS; i.removeExtra(AGENTS) }
+        if (i.getBooleanExtra(CORE, false)) { graph.goTo.value = com.nexus.os.ui.Page.CORE; i.removeExtra(CORE) }
         if (!i.hasExtra(RADAR)) return
         val id = i.getLongExtra(RADAR, 0)
         graph.radarGo.value = RadarGo(if (id > 0) listOf(id) else emptyList(), i.getBooleanExtra(ANALYZE, false))
         i.removeExtra(RADAR)
     }
 
-    companion object { const val RADAR = "radar"; const val ANALYZE = "analizar"; const val CODE = "codigo"; const val AGENTS = "agentes" }
+    companion object { const val RADAR = "radar"; const val ANALYZE = "analizar"; const val CODE = "codigo"; const val AGENTS = "agentes"; const val CORE = "nucleo" }
 }
