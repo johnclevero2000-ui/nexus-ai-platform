@@ -29,7 +29,7 @@ class CoreShell(private val box: CoreBox, private val scope: CoroutineScope, pri
 
     private suspend fun follow(id: Long) { var all = ByteArray(0); var wait = 400L
         while (true) { val p = box.output(id, all.size.toLong()); all += p.bytes; if (p.bytes.isNotEmpty()) { wait = 400; val shown = all.decodeToString().replace(ANSI, "").replace(PROOT, "").replace("\r\n", "\n").let { if (it.length > 60_000) "…" + it.takeLast(60_000) else it }; line(id) { it.copy(output = shown) } } else wait = minOf(2_500, wait + 300)
-            if (!p.alive && p.bytes.isEmpty()) { line(id) { it.copy(running = false, exit = p.exit, hint = if (it.cut || p.exit == 0) "" else ShellHints.of(it.output, p.exit)) }; if (p.folder.startsWith("/")) state.update { it.copy(folder = p.folder) }; return }
+            if (!p.alive && p.bytes.isEmpty()) { state.update { s -> s.copy(folder = p.folder.takeIf { it.startsWith("/") } ?: s.folder, lines = s.lines.map { if (it.id == id) it.copy(running = false, exit = p.exit, hint = if (it.cut || p.exit == 0) "" else ShellHints.of(it.output, p.exit)) else it }) }; return }
             if (all.size > 3_000_000) { box.cut(id); line(id) { it.copy(running = false, cut = true, output = it.output + "\n(Se detuvo: escribía sin parar)") }; return }
             if (p.bytes.size < 24_000) delay(wait) } }
 

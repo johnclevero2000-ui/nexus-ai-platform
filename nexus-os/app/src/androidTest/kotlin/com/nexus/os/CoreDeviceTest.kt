@@ -73,7 +73,7 @@ class CoreDeviceTest {
     @Before fun setUp() { Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES; instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES); device = UiDevice.getInstance(instrumentation); shell("mkdir -p /sdcard/nexus-shots"); shell("pm grant com.nexus.os android.permission.POST_NOTIFICATIONS"); graph.secrets.setApiKey("ou-clave-de-prueba-123456"); provider.status = 200; provider.chats.clear(); provider.live = brain
         graph.coreSettings.update { CoreChoices(dailyUsd = 1.0, idleMinutes = 0) }; graph.settings.update { it.copy(dailyUsd = 1.0, monthlyUsd = 2.0) } }
     @After fun tearDown() { provider.live = null; provider.status = 200; graph.settings.update { it.copy(dailyUsd = 0.10, monthlyUsd = 2.0) } }
-    private fun termux() { assumeTrue("Termux no está instalado", graph.termux.installed()); shell("pm grant com.nexus.os com.termux.permission.RUN_COMMAND") }
+    private fun termux() { assumeTrue("Termux no está instalado", graph.termux.installed()); shell("pm grant com.nexus.os com.termux.permission.RUN_COMMAND"); shell("dumpsys deviceidle whitelist +com.termux") }
 
     /** De cero a encendido, como lo haría una persona. */
     @Test fun n1_instalaHermesDeVerdad() { termux(); openCore(); log("Espacio libre: " + shell("df -h /data").lines().getOrNull(1)); until("mirar", 90) { it.phase != Phase.UNKNOWN }; shot("n1-antes")

@@ -25,12 +25,12 @@ class CoreSettings(context: Context) {
         Autonomy.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: d.mode,
         ToolGroup.entries.mapNotNull { g -> Permit.entries.firstOrNull { it.name == prefs.getString("p_${g.name}", null) }?.let { g to it } }.toMap(),
         prefs.getString("daily", null)?.toDoubleOrNull() ?: d.dailyUsd, prefs.getString("monthly", null)?.toDoubleOrNull() ?: d.monthlyUsd, prefs.getInt("taskTokens", d.taskTokens), prefs.getInt("turns", d.turns), prefs.getInt("answer", d.answerTokens),
-        prefs.getBoolean("memory", d.memory), prefs.getBoolean("learn", d.learn), prefs.getString("provider", null).orEmpty(), prefs.getBoolean("strong", d.strong), prefs.getStringSet("asleep", null)?.toSet().orEmpty(), prefs.getInt("idle", d.idleMinutes)) }
+        prefs.getBoolean("memory", d.memory), prefs.getBoolean("learn", d.learn), prefs.getString("provider", null).orEmpty(), prefs.getBoolean("strong", d.strong), prefs.getStringSet("asleep", null)?.toSet().orEmpty(), prefs.getInt("idle", d.idleMinutes), prefs.getBoolean("lean", d.lean)) }
 
     @Synchronized fun update(change: (CoreChoices) -> CoreChoices) {
         val s = change(state.value).let { it.copy(dailyUsd = it.dailyUsd.coerceIn(0.0, 100.0), monthlyUsd = it.monthlyUsd.coerceIn(0.0, 1_000.0), taskTokens = it.taskTokens.coerceIn(20_000, 2_000_000), turns = it.turns.coerceIn(3, 60), answerTokens = it.answerTokens.coerceIn(500, 16_000)) }
         prefs.edit { putString("mode", s.mode.name); ToolGroup.entries.forEach { g -> s.permits[g].let { if (it == null) remove("p_${g.name}") else putString("p_${g.name}", it.name) } }; putString("daily", s.dailyUsd.toString()); putString("monthly", s.monthlyUsd.toString()); putInt("taskTokens", s.taskTokens); putInt("turns", s.turns); putInt("answer", s.answerTokens)
-            putBoolean("memory", s.memory); putBoolean("learn", s.learn); putString("provider", s.provider); putBoolean("strong", s.strong); putStringSet("asleep", s.asleep); putInt("idle", s.idleMinutes) }
+            putBoolean("memory", s.memory); putBoolean("learn", s.learn); putString("provider", s.provider); putBoolean("strong", s.strong); putStringSet("asleep", s.asleep); putInt("idle", s.idleMinutes); putBoolean("lean", s.lean) }
         state.value = s
     }
 

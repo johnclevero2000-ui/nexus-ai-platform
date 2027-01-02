@@ -25,6 +25,7 @@ import com.nexus.os.core.hermes.McpServer
 import com.nexus.os.core.hermes.OwnTool
 import com.nexus.os.core.hermes.Permit
 import com.nexus.os.core.hermes.RelayDesk
+import com.nexus.os.core.hermes.RelayDiet
 import com.nexus.os.core.hermes.RelayTicket
 import com.nexus.os.core.hermes.RelayUsage
 import com.nexus.os.core.hermes.RunStatus
@@ -241,7 +242,7 @@ class CoreEngine(private val context: Context, private val scope: CoroutineScope
     // --- Lo que el motor nos pide ---
 
     @Volatile private var spentTokens = 0; @Volatile private var spentUsd = 0.0
-    private val relay = LlmRelay(RelayDesk { aux, prompt -> lend(aux, prompt) })
+    private val relay = LlmRelay({ val c = settings.value; if (c.lean) RelayDiet(if (state.value.busy) CoreAgents.merge(c.permits, agent) else c.permits.filterValues { it == Permit.DENY }.keys) else null }, RelayDesk { aux, prompt -> lend(aux, prompt) })
     private val mcp = McpServer(com.nexus.os.BuildConfig.VERSION_NAME) { (tools.all + settings.tools.value.filter { it.on }.map { o -> com.nexus.os.core.hermes.PhoneTool(OwnTool.PREFIX + o.name, o.about, o.fields) { a -> box.tool(o, a).map { Redactor.redact(com.nexus.os.core.safety.InjectionGuard.clean(it).text) } } }).map { t -> com.nexus.os.core.hermes.PhoneTool(t.name, t.about, t.fields) { a -> if (grants.remove(MCP + t.name + "|" + canon(JsonObject(a.mapValues { JsonPrimitive(it.value) })))) { log.add(EventLog.AGENT, "El motor usa: ${name(MCP + t.name)}"); t.run(a) } else Result.failure(CoreException("NEXUS no autorizó esta acción")) } } }
 
     private suspend fun serve(r: LocalRequest): LocalReply = when {

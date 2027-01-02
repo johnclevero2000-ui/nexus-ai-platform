@@ -33,17 +33,20 @@ interface RelayTicket {
 }
 /** Abre una consulta o lanza [AiException] con el motivo, por ejemplo el presupuesto. [aux]: tareas internas del motor, que van al modelo barato. */
 fun interface RelayDesk { suspend fun open(aux: Boolean, promptTokens: Int): RelayTicket }
+/** Cómo se adelgaza una consulta: [off] son las herramientas que se iban a negar. Null: se envía tal cual. */
+class RelayDiet(val off: Set<ToolGroup>)
 
 /**
  * El motor pide los modelos a NEXUS y NEXUS al proveedor. Así la clave nunca sale de la aplicación, el límite de gasto se comprueba antes de cada
  * consulta y se apunta el coste real. El motor no puede elegir modelo ni proveedor: solo «principal» o «auxiliar».
  */
-class LlmRelay(private val desk: RelayDesk) {
+class LlmRelay(private val diet: () -> RelayDiet? = { null }, private val desk: RelayDesk) {
+    constructor(desk: RelayDesk) : this({ null }, desk)
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun chat(body: String): LocalReply {
-        val o = runCatching { json.parseToJsonElement(body) as JsonObject }.getOrNull() ?: return error(400, "bad_request", "Petición no válida")
-        if (o["messages"] !is JsonArray) return error(400, "bad_request", "Faltan los mensajes")
+        val raw = runCatching { json.parseToJsonElement(body) as JsonObject }.getOrNull() ?: return error(400, "bad_request", "Petición no válida")
+        if (raw["messages"] !is JsonArray) return error(400, "bad_request", "Faltan los mensajes"); val o = diet()?.let { Diet.apply(raw, it.off) } ?: raw
         val prompt = estimate(o); val wantsStream = o["stream"].text() == "true"
         val t = try { desk.open(o["model"].text() == AUX, prompt) } catch (e: AiException) { return error(if (e.code == "budget") 402 else if (e.status in 400..499) e.status else 503, e.code ?: "nexus", e.message.orEmpty()) }
         var settled = false
