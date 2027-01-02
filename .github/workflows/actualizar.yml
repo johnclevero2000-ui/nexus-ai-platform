@@ -6,13 +6,13 @@ jobs:
   actualizar:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { vieja: ["0.9.128", "0.8.99"] } }
+    strategy: { fail-fast: false, matrix: { vieja: ["0.9.134", "0.8.99"] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: |
           curl -fsSLo vieja.apk https://github.com/johnclevero2000-ui/nexus-ai-platform/releases/download/nexus-os-v${{ matrix.vieja }}/NEXUS-OS.apk
-          curl -fsSLo nueva.apk https://github.com/johnclevero2000-ui/nexus-ai-platform/releases/download/nexus-os-v0.9.134/NEXUS-OS.apk
+          curl -fsSLo nueva.apk https://github.com/johnclevero2000-ui/nexus-ai-platform/releases/download/nexus-os-v0.9.140/NEXUS-OS.apk
           sha256sum *.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
