@@ -97,7 +97,7 @@ fun CoreScreen(graph: AppGraph, onBack: () -> Unit, onCode: () -> Unit) {
         ui.message?.let { Notice(it, ui.bad, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), close = { ui.message = null }) }
         Box(Modifier.weight(1f)) {
             if (live.version != HermesSetup.COMMIT || live.phase in setOf(Phase.NO_TERMUX, Phase.NO_PERMIT, Phase.ABSENT, Phase.INSTALLING)) Setup(graph, live.phase, live.detail) else when (tab) {
-                CoreTab.TASK -> TaskPane(graph, c) { tab = CoreTab.AGENTS }; CoreTab.AGENTS -> AgentsPane(ui) { tab = CoreTab.TASK }; CoreTab.SHELL -> ShellPane(ui) { tab = CoreTab.TASK }; CoreTab.TOOLS -> ToolsPane(ui) { tab = CoreTab.TASK }; CoreTab.FILES -> FilesPane(ui, onCode); CoreTab.MEMORY -> MemoryPane(ui, c); CoreTab.SKILLS -> SkillsPane(ui, c); CoreTab.JOBS -> JobsPane(ui); CoreTab.SETTINGS -> SettingsPane(ui, c) }
+                CoreTab.TASK -> TaskPane(graph, c) { tab = CoreTab.AGENTS }; CoreTab.AGENTS -> AgentsPane(ui) { tab = CoreTab.TASK }; CoreTab.SHELL -> ShellPane(ui) { tab = CoreTab.TASK }; CoreTab.TOOLS -> OwnToolsPane(ui) { tab = CoreTab.TASK }; CoreTab.FILES -> FilesPane(ui, onCode); CoreTab.MEMORY -> MemoryPane(ui, c); CoreTab.SKILLS -> SkillsPane(ui, c); CoreTab.JOBS -> JobsPane(ui); CoreTab.SETTINGS -> SettingsPane(ui, c) }
         }
     }
     live.question?.let { q -> Permission(q, { graph.core.answer(true) }, { graph.core.answer(true, session = true) }, { graph.core.answer(false) }) { graph.core.halt() } }
@@ -180,7 +180,7 @@ private fun FilesPane(ui: CoreUi, onCode: () -> Unit) { val box = ui.graph.core.
         items(files.orEmpty(), key = { it.path }) { f -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Choice(f.path, "${maxOf(1, f.size / 1024)} KB") { ui.work("Abriendo…") { open = f.path to box.text("trabajo/${f.path}") } } }
             MoreMenu("Opciones de ${f.path}", listOf(MenuItem("Guardar en el teléfono") { saving = f.path; save.launch(f.path.substringAfterLast('/')) }, MenuItem("Borrar") { kill = f })) } }
     }
-    open?.let { (p, t) -> TextEditor(p, t, { open = null }) { n -> ui.work("Guardando…") { box.write("trabajo/$p", n); ui.say("Guardado"); files = box.list("trabajo") } } }
+    open?.let { (p, t) -> CoreEditor(p, t, { open = null }) { n -> ui.work("Guardando…") { box.write("trabajo/$p", n); ui.say("Guardado"); files = box.list("trabajo") } } }
     kill?.let { f -> ConfirmDialog("Borrar ${f.path.substringAfterLast('/')}", "No se puede deshacer.", "Borrar", { kill = null }) { ui.work("Borrando…") { box.delete("trabajo/${f.path}"); files = box.list("trabajo") } } }
 }
 
@@ -190,7 +190,7 @@ private suspend fun toCode(graph: AppGraph, folder: String, files: List<BoxFile>
     val p = graph.projects.create(folder.take(60), kind.name, texts.mapValues { it.value.decodeToString() }); (data - texts.keys).forEach { (path, b) -> graph.projects.newFile(p, path, b) }; graph.projects.activate(p.id); return data.size }
 
 @Composable
-internal fun TextEditor(title: String, initial: String, close: () -> Unit, save: (String) -> Unit) { var t by remember { mutableStateOf(initial) }
+internal fun CoreEditor(title: String, initial: String, close: () -> Unit, save: (String) -> Unit) { var t by remember { mutableStateOf(initial) }
     AlertDialog(close, title = { Text(title.substringAfterLast('/')) }, text = { OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 460.dp), textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)) },
         confirmButton = { Button({ close(); save(t) }, enabled = t != initial && t.length <= 60_000) { Text("Guardar") } }, dismissButton = { OutlinedButton(close) { Text("Cerrar") } }) }
 
@@ -235,8 +235,8 @@ private fun SkillsPane(ui: CoreUi, c: CoreChoices) { val box = ui.graph.core.box
         if (all?.isEmpty() == true) item { Hint("Todavía no hay habilidades. Pídele: «guarda este procedimiento como habilidad».") }
         items(all.orEmpty(), key = { it.folder }) { s -> val on = s.name !in c.asleep; NexusCard { SwitchRow(s.name, s.description.ifBlank { "Sin descripción" }, on) { v -> ui.graph.coreSettings.update { it.copy(asleep = if (v) it.asleep - s.name else it.asleep + s.name) } }; Wrap { OutlinedButton({ open = s }) { Text("Ver y editar") }; OutlinedButton({ out = s; export.launch(s.name + ".md") }) { Text("Exportar") }; OutlinedButton({ kill = s }) { Text("Borrar") } } } }
     }
-    if (fresh) TextEditor("Nueva habilidad", SkillFile.EMPTY, { fresh = false }) { t -> ui.work("Guardando…") { put(t, null) } }
-    open?.let { s -> TextEditor(s.name, s.text, { open = null }) { t -> ui.work("Guardando…") { put(t, s) } } }
+    if (fresh) CoreEditor("Nueva habilidad", SkillFile.EMPTY, { fresh = false }) { t -> ui.work("Guardando…") { put(t, null) } }
+    open?.let { s -> CoreEditor(s.name, s.text, { open = null }) { t -> ui.work("Guardando…") { put(t, s) } } }
     kill?.let { s -> ConfirmDialog("Borrar «${s.name}»", "Se borra con todos sus archivos. No se puede deshacer.", "Borrar", { kill = null }) { ui.work("Borrando…") { box.delete("hermes/skills/${s.folder}"); read() } } }
 }
 
