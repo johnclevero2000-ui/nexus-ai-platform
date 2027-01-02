@@ -76,7 +76,8 @@
 ## Límites conocidos
 
 - **Puntuaciones de modelos:** son las que publica OpenUncensored y cambian. NEXUS no mide la calidad por su cuenta.
-- **Una habilidad que se quedó esperando ayuda:** pasó una vez en Android 15 emulado, al crear y buscar una nota. No se encontró la causa. Después el mismo paso salió bien 18 veces seguidas, y la prueba ya guarda el motivo si vuelve a ocurrir.
+- **Carpeta autorizada que no responde:** a veces Android tarda un instante en contestar y NEXUS creía que no había permiso. Desde la 0.9.143 espera y, si sigue igual, lo dice con ese nombre.
+- **Tareas en páginas web:** NEXUS repite como mucho tres veces el mismo toque si no aparece lo esperado. Ante una contraseña, un código o una tarjeta se para, no lee ni envía esa pantalla, y sigue cuando tocas SEGUIR. Los «no soy un robot» los resuelves tú.
 - **Habilidades importadas:** la suma de control detecta archivos dañados, no quién los hizo. Por eso se validan y las apruebas tú, paso a paso.
 - **Habilidades y horario:** no se lanzan solas a una hora; necesitan que estés delante.
 - **Informes:** NEXUS comprueba citas y cifras, no la interpretación. Un informe puede estar bien citado y aun así equivocarse; revisa lo importante

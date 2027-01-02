@@ -269,7 +269,8 @@ class SkillDeviceTest {
     @Test fun k6_buscaEnChrome() {
         // Chrome pregunta por sus avisos encima de la página la segunda vez que se abre.
         shell("pm grant $CHROME android.permission.POST_NOTIFICATIONS")
-        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $CHROME/com.google.android.apps.chrome.Main"); Thread.sleep(4_000)
+        // Con una página abierta la barra queda arriba. En la pestaña nueva, el panel de NEXUS cae justo sobre el buscador.
+        provider.pages["/p/inicio"] = "<!doctype html><title>Inicio</title><h1>Inicio</h1>"; shell("am start -W -a android.intent.action.VIEW -d ${provider.site}/p/inicio $CHROME"); Thread.sleep(6_000)
         for (t in listOf("No thanks", "No, gracias")) device.findObject(By.text(t))?.let { it.click(); Thread.sleep(1_000) }
         Thread.sleep(3_000); startTeaching(); Thread.sleep(3_000)
         shot("k6-chrome-inicio")

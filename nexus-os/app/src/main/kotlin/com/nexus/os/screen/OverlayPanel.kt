@@ -154,7 +154,8 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
         header(title, dot = false)
         body(text)
         options.chunked(2).forEach { pair -> row(*pair.map { (label, action) -> button(label, if (label == options[0].first) ACCENT else IDLE) { action() } }.toTypedArray()) }
-        row(stop())
+        // En gris: dos botones rojos iguales se confunden.
+        row(button("DETENER", IDLE) { graph.agent.stop("Detenido por ti") })
     }
 
     fun working(state: AgentState) {
