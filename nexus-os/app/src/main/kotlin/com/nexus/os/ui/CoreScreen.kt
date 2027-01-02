@@ -79,7 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class CoreTab(val label: String) { TASK("Tarea"), AGENTS("Agentes"), FILES("Archivos"), SHELL("Terminal"), TOOLS("Herramientas"), MEMORY("Memoria"), SKILLS("Habilidades"), JOBS("Horario"), SETTINGS("Ajustes") }
+private enum class CoreTab(val label: String) { TASK("Tarea"), AGENTS("Agentes"), SHELL("Terminal"), FILES("Archivos"), MEMORY("Memoria"), SKILLS("Habilidades"), TOOLS("Herramientas"), JOBS("Horario"), SETTINGS("Ajustes") }
 
 /** Una operación a la vez, con su aviso. */
 internal class CoreUi(val graph: AppGraph, val scope: CoroutineScope) { var busy by mutableStateOf(""); var message by mutableStateOf<String?>(null); var bad by mutableStateOf(false)
@@ -91,7 +91,7 @@ fun CoreScreen(graph: AppGraph, onBack: () -> Unit, onCode: () -> Unit) {
     val live by graph.core.live.collectAsStateWithLifecycle(); val c by graph.coreSettings.flow.collectAsStateWithLifecycle(); val scope = rememberCoroutineScope(); val ui = remember { CoreUi(graph, scope) }; var tab by rememberSaveable { mutableStateOf(CoreTab.TASK) }
     LaunchedEffect(Unit) { if (!live.phase.moving && !live.busy) graph.core.look() }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Agent Core", onBack) { Text(live.headline(), Modifier.padding(end = 4.dp), color = if (live.phase == Phase.ON) Good else if (live.phase == Phase.BROKEN) Alert else Mist, style = MaterialTheme.typography.bodySmall); if (live.busy) StopButton(label = "PARAR") { graph.core.halt() } }
+        ScreenHeader("Agent Core", onBack) { if (!live.busy) Text(live.headline(), Modifier.padding(end = 4.dp), color = if (live.phase == Phase.ON) Good else if (live.phase == Phase.BROKEN) Alert else Mist, style = MaterialTheme.typography.bodySmall); if (live.busy) StopButton(label = "PARAR") { graph.core.halt() } }
         if (live.phase in setOf(Phase.OFF, Phase.STARTING, Phase.ON, Phase.STOPPING) || live.version == HermesSetup.COMMIT) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) { CoreTab.entries.forEach { t -> TabItem(t == tab, { tab = t; ui.message = null }) { Text(t.label, style = MaterialTheme.typography.labelLarge, fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal, color = if (t == tab) Ink else Mist, maxLines = 1, softWrap = false) } } }
         if (ui.busy.isNotEmpty() || live.phase.moving) { LinearProgressIndicator(Modifier.fillMaxWidth().heightIn(max = 3.dp)); Hint("  " + ui.busy.ifEmpty { live.detail.ifEmpty { live.phase.label } }) }
         ui.message?.let { Notice(it, ui.bad, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), close = { ui.message = null }) }
