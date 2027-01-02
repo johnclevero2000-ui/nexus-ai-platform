@@ -35,7 +35,7 @@ object HermesSetup {
         require(SAFE.matches(token) && SAFE.matches(serverKey)) { "Clave local no válida" }
         return mapOf(
             "config.yaml" to config(c, nexusPort, token, context),
-            ".env" to listOf("HERMES_HOME=/root/.hermes", "API_SERVER_ENABLED=true", "API_SERVER_HOST=127.0.0.1", "API_SERVER_PORT=$PORT", "API_SERVER_KEY=$serverKey", "NEXUS_PUERTO=$nexusPort", "NEXUS_TOKEN=$token", "NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost", "UV_NO_CONFIG=1", "LANG=C.UTF-8", "").joinToString("\n"),
+            ".env" to listOf("API_SERVER_ENABLED=true", "API_SERVER_HOST=127.0.0.1", "API_SERVER_PORT=$PORT", "API_SERVER_KEY=$serverKey", "NEXUS_PUERTO=$nexusPort", "NEXUS_TOKEN=$token", "NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost", "UV_NO_CONFIG=1", "LANG=C.UTF-8", "").joinToString("\n"),
             "plugins/nexus-guard/plugin.yaml" to read("guard/plugin.yaml"), "plugins/nexus-guard/__init__.py" to read("guard/guardian.py"),
             "SOUL.md" to SOUL,
         )

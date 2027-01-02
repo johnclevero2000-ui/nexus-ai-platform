@@ -58,7 +58,7 @@ class Gate(private val mode: Autonomy, private val permits: Map<ToolGroup, Permi
     private fun flat(e: JsonElement): List<String> = when (e) { is JsonObject -> e.values.flatMap(::flat); is JsonArray -> e.flatMap(::flat); else -> listOfNotNull(e.text()) }
 
     companion object {
-        private val OWN = Regex("(?:\\.hermes|/opt/hermes|\\\$HERMES_HOME|\\\$\\{HERMES_HOME)[^\\s'\"]*/?(?:config\\.yaml|\\.env|plugins|auth|hooks|nexus|tools|installs)|nexus-guard|nexus-core|approvals\\.|hermes\\s+(?:config|plugins|mcp|gateway|auth|update|pm)\\b|HERMES_YOLO|NEXUS_(?:TOKEN|PUERTO)|API_SERVER_KEY|/proc/\\S*environ", RegexOption.IGNORE_CASE)
+        private val OWN = Regex("(?:\\.hermes|/opt/nexus-hermes|\\\$HERMES_HOME|\\\$\\{HERMES_HOME)[^\\s'\"]*/?(?:config\\.yaml|\\.env|plugins|auth|hooks|nexus|tools|installs)|nexus-guard|nexus-core|approvals\\.|hermes\\s+(?:config|plugins|mcp|gateway|auth|update|pm)\\b|HERMES_YOLO|NEXUS_(?:TOKEN|PUERTO)|API_SERVER_KEY|/proc/\\S*environ", RegexOption.IGNORE_CASE)
         private val SECRETS = Regex("(^|[/\\s'\"=])(\\.ssh|\\.gnupg|\\.netrc|\\.git-credentials|\\.aws|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|\\.termux)([/\\s'\"]|$)|\\.(?:jks|keystore|p12|pem)\\b", RegexOption.IGNORE_CASE)
         private val DANGERS = listOf(
             Regex("\\b(rm|rmdir|shred|unlink|truncate|wipefs|mkfs\\S*|dd)\\b|find\\b[^|;&]*-delete|\\bxargs\\s+(?:\\S+\\s+)*rm\\b") to "borra archivos",
