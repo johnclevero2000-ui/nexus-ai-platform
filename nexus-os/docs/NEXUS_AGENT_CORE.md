@@ -129,13 +129,23 @@ La aplicación no lleva dentro código de Hermes: se descarga al instalar. No se
 
 ## Pruebas
 
-PRUEBAS_RESULTADO
+Versión 0.9.158, el 2 de enero de 2027:
+
+| Prueba | Resultado |
+|---|---|
+| Código, con el Hermes auténtico en una parte | 219 de 219 |
+| Android 14, 15, 16 y 17 emulados | 153 pruebas en cada uno, sin fallos. En Android 17 dos no se hicieron porque GitHub agotó su cuota |
+| Siete de ellas, con Hermes de verdad | Instalar, encender, crear y ejecutar un programa, pedir y negar permisos, usar el teléfono, límite de gasto, parar, memoria, habilidades, horario, especialistas, terminal, herramientas propias, despertar apagado y recuperar conversaciones |
+| `motor.sh` en Termux ARM64 (servidor, no un teléfono) | Instala, enciende, terminal, herramientas y apagado correctos |
+| Actualizar desde 0.9.144 y 0.8.99 | Conserva los datos y la firma |
+
 
 El modelo de IA de las pruebas es simulado: no se gastó saldo. El motor, Termux y Debian son los auténticos.
 
 ## Pendiente
 
 - Probar en un Samsung real, con un modelo real y tu clave.
+- Android puede cerrar Termux si consume mucho en segundo plano, y en Samsung es frecuente. Quita a Termux y a NEXUS de las aplicaciones en suspensión.
 - Servidores SSH: no hay conexión integrada. GitHub Actions se usa desde Code.
 - Varios especialistas a la vez en la misma tarea: Hermes puede repartir trabajo entre ayudantes si activas «Agentes ayudantes», pero no se probó con un modelo real.
 - Android 15 limita a unas 6 horas al día los servicios de este tipo. Al llegar, el motor se apaga bien y las tareas programadas esperan.

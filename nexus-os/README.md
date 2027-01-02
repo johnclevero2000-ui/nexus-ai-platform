@@ -13,6 +13,7 @@ prueba y publica programas desde el teléfono.
 - **NEXUS AGENTS:** [manual, seguridad, pruebas y pendientes](docs/NEXUS_AGENTS.md)
 - **NEXUS Studio:** [páginas y bots desde el teléfono](docs/NEXUS_STUDIO.md)
 - **NEXUS CODE:** [manual](docs/MANUAL_NEXUS_CODE.md), [seguridad](docs/SEGURIDAD_CODE.md), [consumo](docs/CONSUMO_CODE.md), [pruebas](docs/PRUEBAS_CODE.md), [arquitectura](docs/ARQUITECTURA_CODE.md) y [estado](docs/ROADMAP_CODE.md)
+- **NEXUS AGENT CORE:** [el motor Hermes Agent: instalar, usar, seguridad, consumo y límites](docs/NEXUS_AGENT_CORE.md)
 - **Cómo está hecho:** [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
 - **Qué funciona y qué falta:** [ROADMAP.md](ROADMAP.md) y [docs/ERRORES_Y_PENDIENTES.md](docs/ERRORES_Y_PENDIENTES.md)
 
