@@ -27,7 +27,8 @@ object HermesSetup {
     const val PORT = 8_742
 
     val script: String by lazy { read("motor.sh") }
-    private fun read(name: String) = HermesSetup::class.java.getResourceAsStream("/nexus-hermes/$name")!!.bufferedReader().use { it.readText() }
+    /** Android no empaqueta nombres que empiecen por «_»: por eso aquí se llama guardian.py y se escribe como __init__.py. */
+    private fun read(name: String) = (HermesSetup::class.java.getResourceAsStream("/nexus-hermes/$name") ?: error("Falta $name en la aplicación")).bufferedReader().use { it.readText() }
 
     /** Archivos que NEXUS escribe antes de cada arranque, por su ruta dentro de la carpeta del motor. Se reescriben siempre: si algo los cambió, no dura. */
     fun files(c: CoreChoices, nexusPort: Int, token: String, serverKey: String, context: Int): Map<String, String> {
@@ -35,7 +36,7 @@ object HermesSetup {
         return mapOf(
             "config.yaml" to config(c, nexusPort, token, context),
             ".env" to listOf("HERMES_HOME=/root/.hermes", "API_SERVER_ENABLED=true", "API_SERVER_HOST=127.0.0.1", "API_SERVER_PORT=$PORT", "API_SERVER_KEY=$serverKey", "NEXUS_PUERTO=$nexusPort", "NEXUS_TOKEN=$token", "NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost", "UV_NO_CONFIG=1", "LANG=C.UTF-8", "").joinToString("\n"),
-            "plugins/nexus-guard/plugin.yaml" to read("guard/plugin.yaml"), "plugins/nexus-guard/__init__.py" to read("guard/__init__.py"),
+            "plugins/nexus-guard/plugin.yaml" to read("guard/plugin.yaml"), "plugins/nexus-guard/__init__.py" to read("guard/guardian.py"),
             "SOUL.md" to SOUL,
         )
     }

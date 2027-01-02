@@ -20,7 +20,7 @@ class CoreBox(private val termux: Termux) {
     suspend fun start() = engine("iniciar", 60_000)
     suspend fun stop() { engine("parar", 60_000) }
     suspend fun uninstall() { place(); engine("quitar", 10 * 60_000L) }
-    suspend fun engineLog(): String = sh("tail -c 6000 \"$D/motor.log\" 2>/dev/null; echo; tail -n 15 \"$D/hermes/logs/errors.log\" 2>/dev/null")
+    suspend fun engineLog(): String = sh("tail -c 6000 \"$D/motor.log\" 2>/dev/null; echo; tail -n 15 \"$D/hermes/logs/errors.log\" 2>/dev/null; true")
 
     private suspend fun place() { sh("mkdir -p \"$D\" && cat > \"$D/motor.sh.nuevo\" && mv \"$D/motor.sh.nuevo\" \"$D/motor.sh\"", stdin = HermesSetup.script) }
     private suspend fun engine(action: String, timeout: Long = 60_000): String { val r = termux.raw("bash", listOf(HOME_SCRIPT, action, HermesSetup.COMMIT, HermesSetup.VERSION), "~", timeout = timeout); if (r.exitCode == null) throw CoreException(r.output)
