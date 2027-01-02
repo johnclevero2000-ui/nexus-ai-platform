@@ -83,7 +83,9 @@ private enum class CoreTab(val label: String) { TASK("Tarea"), AGENTS("Agentes")
 
 /** Una operación a la vez, con su aviso. */
 internal class CoreUi(val graph: AppGraph, val scope: CoroutineScope) { var busy by mutableStateOf(""); var message by mutableStateOf<String?>(null); var bad by mutableStateOf(false)
-    fun work(what: String, f: suspend () -> Unit) { if (busy.isNotEmpty()) return; busy = what; message = null; bad = false; scope.launch { try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { message = e.message ?: "No se pudo"; bad = true } finally { busy = "" } } }
+    private var next = 0
+    /** Si está con otra cosa, espera su turno. De varios toques seguidos solo cuenta el último. */
+    fun work(what: String, f: suspend () -> Unit) { val me = ++next; scope.launch { while (busy.isNotEmpty()) { kotlinx.coroutines.delay(60); if (me != next) return@launch }; busy = what; message = null; bad = false; try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { message = e.message ?: "No se pudo"; bad = true } finally { busy = "" } } }
     fun say(t: String) { message = t; bad = false } }
 
 @Composable
@@ -253,13 +255,14 @@ private fun JobsPane(ui: CoreUi) { val core = ui.graph.core; val live by core.li
             item { NexusCard { OutlinedTextField(what, { what = it.take(1_000) }, Modifier.fillMaxWidth(), label = { Text("Qué hacer") }, minLines = 2); FlowTimes(time) { time = it }; OutlinedTextField(time, { time = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Cuándo (every 2h, o formato cron)") }, singleLine = true)
                 Button({ ui.work("Programando…") { core.client.addJob(what.lines().first().take(50), what, time.trim()); what = ""; jobs = core.client.jobs(); core.plan(); ui.say("Programada") } }, enabled = what.isNotBlank() && time.isNotBlank()) { Text("Programar") } } }
             if (jobs?.isEmpty() == true) item { Hint("No hay tareas programadas.") }
-            items(jobs.orEmpty(), key = { it.id }) { j -> NexusCard { Text(j.name.ifBlank { j.prompt.take(50) }, fontWeight = FontWeight.Bold); Hint(j.schedule + (if (j.enabled) j.next?.let { " · próxima: ${it.take(16).replace('T', ' ')}" }.orEmpty() else " · en pausa") + (j.last?.let { " · última: $it" } ?: ""))
+            items(jobs.orEmpty(), key = { it.id }) { j -> NexusCard { Text(j.name.ifBlank { j.prompt.take(50) }, fontWeight = FontWeight.Bold); Hint(everyEs(j.schedule) + (if (j.enabled) j.next?.let { " · próxima: ${it.take(16).replace('T', ' ')}" }.orEmpty() else " · en pausa") + (j.last?.let { " · última: $it" } ?: ""))
                 Wrap { OutlinedButton({ ui.work("…") { core.client.jobAction(j.id, if (j.enabled) "pause" else "resume"); jobs = core.client.jobs(); core.plan() } }) { Text(if (j.enabled) "Pausar" else "Reanudar") }; OutlinedButton({ ui.work("Lanzando…") { core.client.jobAction(j.id, "run"); ui.say("Se hará en el próximo minuto") } }) { Text("Hacer ahora") }; OutlinedButton({ ui.work("Leyendo…") { val f = core.box.list("hermes/cron/output/${j.id}", 2).maxByOrNull { it.path } ?: throw com.nexus.os.hermes.CoreException("Todavía no hay resultados"); result = j.name to com.nexus.os.core.safety.Redactor.redact(core.box.text("hermes/cron/output/${j.id}/${f.path}")) } }) { Text("Último resultado") }; OutlinedButton({ kill = j }) { Text("Borrar") } } } }
         }
     }
     result?.let { (n, t) -> ReadDialog(n, t) { result = null } }
     kill?.let { j -> ConfirmDialog("Borrar tarea", "«${j.name}» dejará de repetirse.", "Borrar", { kill = null }) { ui.work("Borrando…") { core.client.deleteJob(j.id); jobs = core.client.jobs(); core.plan() } } }
 }
+private fun everyEs(s: String) = Regex("every (\\d+)m").matchEntire(s)?.let { val m = it.groupValues[1].toInt(); if (m % 1_440 == 0) (m / 1_440).let { d -> if (d == 1) "cada día" else "cada $d días" } else if (m % 60 == 0) (m / 60).let { h -> if (h == 1) "cada hora" else "cada $h horas" } else "cada $m minutos" } ?: s
 @Composable private fun FlowTimes(now: String, pick: (String) -> Unit) = Wrap { TIMES.forEach { (l, v) -> FilterChip(now == v, { pick(v) }, { Text(l) }) } }
 
 // --- Ajustes ---

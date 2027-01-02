@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import com.nexus.os.Channels
 import com.nexus.os.KeepAlive
@@ -20,18 +19,19 @@ class ResearchService : Service() {
 
     override fun onDestroy() { alive.ended(this); super.onDestroy() }
 
+    /** Android 15 corta estos servicios tras unas horas. El trabajo sigue si NEXUS está abierto. */
+    override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val state = graph.research.state.value
         if (intent?.action == CANCEL) { graph.research.cancel(); stopSelfResult(startId); return START_NOT_STICKY }
         val cancel = PendingIntent.getService(this, 3, Intent(this, ResearchService::class.java).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 4, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        startForeground(
-            31,
+        alive.show(
+            this, startId, 31,
             Notification.Builder(this, Channels.SESSION).setSmallIcon(R.drawable.ic_logo).setContentTitle("NEXUS está investigando").setContentText(state.topic.clip(80))
                 .setOngoing(true).setContentIntent(open).addAction(Notification.Action.Builder(null, "Cancelar", cancel).build()).build(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
-        alive.shown(this, startId)
         return START_NOT_STICKY
     }
 

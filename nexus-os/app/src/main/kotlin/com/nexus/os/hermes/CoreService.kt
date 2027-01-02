@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import com.nexus.os.Channels
 import com.nexus.os.KeepAlive
@@ -21,7 +20,7 @@ class CoreService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { graph.core.halt(); stopSelfResult(startId); return START_NOT_STICKY }
-        startForeground(ID, note(this, graph.core.live.value.headline(), true), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); alive.shown(this, startId); return START_NOT_STICKY
+        alive.show(this, startId, ID, note(this, graph.core.live.value.headline(), true)); return START_NOT_STICKY
     }
 
     /** Desde Android 15 este tipo de servicio solo puede durar unas horas al día. Se apaga bien, sin que Android cierre la aplicación. */

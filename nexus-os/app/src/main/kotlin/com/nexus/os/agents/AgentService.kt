@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import com.nexus.os.Channels
 import com.nexus.os.KeepAlive
@@ -19,15 +18,17 @@ class AgentService : Service() {
 
     override fun onDestroy() { alive.ended(this); super.onDestroy() }
 
+    /** Android 15 corta estos servicios tras unas horas. El trabajo sigue si NEXUS está abierto. */
+    override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val engine = graph.agents
         if (intent?.action == STOP) { engine.stop(); stopSelfResult(startId); return START_NOT_STICKY }
         val s = engine.live.value
         val stop = PendingIntent.getService(this, 15, Intent(this, AgentService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 16, Intent(this, MainActivity::class.java).putExtra(MainActivity.AGENTS, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        startForeground(42, Notification.Builder(this, Channels.SESSION).setSmallIcon(R.drawable.ic_logo).setContentTitle("NEXUS AGENTS").setContentText(s.status.label).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Detener", stop).build()).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        alive.shown(this, startId)
+        alive.show(this, startId, 42, Notification.Builder(this, Channels.SESSION).setSmallIcon(R.drawable.ic_logo).setContentTitle("NEXUS AGENTS").setContentText(s.status.label).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Detener", stop).build()).build())
         return START_NOT_STICKY
     }
 

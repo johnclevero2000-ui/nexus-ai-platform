@@ -75,6 +75,7 @@
 
 ## Límites conocidos
 
+- **Agent Core:** necesita Termux de F-Droid, cerca de 1 GB y unos 300 a 600 MB de memoria encendido. `proot` separa, pero no es una caja fuerte. Detalle en [NEXUS_AGENT_CORE.md](NEXUS_AGENT_CORE.md).
 - **Puntuaciones de modelos:** son las que publica OpenUncensored y cambian. NEXUS no mide la calidad por su cuenta.
 - **Carpeta autorizada que no responde:** a veces Android tarda un instante en contestar y NEXUS creía que no había permiso. Desde la 0.9.144 espera y, si sigue igual, lo dice con ese nombre.
 - **Tareas en páginas web:** NEXUS repite como mucho tres veces el mismo toque si no aparece lo esperado. Ante una contraseña, un código o una tarjeta se para, no lee ni envía esa pantalla, y sigue cuando tocas SEGUIR. Los «no soy un robot» los resuelves tú.

@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import com.nexus.os.Channels
 import com.nexus.os.KeepAlive
@@ -20,15 +19,17 @@ class CodeService : Service() {
 
     override fun onDestroy() { alive.ended(this); super.onDestroy() }
 
+    /** Android 15 corta estos servicios tras unas horas. El trabajo sigue si NEXUS está abierto. */
+    override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val engine = graph.code
         if (intent?.action == CANCEL) { engine.cancel(); stopSelfResult(startId); return START_NOT_STICKY }
         val s = engine.live.value
         val cancel = PendingIntent.getService(this, 13, Intent(this, CodeService::class.java).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 14, Intent(this, MainActivity::class.java).putExtra(MainActivity.CODE, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        startForeground(41, Notification.Builder(this, Channels.SESSION).setSmallIcon(R.drawable.ic_logo).setContentTitle("NEXUS CODE: ${s.status.label.lowercase()}").setContentText(s.goal.clip(80)).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Cancelar", cancel).build()).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        alive.shown(this, startId)
+        alive.show(this, startId, 41, Notification.Builder(this, Channels.SESSION).setSmallIcon(R.drawable.ic_logo).setContentTitle("NEXUS CODE: ${s.status.label.lowercase()}").setContentText(s.goal.clip(80)).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Cancelar", cancel).build()).build())
         return START_NOT_STICKY
     }
 

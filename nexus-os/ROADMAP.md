@@ -5,6 +5,10 @@ Estado al 2 de enero de 2027: versión 0.9.144, «de prueba». Corrige las tarea
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
 
+## NEXUS AGENT CORE
+
+El motor original Hermes Agent 1.1.3 dentro de Termux, con permisos, presupuesto, memoria, habilidades, especialistas, terminal y herramientas propias. Estado, pruebas y límites en [docs/NEXUS_AGENT_CORE.md](docs/NEXUS_AGENT_CORE.md). 🟡 Falta probarlo en un Samsung real con un modelo real.
+
 ## Diseño rojo y negro
 
 Hecho y probado en Android 14, 15 y 16 emulados; falta verlo en un Samsung real. Detalle en [docs/DISENO_ROJO.md](docs/DISENO_ROJO.md).
