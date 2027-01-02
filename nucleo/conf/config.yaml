@@ -1,0 +1,66 @@
+_config_version: 69
+# Lo escribe NEXUS en cada arranque. Cámbialo desde la aplicación: aquí no dura.
+model:
+  default: nexus-principal
+  provider: custom
+  base_url: "http://127.0.0.1:45363/v1"
+  api_key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  context_length: 131072
+agent:
+  max_turns: 20
+  reasoning_effort: none
+approvals:
+  mode: manual
+  timeout: 300
+  cron_mode: deny
+  single_query_mode: deny
+  unattended_mode: deny
+plugins:
+  enabled: [nexus-guard]
+  auto_apply: false
+mcp_servers:
+  nexus:
+    url: "http://127.0.0.1:45363/mcp"
+    headers: {Authorization: "Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+    timeout: 600
+platform_toolsets:
+  api_server: [terminal, file, memory, session_search, skills]
+  cron: [terminal, file, memory, session_search, skills]
+tools:
+  tool_search: {enabled: false}
+auxiliary:
+  compression: {provider: custom, model: nexus-auxiliar, base_url: "http://127.0.0.1:45363/v1", api_key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", reasoning_effort: none}
+  title_generation: {provider: custom, model: nexus-auxiliar, base_url: "http://127.0.0.1:45363/v1", api_key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", reasoning_effort: none, enabled: true, model_upgrade_enabled: false}
+  background_review: {provider: custom, model: nexus-auxiliar, base_url: "http://127.0.0.1:45363/v1", api_key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", reasoning_effort: none, enabled: true}
+  curator: {provider: custom, model: nexus-auxiliar, base_url: "http://127.0.0.1:45363/v1", api_key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", reasoning_effort: none}
+  session_search: {provider: custom, model: nexus-auxiliar, base_url: "http://127.0.0.1:45363/v1", api_key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", reasoning_effort: none, max_concurrency: 1}
+compression:
+  enabled: true
+  threshold_tokens: 24000
+  prepare_ahead: false
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+  nudge_interval: 10
+skills:
+  creation_nudge_interval: 15
+  guard_agent_created: true
+  disabled: []
+curator: {enabled: false}
+delegation:
+  model: nexus-auxiliar
+  provider: custom
+  base_url: "http://127.0.0.1:45363/v1"
+  api_key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  max_iterations: 12
+  max_concurrent_children: 2
+  max_spawn_depth: 1
+  subagent_auto_approve: false
+terminal:
+  backend: local
+  cwd: /root/trabajo
+  timeout: 180
+max_concurrent_sessions: 2
+telemetry:
+  shared_metrics: {enabled: false, send: false}
+updates: {check: false}

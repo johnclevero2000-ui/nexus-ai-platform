@@ -1,0 +1,3 @@
+name: nexus-guard
+version: 1.0.0
+description: Pregunta a NEXUS antes de usar cada herramienta
