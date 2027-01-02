@@ -96,6 +96,12 @@ class CoreDeviceTest {
         val direct = post("/mcp", """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"phone_order","arguments":{"order":"enciende la linterna"}}}"""); assertTrue(direct, "no autorizó" in direct); assertTrue("401" in post("/gate", "{}", "otra".repeat(10)))
         graph.coreSettings.update { it.copy(dailyUsd = 0.0000001) }; val poor = ask("hola"); assertFalse("$poor", poor.answer.contains("soy el motor")); log("SIN SALDO: $poor"); graph.coreSettings.update { it.copy(dailyUsd = 1.0) }
         core.send("ESPERA"); until("esperando", 200) { it.turns.last().steps.isNotEmpty() }; val t = System.currentTimeMillis(); core.halt(); until("parar", 10) { !it.busy }; assertEquals("cancelled", core.live.value.turns.last().state); log("Parado en ${System.currentTimeMillis() - t} ms"); val after = ask("hola", 120); assertTrue("$after", "soy el motor" in after.answer) }
+    companion object {
+        /** Las demás pruebas cuentan consultas y gasto: el motor se queda apagado y sin dejar rastro. */
+        @org.junit.AfterClass @JvmStatic fun bye() { val g = InstrumentationRegistry.getInstrumentation().targetContext.graph; if (!g.termux.installed()) return
+            runBlocking { runCatching { if (g.core.client.version() != null) g.core.client.jobs().forEach { g.core.client.deleteJob(it.id) } }; g.coreSettings.wakeAt = 0; com.nexus.os.hermes.CoreAlarm.set(InstrumentationRegistry.getInstrumentation().targetContext, 0); runCatching { withTimeout(90_000) { g.core.turnOff().join() } } }
+            TestApp.provider.chats.clear(); g.database.openHelper.writableDatabase.execSQL("DELETE FROM usage WHERE role = 'NUCLEO'"); Log.i("NEXUS-TEST", "NUCLEO final: ${g.core.live.value.phase}") }
+    }
     private fun post(path: String, body: String, token: String = graph.secrets.extra("nucleo_nexus")!!): String { val c = (java.net.URL("http://127.0.0.1:${graph.coreSettings.port}$path").openConnection() as java.net.HttpURLConnection).apply { requestMethod = "POST"; doOutput = true; setRequestProperty("Authorization", "Bearer $token"); outputStream.use { it.write(body.toByteArray()) } }; return "${c.responseCode} " + (if (c.responseCode < 400) c.inputStream else c.errorStream).bufferedReader().readText() }
 
     @Test fun n4_recuerdaAprendeYProgramaEnPantalla() { on(); core.newConversation(); runBlocking { core.box.write("hermes/memories/USER.md", "") }

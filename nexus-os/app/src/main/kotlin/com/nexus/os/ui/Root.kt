@@ -158,9 +158,9 @@ fun NexusRoot(graph: AppGraph) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 24.dp)) {
             Text("Más secciones", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Hidden.forEach { t -> NavRow(t.icon, t.label, t.detail) { more = false; open(t.name) } }
-            NavRow(Icons.Rounded.Hub, "Agent Core", "Agente autónomo con Hermes: programa, recuerda y aprende") { more = false; open(Page.CORE.name) }
             if (agents.enabled) NavRow(Icons.Rounded.Groups, "Agentes", "42 especialistas, solos o en equipo") { more = false; open(Page.AGENTS.name) }
             else Hint("  Agentes está desactivado. Se activa en Ajustes.")
+            NavRow(Icons.Rounded.Hub, "Agent Core", "Agente autónomo con Hermes: programa, recuerda y aprende") { more = false; open(Page.CORE.name) }
         }
     }
 }

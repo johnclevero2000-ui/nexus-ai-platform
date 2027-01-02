@@ -74,7 +74,7 @@ class LookDeviceTest {
     private fun launch() { shell("am start -W -n com.nexus.os/.MainActivity"); Thread.sleep(700) }
     /** Siempre hay una barra con los cinco destinos: se vuelve a ella desde cualquier sitio. */
     private fun home() { for (i in 1..4) { launch(); if (seen(By.text("Inicio").pkg("com.nexus.os"), 4_000) != null) break; device.pressHome(); Thread.sleep(1_500) }; press("Inicio"); Thread.sleep(400) }
-    private fun more(text: String) { press("Más"); Thread.sleep(500); press(text); Thread.sleep(600) }
+    private fun more(text: String) { press("Más"); Thread.sleep(700); val w = device.displayWidth; val h = device.displayHeight; for (i in 1..4) { if (look(By.text(text))?.let { it.visibleBounds.bottom < h - 20 } == true) break; device.swipe(w / 2, h * 85 / 100, w / 2, h * 55 / 100, 30); Thread.sleep(500) }; press(text); Thread.sleep(600) }
     private fun wave(): NexusWaveView? { var found: NexusWaveView? = null
         instrumentation.runOnMainSync { fun walk(v: View) { if (v is NexusWaveView && v.isShown) found = v; if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }; ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).forEach { walk(it.window.decorView) } }; return found }
     private fun waves(): Int { var n = 0; instrumentation.runOnMainSync { fun walk(v: View) { if (v is NexusWaveView && v.isShown) n++; if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }; ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).forEach { walk(it.window.decorView) } }; return n }
