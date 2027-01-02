@@ -222,6 +222,17 @@ class AgentController(
             allowed
         }
 
+        /** Mientras la persona entra no se lee ni se captura nada. Cinco minutos sin respuesta cuentan como «no». */
+        override suspend fun takeOver(reason: String): Boolean = withContext(Dispatchers.Main) {
+            val answer = CompletableDeferred<Boolean>()
+            log.add(EventLog.AGENT, "En pausa: $reason")
+            service.overlay.choose("Te toca a ti", "Me detuve porque $reason. Hazlo tú: no miro mientras tanto. Cuando termines, toca SEGUIR.", listOf("SEGUIR" to { answer.complete(true); Unit }))
+            val go = withTimeoutOrNull(300_000) { answer.await() } ?: false
+            log.add(EventLog.AGENT, if (go) "Sigue después del paso privado" else "Nadie respondió: termina")
+            service.overlay.working(_state.value)
+            go
+        }
+
         override fun onStep(number: Int, description: String) {
             _state.update { it.copy(steps = it.steps + description) }
             log.add(EventLog.AGENT, "Paso $number: $description")

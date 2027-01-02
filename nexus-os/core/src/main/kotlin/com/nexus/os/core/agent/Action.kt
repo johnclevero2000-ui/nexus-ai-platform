@@ -48,7 +48,7 @@ object ActionParser {
         val read = runCatching { json.parseToJsonElement(raw.substring(start, end + 1)) as JsonObject }.getOrNull()
             // Varias respuestas seguidas: vale la primera. Después se vuelve a mirar la pantalla y se pide otra.
             ?: Protocol.loose(raw)?.takeIf { "action" in it } ?: throw InvalidPlan("la acción no es JSON válido")
-        val o = plain(read)
+        val o = named(plain(read))
 
         fun str(key: String) = o[key].text()?.trim().orEmpty()
         fun need(key: String) = str(key).ifEmpty { throw InvalidPlan("falta «$key»") }
@@ -60,7 +60,7 @@ object ActionParser {
             "scroll" -> AgentAction.Scroll(str("direction") != "up")
             "open_app" -> AgentAction.OpenApp(need("text"))
             "search" -> AgentAction.WebSearch(need("text"))
-            "open_url" -> AgentAction.OpenUrl(need("text"))
+            "open_url" -> AgentAction.OpenUrl(WebAddress.of(need("text")))
             "back" -> AgentAction.Back
             "home" -> AgentAction.Home
             "wait" -> AgentAction.Wait
@@ -77,6 +77,15 @@ object ActionParser {
             plan = (o["plan"] as? JsonArray).orEmpty().mapNotNull { it.text()?.trim()?.clip(80)?.takeIf(String::isNotEmpty) }.take(8),
             stage = o["stage"].number()?.toInt()?.coerceIn(0, 8) ?: 0,
         )
+    }
+
+    /** El dato en un campo con otro nombre: {"action":"open_url","url":"…"}. Solo si «text» no dice nada. */
+    private val OTHER = mapOf("open_url" to listOf("url", "link", "address"), "open_app" to listOf("app", "name", "package"), "search" to listOf("query", "q"), "type" to listOf("value", "input"), "done" to listOf("message", "result", "answer"), "ask" to listOf("question", "message"))
+    private fun named(o: JsonObject): JsonObject {
+        val other = OTHER[o["action"].text()?.trim()?.lowercase()] ?: return o
+        if (!o["text"].text().isNullOrBlank()) return o
+        val said = other.firstNotNullOfOrNull { k -> o[k].text()?.takeIf { it.isNotBlank() } } ?: return o
+        return JsonObject(o + ("text" to JsonPrimitive(said)))
     }
 
     private val CALL = Regex("""^([a-z_]+)\s*(?:\((.*)\)|[: ]\s*(.+))$""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))

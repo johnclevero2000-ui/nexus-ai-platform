@@ -214,7 +214,8 @@ class OverlayPanel(private val service: NexusAccessibilityService, private val g
             body(text)
             row(button("Abrir NEXUS") { idle(); launch(MainActivity::class.java) }, button("Cerrar") { idle() })
         }
-        if (result !is AgentResult.NeedsUser) background = graph.scope.launch(Dispatchers.Main) { delay(7_000); if (mode == Mode.RESULT) { background = null; idle() } }
+        // Dentro de NEXUS el resultado ya queda en la conversación o en el historial: el aviso no debe quedarse tapando.
+        if (result !is AgentResult.NeedsUser || graph.visible.isShown.value) background = graph.scope.launch(Dispatchers.Main) { delay(7_000); if (mode == Mode.RESULT) { background = null; idle() } }
     }
 
     /** NEXUS acaba de ponerse delante: el resultado ya se ve dentro, y su aviso taparía los botones de arriba. */

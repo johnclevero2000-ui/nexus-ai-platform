@@ -101,12 +101,16 @@ class ActionPolicy(private val detector: SensitiveDetector, private val ownPacka
     }
 
     private fun judgeUrl(url: String, task: String): Verdict {
-        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return Verdict.Block("la dirección no es válida")
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return Verdict.Block("la dirección no es válida", mistake = true)
         val host = uri.host?.lowercase()?.removePrefix("www.")
+        val named = host != null && task.fold().contains(host.substringBeforeLast('.').substringAfterLast('.'))
         return when {
+            // Un nombre suelto es un descuido del modelo: puede corregirlo.
+            uri.scheme == null -> Verdict.Block("la dirección está incompleta: escríbela entera, con https://", mistake = true)
             uri.scheme?.lowercase() !in setOf("http", "https") || host == null || uri.userInfo != null -> Verdict.Block("la dirección no es una página web")
             Redactor.hasSecret(url) -> Verdict.Block("la dirección contiene un dato sensible")
-            uri.scheme.equals("https", true) && task.fold().contains(host.substringBeforeLast('.').substringAfterLast('.')) && uri.query == null -> Verdict.Allow
+            uri.scheme.equals("https", true) && named && (uri.query == null || task.contains(url.trim())) -> Verdict.Allow
+            named && uri.query == null -> Verdict.Confirm("abriría $host sin conexión segura")
             else -> Verdict.Confirm("abriría $host, que no mencionaste")
         }
     }

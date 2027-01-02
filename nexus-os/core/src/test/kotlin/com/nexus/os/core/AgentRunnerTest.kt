@@ -113,6 +113,39 @@ class AgentRunnerTest {
         assertEquals(4, phone.done.size)
     }
 
+    /** Una página con un contador cambia siempre: antes eso hacía creer que pulsar servía, y pulsaba hasta agotar los pasos. */
+    @Test fun noInsisteEnUnaPaginaQueCambiaSola() {
+        var n = 0
+        val phone = object : AgentEnvironment {
+            var taps = 0
+            override suspend fun observe() = screen(node(1, "Entrar"), node(2, "Quedan ${++n} s", click = false), pkg = "com.android.chrome")
+            override suspend fun perform(action: AgentAction, on: ScreenSnapshot): String? { taps++; return null }
+        }
+        val d = SensitiveDetector()
+        val r = runBlocking { AgentRunner(phone, script(act("tap", 1, expect = "Mi cuenta")), ActionPolicy(d, "x"), d, Boss(true), maxSteps = 15, settleMillis = 0).run("t") }
+        assertTrue("$r", r is AgentResult.Stopped); assertEquals(3, phone.taps)
+    }
+
+    /** Ante una contraseña espera a la persona y sigue después, sin enseñar esa pantalla al modelo. Una app protegida no continúa nunca. */
+    @Test fun esperaAQueLaPersonaInicieSesion() {
+        val login = screen(node(1, "Entrar"), node(2, "", edit = true, pass = true), pkg = "com.android.chrome", label = "Chrome")
+        val inside = screen(node(1, "Mi cuenta", click = false), node(2, "Créditos: 42", click = false), pkg = "com.android.chrome", label = "Chrome")
+        val phone = Phone(login); val shown = mutableListOf<String>(); var times = 0
+        fun boss(go: Boolean) = object : Supervisor {
+            override suspend fun confirm(description: String, reason: String) = true
+            override fun onStep(number: Int, description: String) = Unit
+            override suspend fun takeOver(reason: String): Boolean { times++; if (times == 2) phone.current = inside; return go }
+        }
+        val d = SensitiveDetector()
+        val p = Planner { _, s, _ -> shown += s.nodes.joinToString { it.label }; act("done", text = "Tienes 42", expect = "Créditos: 42") }
+        assertEquals(AgentResult.Completed("Tienes 42", true), runBlocking { AgentRunner(phone, p, ActionPolicy(d, "x"), d, boss(true), settleMillis = 0).run("t") })
+        assertEquals(2, times); assertEquals(listOf("Mi cuenta, Créditos: 42"), shown)
+        phone.current = login; times = 5; assertTrue(runBlocking { AgentRunner(phone, p, ActionPolicy(d, "x"), d, boss(false), settleMillis = 0).run("t") } is AgentResult.NeedsUser); assertEquals(6, times)
+        times = 9; assertTrue(runBlocking { AgentRunner(phone, p, ActionPolicy(d, "x"), d, boss(true), settleMillis = 0).run("t") } is AgentResult.NeedsUser); assertEquals("tres veces como mucho", 12, times)
+        phone.current = screen(node(1, "Yape"), pkg = "com.bcp.innovacxion.yapeapp", label = "Yape"); times = 20
+        assertTrue(runBlocking { AgentRunner(phone, p, ActionPolicy(d, "x"), d, boss(true), settleMillis = 0).run("t") } is AgentResult.NeedsUser); assertEquals("una app protegida ni pregunta", 20, times); assertEquals(1, shown.size)
+    }
+
     @Test fun cancelarCortaDeInmediato() = runBlocking {
         val phone = Phone(home); val reached = CompletableDeferred<Unit>()
         val d = SensitiveDetector()

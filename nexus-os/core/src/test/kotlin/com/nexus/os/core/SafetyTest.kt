@@ -107,6 +107,24 @@ class SafetyTest {
     }
 
     /** El fallo del 1 de enero de 2027 en un teléfono real: el modelo escribió la acción con paréntesis. */
+    @Test fun laDireccionSinHttpsSeEntiende() {
+        fun j(a: AgentAction, task: String = "tarea") = ActionPolicy(detector, "com.nexus.os").judge(a, screen(node(1, "x")), task)
+        fun url(t: String) = (ActionParser.parse("""{"action":"open_url","text":"$t"}""").action as AgentAction.OpenUrl).url
+        for ((a, b) in listOf("nexusdatax.com" to "https://nexusdatax.com", "www.ejemplo.com.pe/a?b=1" to "https://www.ejemplo.com.pe/a?b=1", "//ejemplo.com" to "https://ejemplo.com", "<ejemplo.com>." to "https://ejemplo.com", "http://ejemplo.com" to "http://ejemplo.com")) assertEquals(b, url(a))
+        for (u in listOf("javascript:alert(1)", "file:///sdcard/x", "intent://x", "a:b@c.com", "ejemplo.com@malo.com")) { assertEquals(u, url(u)); assertTrue(u, j(AgentAction.OpenUrl(url(u))) is Verdict.Block) }
+        assertEquals(Verdict.Allow, j(AgentAction.OpenUrl(url("nexusdatax.com")), task = "entra a nexusdatax.com y mira mis créditos"))
+        assertTrue(j(AgentAction.OpenUrl(url("otra.com")), task = "entra a nexusdatax.com") is Verdict.Confirm)
+        assertTrue("un nombre suelto se puede corregir", (j(AgentAction.OpenUrl("nexusdatax")) as Verdict.Block).mistake); assertFalse((j(AgentAction.OpenUrl("javascript:alert(1)")) as Verdict.Block).mistake)
+        assertEquals(AgentAction.OpenUrl("https://ejemplo.com"), ActionParser.parse("""{"action":"open_url","url":"ejemplo.com","text":""}""").action)
+        assertEquals(AgentAction.WebSearch("clima"), ActionParser.parse("""{"action":"search","query":"clima"}""").action)
+    }
+
+    /** Con mucho texto en la página, los botones siguen llegando al modelo. */
+    @Test fun losBotonesNoSePierdenEntreElTexto() {
+        val s = screen(*(1..60).map { node(it, "Párrafo $it " + "texto largo ".repeat(12), click = false) }.toTypedArray(), node(61, "Iniciar sesión"))
+        val out = ScreenSerializer.serialize(s, 3_200); assertTrue(out, "[61] boton \"Iniciar sesión\"" in out); assertTrue("Párrafo 1 " in out); assertTrue(out.length < 3_400)
+    }
+
     @Test fun laAccionConParentesisSeEntiende() {
         fun act(s: String) = ActionParser.parse(s).action
         for (s in listOf("{\"action\":\"tap(13)\"}", "{\"action\":\"tap(13)\",\"id\":0,\"text\":\"\"}", "{\"action\":\"tap(13)\",\"id\":13}", "{\"action\":\"tap([13])\"}", "{\"action\":\"tap(id=13)\"}", "{\"action\":\"Tap 13\"}", "{\"action\":\"tap:13\"}", "{\"action\":{\"name\":\"tap\",\"id\":13}}", "{\"action\":{\"tap\":13}}", "{\"action\":{\"tap\":{\"id\":13}}}", "{\"action\":\"tap\",\"id\":13}{\"action\":\"back\"}")) assertEquals(s, AgentAction.Tap(13), act(s))

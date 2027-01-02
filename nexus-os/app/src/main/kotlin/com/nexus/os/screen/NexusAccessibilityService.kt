@@ -169,15 +169,38 @@ class NexusAccessibilityService : AccessibilityService() {
 
     private fun labelOf(pkg: String) = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
 
-    fun click(id: Int): Boolean {
+    suspend fun click(id: Int): Boolean {
         val node = refs[id] ?: return false
         if (!node.refresh()) return false
         var n: AccessibilityNodeInfo? = node
         while (n != null) {
-            if (n.isClickable || n.isCheckable) return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (n.isClickable || n.isCheckable) {
+                finger(n)?.let { (x, y) -> if (tapAt(x, y)) return true }
+                return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
             n = n.parent
         }
         return false
+    }
+
+    /**
+     * Muchos menús y botones de páginas web solo responden a un toque de verdad, no a la orden de accesibilidad. Devuelve dónde tocar,
+     * o null si no es una página o si en ese punto hay otra cosa: entonces se usa la orden, que no puede equivocarse de elemento.
+     */
+    private fun finger(n: AccessibilityNodeInfo): Pair<Int, Int>? {
+        if (n.extras.getCharSequence("AccessibilityNodeInfo.chromeRole")?.toString() == "link") return null
+        val parents = generateSequence(n.parent) { it.parent }.take(60).toList()
+        val page = parents.firstOrNull { it.className == "android.webkit.WebView" } ?: return null
+        val b = Rect().also(n::getBoundsInScreen); val w = Rect().also(page::getBoundsInScreen)
+        if (!b.intersect(w) || b.width() < 8 || b.height() < 8) return null
+        val x = b.centerX(); val y = b.centerY()
+        if (overlay.bounds()?.contains(x, y) == true) return null
+        val r = Rect()
+        // El teclado, un aviso o una barra encima.
+        val own = n.windowId
+        if (windows.any { it.id != own && it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && (windows.firstOrNull { o -> o.id == own }?.layer ?: 0) < it.layer && r.also(it::getBoundsInScreen).contains(x, y) }) return null
+        val other = refs.values.any { o -> o != n && o.isClickable && o !in parents && r.also(o::getBoundsInScreen).contains(x, y) }
+        return if (other) null else x to y
     }
 
     fun type(id: Int, text: String, submit: Boolean): Boolean {

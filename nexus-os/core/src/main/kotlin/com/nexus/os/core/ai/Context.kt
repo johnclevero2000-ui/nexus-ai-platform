@@ -16,7 +16,7 @@ data class Profile(
 ) {
     companion object {
         val NORMAL = Profile(3_000, 700, 5, 1_800, 5_000, 8, 300)
-        val SAVER = Profile(1_200, 320, 3, 700, 2_400, 5, 200)
+        val SAVER = Profile(1_200, 320, 3, 700, 3_200, 6, 300)
         fun of(saver: Boolean) = if (saver) SAVER else NORMAL
     }
 }

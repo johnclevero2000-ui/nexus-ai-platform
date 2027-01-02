@@ -92,6 +92,9 @@ object ScreenSerializer {
         if (s.fromOcr) append("(parte del texto se leyó con OCR; sus números marcan zonas que se pueden tocar)\n")
         var omitted = 0
         var last = ""
+        // Si no cabe todo, se recorta antes el texto que los botones: sin ellos no se puede hacer nada en la página.
+        val tight = s.nodes.sumOf { minOf(it.label.length, 160) + 20 } > maxChars
+        var prose = if (tight) maxChars * 2 / 5 else Int.MAX_VALUE
         for (n in s.nodes) {
             val label = Redactor.redact(n.label).replace('\n', ' ').clip(if (n.interactive) 90 else 160)
             if (label.isEmpty() && !n.interactive) continue
@@ -105,8 +108,9 @@ object ScreenSerializer {
                     n.checked?.let { append(if (it) " activado" else " desactivado") }
                     if (n.scrollable) append(" desplazable")
                 }
-            } else "- $label"
-            if (length + line.length > maxChars) { omitted++; continue }
+            } else "- ${if (tight) label.clip(90) else label}"
+            if (length + line.length > maxChars || !n.interactive && line.length > prose) { omitted++; continue }
+            if (!n.interactive) prose -= line.length
             append(line).append('\n')
         }
         if (omitted > 0) append("(").append(omitted).append(" elementos más; desplázate para verlos)\n")

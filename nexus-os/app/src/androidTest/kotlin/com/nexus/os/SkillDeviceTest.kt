@@ -292,6 +292,42 @@ class SkillDeviceTest {
         assertTrue(seen.isNotEmpty()); assertTrue(provider.chats.isEmpty())
     }
 
+    /**
+     * Lo que pasó en el teléfono del dueño: una página con inicio de sesión que además cambia sola. El menú solo responde a un dedo de verdad
+     * (pointerdown), como los de muchas webs. La contraseña la pone la persona y esa pantalla nunca llega a la IA.
+     */
+    @Test fun k6b_actuaDentroDeUnaPagina() {
+        shell("pm grant $CHROME android.permission.POST_NOTIFICATIONS")
+        provider.pages["/panel"] = """<!doctype html><html lang="es"><meta name="viewport" content="width=device-width"><title>Panel</title><style>body{font:22px sans-serif;padding:170px 16px}button,input{font:22px sans-serif;padding:14px;margin:10px 0;display:block}</style>
+            <p id="r">0</p><form id="f"><p>Hola, entra a tu cuenta</p><input type="password" aria-label="Clave"><button type="button" onclick="f.remove();d.hidden=false">Entrar</button></form>
+            <div id="d" hidden><h1>Mi panel</h1><button id="m">Abrir menú</button><button id="n">Botón muerto</button><div id="o"></div><a href="/otra">Ayuda</a></div>
+            <script>setInterval(()=>r.textContent=Date.now(),250);m.addEventListener('pointerdown',e=>{if(e.isTrusted)o.innerHTML='<button onclick="o.textContent=\'Tienes 42 créditos\'">Ver créditos</button>'})</script></html>"""
+        fun id(body: String, label: String) = Regex("""\[(\d+)] \S+ "${Regex.escape(label)}"""").find(body.replace("\\\"", "\""))?.groupValues?.get(1)
+        provider.answer = { b ->
+            when {
+                "- Tienes 42 créditos" in b -> """{"action":"done","text":"Tienes 42 créditos","expect":"Tienes 42 créditos","confidence":0.9}"""
+                id(b, "Ver créditos") != null -> """{"action":"tap(${id(b, "Ver créditos")})","expect":"Tienes 42","confidence":0.9}"""
+                id(b, "Abrir menú") != null -> """{"action":"tap","id":${id(b, "Abrir menú")},"expect":"Ver créditos","confidence":0.9}"""
+                else -> """{"action":"wait","confidence":0.9}"""
+            }
+        }
+        fun openPage() { shell("am start -W -a android.intent.action.VIEW -d ${provider.site}/panel $CHROME"); Thread.sleep(3_000); for (t in listOf("No thanks", "No, gracias")) device.findObject(By.text(t))?.let { it.click(); Thread.sleep(1_000) } }
+        openPage(); find(By.text("Entrar"))
+        val done = CompletableDeferred<AgentResult>(); assertNull(graph.agent.start("averigua cuántos créditos tengo en la página que está abierta") { done.complete(it) })
+        find(By.text("Te toca a ti")); shot("k6b-te-toca"); assertTrue("la pantalla de la contraseña no sale del teléfono", provider.chats.isEmpty())
+        find(By.text("Entrar")).click(); find(By.text("Mi panel")); press("SEGUIR")
+        val r = done.get(120); shot("k6b-fin")
+        assertTrue("$r ${graph.agent.state.value.steps}", r is AgentResult.Completed && r.verified && "42" in r.message)
+        assertTrue("${provider.chats.size} consultas", provider.chats.size <= 6); assertFalse(provider.chats.any { "Clave" in it })
+
+        // Un botón que no hace nada, en una página que no para de cambiar: se rinde pronto en vez de seguir pulsando.
+        provider.chats.clear(); provider.answer = { b -> id(b, "Botón muerto")?.let { """{"action":"tap","id":$it,"expect":"Bienvenido","confidence":0.9}""" } ?: """{"action":"wait","confidence":0.9}""" }
+        val end = CompletableDeferred<AgentResult>(); assertNull(graph.agent.start("consigue la bienvenida en la página que está abierta") { end.complete(it) })
+        val s = end.get(150); val steps = graph.agent.state.value.steps; android.util.Log.i("NEXUS-TEST", "PÁGINA $s $steps")
+        assertTrue("$s", s is AgentResult.Stopped); assertTrue("${provider.chats.size} consultas", provider.chats.size <= 7)
+        provider.pages.remove("/panel")
+    }
+
     /** Una aplicación que se dibuja sola no informa de los toques: SEÑALAR la enseña, y el OCR local la encuentra al repetir. */
     @Test fun k7_senalarDondeAndroidNoInforma() {
         shell("appops set com.nexus.os PROJECT_MEDIA allow")
