@@ -104,7 +104,7 @@ internal fun ShellPane(ui: CoreUi, toTask: () -> Unit) { val core = ui.graph.cor
             items(s.lines, key = { it.id }) { l -> NexusCard(highlight = l.running) { Text("${short(l.folder)} $ ${l.text}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                 if (l.output.isNotBlank()) SelectionContainer { Text(l.output.trimEnd().takeLast(12_000), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
                 if (l.running) Hint("En marcha…") else if (l.cut) Hint("Detenida") else if (l.exit != 0) Hint("Terminó con error ${l.exit ?: "desconocido"}", Alert) else if (l.output.isBlank()) Hint("Terminó bien, sin salida")
-                if (l.hint.isNotEmpty()) Notice(l.hint)
+                if (l.hint.isNotEmpty()) Notice(l.hint, false)
                 if (!l.running && !l.cut && l.exit != 0) Wrap { OutlinedButton({ ask(l, "Esta orden falló en mi terminal. Averigua por qué y corrígelo. Dime qué cambiaste.") }, enabled = !work.busy) { Text("Que lo arregle el agente") } } else if (!l.running) Wrap { OutlinedButton({ ask(l, "Explícame en pocas líneas qué hace esta orden y qué significa su salida. No ejecutes nada.") }, enabled = !work.busy) { Text("Explicar") } } } }
         }
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Hint(short(s.folder)) }; MoreMenu("Más de la terminal", listOf(MenuItem("Historial") { past = true }, MenuItem("Procesos") { ui.work("Mirando…") { all = core.box.processes() } }, MenuItem("Limpiar", enabled = !s.running) { core.shell.clear() })) }
@@ -140,7 +140,7 @@ internal fun ToolsPane(ui: CoreUi, toTask: () -> Unit) { val core = ui.graph.cor
         item { Hint("Límite honesto: una herramienta es un programa de verdad. Corre en el Debian del motor y puede leer y escribir en la carpeta de trabajo, no en el resto de tu teléfono.") }
     }
     if (named) AskText("Nombre de la herramienta", "", { named = false }, "en minúsculas, por ejemplo soles_a_dolares") { n -> edit = n.trim() to OwnTool.EMPTY }
-    edit?.let { (n, c) -> ToolEditor(n, c, { edit = null }) { x -> ui.work("Revisando…") { keep(n, x); core.box.write("trabajo/${OwnTool.FOLDER}/$n.py", x); look() } } }
+    edit?.let { (n, c) -> OwnToolEditor(n, c, { edit = null }) { x -> ui.work("Revisando…") { keep(n, x); core.box.write("trabajo/${OwnTool.FOLDER}/$n.py", x); look() } } }
     tryIt?.let { t -> TryDialog(ui, t) { tryIt = null } }
     kill?.let { t -> ConfirmDialog("Borrar «${t.name}»", "El agente deja de tenerla. También se borra su archivo.", "Borrar", { kill = null }) { ui.work("Borrando…") { set.removeTool(t.name); core.box.delete("trabajo/${OwnTool.FOLDER}/${t.name}.py"); look() } } }
 }
@@ -148,7 +148,7 @@ internal fun ToolsPane(ui: CoreUi, toTask: () -> Unit) { val core = ui.graph.cor
 
 /** El editor deja guardar también sin cambios: la plantilla o un borrador valen tal cual. */
 @Composable
-private fun ToolEditor(name: String, start: String, close: () -> Unit, save: (String) -> Unit) { var t by remember { mutableStateOf(start) }; val bad = remember(t) { runCatching { OwnTool.parse(name, t) }.exceptionOrNull()?.message }
+private fun OwnToolEditor(name: String, start: String, close: () -> Unit, save: (String) -> Unit) { var t by remember { mutableStateOf(start) }; val bad = remember(t) { runCatching { OwnTool.parse(name, t) }.exceptionOrNull()?.message }
     AlertDialog(close, title = { Text("$name.py") }, text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(t, { t = it.take(30_000) }, Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 400.dp), textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false)); bad?.let { Notice(it, true) } } },
         confirmButton = { Button({ close(); save(t) }, enabled = bad == null) { Text("Guardar") } }, dismissButton = { OutlinedButton(close) { Text("Cerrar") } }) }
 
