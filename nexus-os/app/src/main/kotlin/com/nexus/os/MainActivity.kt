@@ -21,9 +21,6 @@ class MainActivity : ComponentActivity() {
         setContent { val s by graph.settings.flow.collectAsStateWithLifecycle(); NexusTheme(s.calm) { NexusRoot(graph) } }
     }
 
-    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { val used = super.dispatchTouchEvent(e)
-        if (BuildConfig.DEBUG && e.actionMasked != 2) android.util.Log.i("NEXUS-TEST", "TRAZA toque ${e.actionMasked} en ${e.x.toInt()},${e.y.toInt()} usado $used foco ${hasWindowFocus()} ${lifecycle.currentState}"); return used }
-
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); radar(intent) }
 
     /** Abre el radar desde un aviso. Solo muestra: cualquier gasto o cambio se confirma en la pantalla. */

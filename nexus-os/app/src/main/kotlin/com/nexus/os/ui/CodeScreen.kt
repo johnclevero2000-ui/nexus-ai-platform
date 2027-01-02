@@ -123,12 +123,9 @@ class CodeUi(val graph: AppGraph, val scope: CoroutineScope) {
     fun reset() { tabs.clear(); file = ""; folder = ""; selected.clear(); preview = ""; query = ""; talk.clear(); ahead = 0 }
 }
 
-internal fun traza(t: String) { if (com.nexus.os.BuildConfig.DEBUG) android.util.Log.i("NEXUS-TEST", "TRAZA proyectos: $t") }
-
 @Composable
 fun CodeScreen(ui: CodeUi) {
     val graph = ui.graph
-    androidx.compose.runtime.DisposableEffect(ui) { traza("Code entra"); onDispose { traza("Code sale") } }
     val s by graph.codeSettings.flow.collectAsStateWithLifecycle(); val all by remember { graph.codeDao.projects() }.collectAsStateWithLifecycle(null)
     val p = all?.firstOrNull { it.id == s.active }
     LaunchedEffect(s.active) { if (ui.owner != s.active) { ui.reset(); ui.owner = s.active } }
@@ -264,15 +261,14 @@ private fun ProjectsPane(ui: CodeUi, all: List<CodeProject>, s: CodeSettings) {
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u: Uri? -> if (u != null) ui.work("Copiando la carpeta…") { val p = ui.projects.importFolder(u); ui.say("«${p.name}» copiado. La carpeta original no cambia"); ui.section = CodeSection.HOME } }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u: Uri? -> val p = exporting; exporting = null; if (u != null && p != null) ui.work("Exportando…") { val r = ui.projects.exportZip(p, u); ui.say("${r.files} archivos exportados" + if (r.skipped.isEmpty()) "" else ". Fuera, por llevar claves: ${r.skipped.take(4).joinToString()}") } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { NexusCard { Wrap { Button(onClick = { creating = true; traza("pulsado") }) { Text("Crear proyecto") }; OutlinedButton(onClick = { ui.section = CodeSection.GITHUB }) { Text("De GitHub") }; OutlinedButton(onClick = { zip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) { Text("De un ZIP") }; OutlinedButton(onClick = { tree.launch(null) }) { Text("De una carpeta") } }; Hint("Cada proyecto vive aislado en la memoria privada de NEXUS.") } }
+        item { NexusCard { Wrap { Button(onClick = { creating = true }) { Text("Crear proyecto") }; OutlinedButton(onClick = { ui.section = CodeSection.GITHUB }) { Text("De GitHub") }; OutlinedButton(onClick = { zip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) { Text("De un ZIP") }; OutlinedButton(onClick = { tree.launch(null) }) { Text("De una carpeta") } }; Hint("Cada proyecto vive aislado en la memoria privada de NEXUS.") } }
         if (all.isEmpty()) item { Hint("Todavía no hay proyectos.") }
         items(all, key = { it.id }) { p -> var menu by remember { mutableStateOf(false) }
             NexusCard(Modifier.clickable { ui.scope.launch { ui.projects.activate(p.id); ui.section = CodeSection.HOME } }, highlight = p.id == s.active) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.Code, null, tint = if (p.id == s.active) Accent else Mist)
                 Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Bold); Hint((if (p.repo.isEmpty()) CodeEngine.kindLabel(p) else "${p.repo} · ${p.branch}") + " · hace ${Ago.text(System.currentTimeMillis() - p.openedAt)}") }
                 Box { IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Más opciones", tint = Mist) }; DropdownMenu(menu, { menu = false }) { DropdownMenuItem({ Text("Cambiar nombre") }, { menu = false; renaming = p }); DropdownMenuItem({ Text("Duplicar") }, { menu = false; ui.work("Duplicando…") { ui.projects.duplicate(p) } }); DropdownMenuItem({ Text("Exportar ZIP") }, { menu = false; exporting = p; save.launch(p.name.replace(Regex("[^\\p{L}\\d _-]"), "") + ".zip") }); DropdownMenuItem({ Text("Eliminar", color = Alert) }, { menu = false; deleting = p }) } } } } }
     }
-    androidx.compose.runtime.DisposableEffect(Unit) { traza("entra"); onDispose { traza("sale") } }
-    if (creating) NewProject(ui) { traza("cerrado"); creating = false }
+    if (creating) NewProject(ui) { creating = false }
     renaming?.let { p -> AskText("Cambiar nombre", p.name, { renaming = null }) { n -> ui.work("Guardando…") { ui.projects.rename(p, n) } } }
     deleting?.let { p -> ConfirmDialog("Eliminar ${p.name}", "Se borran sus archivos, historial y memoria de este teléfono. No se puede deshacer." + if (p.repo.isEmpty()) " Este proyecto no está en GitHub." else " Lo que ya publicaste en GitHub sigue allí.", "Eliminar", { deleting = null }) { ui.work("Eliminando…") { ui.projects.delete(p) } } }
 }

@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Estado al 1 de enero de 2027: versión 0.9.134, «de prueba», con **Construir** (lo que imagines, página o bot, por partes). La anterior, 0.9.128, también figura «de prueba» en GitHub hasta que el dueño la marque como definitiva.
+Estado al 2 de enero de 2027: versión 0.9.139, «de prueba». Corrige lo que salió al usarla en un teléfono con Android 17: el agente entiende las acciones escritas como `tap(13)` y Termux explica qué línea pegar. Las anteriores, 0.9.134 (**Construir** lo que imagines) y 0.9.128, también figuran «de prueba» en GitHub hasta que el dueño marque una como definitiva.
 
 **Leyenda:** ✅ comprobado en Android emulado · 🧪 comprobado con pruebas de código · 🟡 implementado, falta probarlo en un teléfono real o con una
 clave real · ⬜ pendiente
