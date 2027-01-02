@@ -106,6 +106,17 @@ class SafetyTest {
             assertThrows(bad, InvalidPlan::class.java) { ActionParser.parse(bad) }
     }
 
+    /** El fallo del 1 de enero de 2027 en un teléfono real: el modelo escribió la acción con paréntesis. */
+    @Test fun laAccionConParentesisSeEntiende() {
+        fun act(s: String) = ActionParser.parse(s).action
+        for (s in listOf("{\"action\":\"tap(13)\"}", "{\"action\":\"tap(13)\",\"id\":0,\"text\":\"\"}", "{\"action\":\"tap(13)\",\"id\":13}", "{\"action\":\"tap([13])\"}", "{\"action\":\"tap(id=13)\"}", "{\"action\":\"Tap 13\"}", "{\"action\":\"tap:13\"}", "{\"action\":{\"name\":\"tap\",\"id\":13}}", "{\"action\":{\"tap\":13}}", "{\"action\":{\"tap\":{\"id\":13}}}", "{\"action\":\"tap\",\"id\":13}{\"action\":\"back\"}")) assertEquals(s, AgentAction.Tap(13), act(s))
+        assertEquals(AgentAction.TypeText(4, "hola, Ana", true), act("{\"action\":\"type(4, \\\"hola, Ana\\\", true)\",\"submit\":false}")); assertEquals(AgentAction.TypeText(4, "uno, dos", false), act("{\"action\":\"type(4, uno, dos)\"}"))
+        assertEquals(AgentAction.Scroll(false), act("{\"action\":\"scroll(up)\",\"direction\":\"down\"}")); assertEquals(AgentAction.OpenApp("Reloj (Google)"), act("{\"action\":\"open_app(Reloj (Google))\"}")); assertEquals(AgentAction.Back, act("{\"action\":\"back()\"}")); assertEquals(AgentAction.OpenUrl("https://a.com/b?c=1,2"), act("{\"action\":\"open_url('https://a.com/b?c=1,2')\"}"))
+        // Sigue siendo una lista cerrada, y una contradicción no se adivina.
+        for (bad in listOf("{\"action\":\"shell(rm -rf /)\"}", "{\"action\":\"tap(13)\",\"id\":7}", "{\"action\":\"tap(botón)\"}", "{\"action\":\"tap()\"}", "{\"action\":\"type(4)\"}", "{\"action\":{\"shell\":\"ls\"}}", "{\"action\":\"back(13)\"}", "{\"action\":\"tap(1,2)\"}")) assertThrows(bad, InvalidPlan::class.java) { ActionParser.parse(bad) }
+        assertTrue("la instrucción no enseña la forma equivocada", "tap(id)" !in com.nexus.os.core.agent.AgentPrompt.SYSTEM)
+    }
+
     @Test fun revisionDeComandos() {
         fun risk(s: String) = (CommandReviewer.review(s) as? Review.Accepted)?.risk
         assertEquals(Risk.LOW, risk("ls -la proyecto"))

@@ -293,8 +293,8 @@ class Diagnostics(private val context: Context, private val graph: AppGraph) {
         if (!graph.termux.permitted()) return Outcome(Level.FAIL, "Falta el permiso «Usar Termux» en Ajustes → Permisos")
         val mark = "nexus-" + Random.nextInt(10_000)
         val r = withTimeoutOrNull(20_000) { graph.termux.run(CommandReviewer.review("echo $mark") as Review.Accepted, "~") }
-            ?: return Outcome(Level.FAIL, "Termux no respondió en 20 s. Abre Termux una vez y comprueba allow-external-apps=true")
-        if (r.exitCode != 0 || mark !in r.output) return Outcome(Level.FAIL, r.output.clip(300))
+            ?: return Outcome(Level.FAIL, "Termux no respondió en 20 s. Ábrelo una vez y repite. Si sigue igual:\n\n${com.nexus.os.terminal.Termux.HELP}")
+        if (r.exitCode != 0 || mark !in r.output) return Outcome(Level.FAIL, if (r.exitCode == null) r.output else r.output.clip(300))
         val tools = listOf("git --version", "python --version", "node --version").mapNotNull { line ->
             val t = withTimeoutOrNull(15_000) { graph.termux.run(CommandReviewer.review(line) as Review.Accepted, "~") }
             t?.takeIf { it.exitCode == 0 }?.output?.lines()?.first()

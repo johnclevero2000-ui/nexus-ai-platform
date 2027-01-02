@@ -120,12 +120,12 @@ jobs:
 
   dispositivo:
     name: ${{ matrix.parte == 'diseño' && 'Diseño' || 'Android' }} emulado (API ${{ matrix.api }})
-    # Es la parte lenta: solo corre a mano, en pull requests o si el commit contiene [device] (Android 14) o [device-all] (14, 15 y 16).
+    # Es la parte lenta: solo corre a mano, en pull requests o si el commit contiene [device] (Android 14), [device-17] (Android 17) o [device-all] (14, 15, 16 y 17).
     if: github.event_name != 'push' || contains(github.event.head_commit.message, '[device')
     strategy:
       fail-fast: false
       matrix:
-        api: ${{ fromJSON(contains(github.event.head_commit.message, '[device-all]') && '[34,35,36]' || '[34]') }}
+        api: ${{ fromJSON(contains(github.event.head_commit.message, '[device-all]') && '["34","35","36","37.0"]' || contains(github.event.head_commit.message, '[device-17]') && '["37.0"]' || '["34"]') }}
         # El emulador de Android 15 y 16 se cierra solo tras unas 85 pruebas seguidas. Al publicar, las del diseño van en uno aparte; no se omite ninguna.
         parte: ${{ fromJSON(contains(github.event.head_commit.message, '[release]') && '["general","diseño"]' || '["general"]') }}
     runs-on: ubuntu-latest

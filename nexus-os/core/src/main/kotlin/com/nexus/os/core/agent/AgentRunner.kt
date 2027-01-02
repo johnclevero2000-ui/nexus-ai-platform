@@ -248,7 +248,8 @@ object AgentPrompt {
         Controlas un teléfono Android para cumplir la TAREA del usuario, un paso cada vez.
         Responde SOLO con un objeto JSON:
         {"plan":["etapa 1","etapa 2"],"stage":1,"thought":"motivo breve","action":"…","id":0,"text":"","submit":false,"direction":"down","expect":"texto que se verá si funciona","confidence":0.9}
-        Acciones: tap(id) · type(id,text,submit) · scroll(direction) · open_app(text) · search(text) · open_url(text) · back · home · wait · done(text) · ask(text)
+        "action" es solo una de estas palabras; lo demás va en sus propios campos: tap con id · type con id, text y submit · scroll con direction · open_app con text · search con text · open_url con text · back · home · wait · done con text · ask con text
+        Ejemplos: {"action":"tap","id":13,"expect":"Ajustes"} {"action":"open_app","text":"Reloj"}
         Reglas:
         - Incluye "plan" solo en el primer paso o cuando cambies de estrategia: de 2 a 6 etapas. En los demás basta "stage".
         - Usa únicamente los id que aparecen entre corchetes en la PANTALLA actual.

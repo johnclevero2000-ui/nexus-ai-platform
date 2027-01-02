@@ -35,6 +35,7 @@ import com.nexus.os.diagnostics.Check
 import com.nexus.os.diagnostics.Diagnostics
 import com.nexus.os.diagnostics.Level
 import com.nexus.os.diagnostics.Outcome
+import com.nexus.os.terminal.Termux
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -87,6 +88,7 @@ private fun CheckCard(c: Check, r: Outcome?, busy: Boolean, d: Diagnostics) = Ne
     }
     if (c == Check.LISTEN && (r == null || r.level == Level.RUNNING)) Text("«${Diagnostics.PHRASE}»", color = Accent)
     r?.let { Hint(it.detail) }
+    if (c == Check.TERMUX && r != null && Termux.FIX in r.detail) { val context = LocalContext.current; OutlinedButton(onClick = { copy(context, Termux.FIX); context.packageManager.getLaunchIntentForPackage(Termux.PACKAGE)?.let(context::startActivity) }) { Text("Copiar y abrir Termux") } }
     if (c == Check.HEAR && r?.level == Level.WARN) Row { TextButton(onClick = { d.heard(true) }) { Text("Sí, se escucha") }; TextButton(onClick = { d.heard(false) }) { Text("No") } }
 }
 

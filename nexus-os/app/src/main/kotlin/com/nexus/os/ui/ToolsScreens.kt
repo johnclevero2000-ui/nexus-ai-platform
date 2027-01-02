@@ -141,7 +141,7 @@ fun TerminalScreen(graph: AppGraph) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             if (!graph.termux.installed()) NexusCard(highlight = true) { Text("Termux no está instalado"); Hint("Instálalo desde F-Droid o su página de GitHub (la versión de Play Store no siempre admite esta función). Los pasos están en el manual de instalación.") }
-            else if (!graph.termux.permitted()) NexusCard(highlight = true) { Text("Falta el permiso"); Hint("Actívalo en Ajustes → Permisos → Usar Termux, y pon allow-external-apps=true en ~/.termux/termux.properties.") }
+            else if (!graph.termux.permitted()) NexusCard(highlight = true) { Text("Falta el permiso"); Hint("Actívalo en Ajustes → Permisos → Usar Termux, y permite en Termux las órdenes de otras aplicaciones: Diagnóstico → Termux te da la línea que hay que pegar.") }
         }
         item {
             NexusCard {

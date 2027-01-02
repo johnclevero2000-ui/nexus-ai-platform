@@ -2,10 +2,12 @@ package com.nexus.os.core.agent
 
 import com.nexus.os.core.ai.number
 import com.nexus.os.core.ai.text
+import com.nexus.os.core.code.Protocol
 import com.nexus.os.core.util.clip
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Lista cerrada de acciones. Lo que el modelo pida fuera de ella no se puede ni representar. */
 sealed interface AgentAction {
@@ -43,8 +45,10 @@ object ActionParser {
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) throw InvalidPlan("la respuesta no contiene una acción")
-        val o = runCatching { json.parseToJsonElement(raw.substring(start, end + 1)) as JsonObject }
-            .getOrElse { throw InvalidPlan("la acción no es JSON válido") }
+        val read = runCatching { json.parseToJsonElement(raw.substring(start, end + 1)) as JsonObject }.getOrNull()
+            // Varias respuestas seguidas: vale la primera. Después se vuelve a mirar la pantalla y se pide otra.
+            ?: Protocol.loose(raw)?.takeIf { "action" in it } ?: throw InvalidPlan("la acción no es JSON válido")
+        val o = plain(read)
 
         fun str(key: String) = o[key].text()?.trim().orEmpty()
         fun need(key: String) = str(key).ifEmpty { throw InvalidPlan("falta «$key»") }
@@ -62,7 +66,7 @@ object ActionParser {
             "wait" -> AgentAction.Wait
             "done" -> AgentAction.Done(need("text"))
             "ask" -> AgentAction.Ask(need("text"))
-            else -> throw InvalidPlan("acción desconocida «${name.clip(20)}»")
+            else -> throw InvalidPlan("acción desconocida «${name.clip(20)}». Ejemplo: {\"action\":\"tap\",\"id\":4}")
         }
         return PlannedStep(
             action = action,
@@ -73,5 +77,44 @@ object ActionParser {
             plan = (o["plan"] as? JsonArray).orEmpty().mapNotNull { it.text()?.trim()?.clip(80)?.takeIf(String::isNotEmpty) }.take(8),
             stage = o["stage"].number()?.toInt()?.coerceIn(0, 8) ?: 0,
         )
+    }
+
+    private val CALL = Regex("""^([a-z_]+)\s*(?:\((.*)\)|[: ]\s*(.+))$""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    /** Qué va entre los paréntesis de cada acción. Las que no están aquí no llevan nada. */
+    private val INSIDE = mapOf("tap" to listOf("id"), "type" to listOf("id", "text", "submit"), "scroll" to listOf("direction"), "open_app" to listOf("text"), "search" to listOf("text"), "open_url" to listOf("text"), "done" to listOf("text"), "ask" to listOf("text"))
+
+    /**
+     * Algunos modelos escriben «tap(13)» o {"action":{"name":"tap","id":13}} en vez de la acción y sus datos por separado. Se entiende lo mismo.
+     * No añade acciones: la lista sigue cerrada, y si los datos se contradicen no se adivina cuál vale.
+     */
+    private fun plain(o: JsonObject): JsonObject {
+        (o["action"] as? JsonObject)?.let { a ->
+            val one = a.entries.singleOrNull()?.takeIf { it.key in INSIDE }
+            val name = listOf("name", "type", "action").firstNotNullOfOrNull { k -> a[k].text()?.takeIf { it.isNotBlank() } }
+            return when {
+                one != null && one.value is JsonObject -> JsonObject(o + (one.value as JsonObject) + ("action" to JsonPrimitive(one.key)))
+                one != null -> JsonObject(o + (INSIDE.getValue(one.key)[0] to one.value) + ("action" to JsonPrimitive(one.key)))
+                name != null -> plain(JsonObject(o + (a - setOf("name", "type", "action")) + ("action" to JsonPrimitive(name))))
+                else -> o
+            }
+        }
+        val m = CALL.matchEntire(o["action"].text()?.trim().orEmpty()) ?: return o
+        val name = m.groupValues[1].lowercase()
+        val keys = INSIDE[name] ?: return if (m.groupValues[2].isBlank() && m.groupValues[3].isBlank()) JsonObject(o + ("action" to JsonPrimitive(name))) else o
+        val inside = (m.groupValues[2] + m.groupValues[3]).trim()
+        if (inside.isEmpty()) return JsonObject(o + ("action" to JsonPrimitive(name)))
+        // Solo «type» lleva varias cosas; en el resto una coma es parte del texto.
+        val values = if (name != "type") listOf(inside) else inside.split(',', limit = 2).let { p -> if (p.size < 2) p else Regex("""^(.*?)\s*,\s*(?:submit\s*[=:]\s*)?(true|false)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).matchEntire(p[1].trim())?.let { listOf(p[0], it.groupValues[1], it.groupValues[2].lowercase()) } ?: p }
+        val out = o.toMutableMap()
+        keys.zip(values).forEach { (k, v) ->
+            val x = v.trim().replace(Regex("^$k\\s*[=:]\\s*", RegexOption.IGNORE_CASE), "").trim().let { if (it.length > 1 && it.first() == it.last() && it.first() in "\"'") it.drop(1).dropLast(1) else it }.let { if (k == "id") it.trim('[', ']', ' ') else it }
+            val now = o[k].text()?.trim().orEmpty()
+            // «0» y «down» son los valores del ejemplo que se le enseña: no dicen nada.
+            val filler = now.isEmpty() || now == "null" || k == "id" && now == "0" || k == "direction" || k == "submit" && now == "false"
+            if (!filler && now != x) throw InvalidPlan("la acción dice «${x.clip(30)}» y «$k» dice «${now.clip(30)}»")
+            out[k] = JsonPrimitive(x)
+        }
+        out["action"] = JsonPrimitive(name)
+        return JsonObject(out)
     }
 }

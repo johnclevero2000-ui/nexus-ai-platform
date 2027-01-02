@@ -55,6 +55,8 @@ class Termux(private val context: Context, private val log: EventLog) {
             )
             val b = withTimeoutOrNull(timeout) { done.await() }
                 ?: return TerminalResult(null, "Termux no respondió en ${maxOf(1, timeout / 60_000)} minutos. La orden puede seguir en marcha. Comprueba que allow-external-apps=true esté en ~/.termux/termux.properties")
+            // Viene apagado en Termux: se explica cómo encenderlo en vez de enseñar su informe en inglés.
+            if (SETTING in b.getString("errmsg").orEmpty()) return TerminalResult(null, HELP)
             val text = listOf(b.getString("stdout"), b.getString("stderr"), b.getString("errmsg")).filterNot { it.isNullOrBlank() }.joinToString("\n").trim()
             val code = b.getInt("exitCode", -1)
             title?.let { log.add(EventLog.TERMINAL, "Terminó ($code): $it") }
@@ -70,6 +72,10 @@ class Termux(private val context: Context, private val log: EventLog) {
 
     companion object {
         const val PACKAGE = "com.termux"
+        private const val SETTING = "allow-external-apps"
+        /** Lo que hay que pegar en Termux, una sola vez. Repetirlo no hace daño. */
+        const val FIX = "mkdir -p ~/.termux && printf '\\nallow-external-apps=true\\n' >> ~/.termux/termux.properties && termux-reload-settings"
+        const val HELP = "Termux no deja que otras aplicaciones le den órdenes hasta que tú lo permitas. Abre Termux, pega esto y pulsa Enter:\n\n$FIX\n\nDespués vuelve aquí y repítelo."
         const val PERMISSION = "com.termux.permission.RUN_COMMAND"
         private const val PREFIX = "/data/data/com.termux/files/usr"
         private const val TIMEOUT = 5 * 60_000L
