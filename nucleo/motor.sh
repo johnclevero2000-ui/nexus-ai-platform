@@ -19,7 +19,7 @@ instalar() {
   dentro /bin/sh -c 'command -v git >/dev/null && command -v python3 >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates python3 curl; }'
   etapa "4 de 4 · Instalando Hermes Agent"
   dentro /bin/bash -ec '
-    C="$1"; V="$2"; S=/opt/hermes; export HERMES_HOME=/root/.hermes UV_NO_CONFIG=1
+    C="$1"; V="$2"; S=/opt/nexus-hermes; export HERMES_HOME=/root/.hermes UV_NO_CONFIG=1
     if [ "$(git -C $S rev-parse HEAD 2>/dev/null)" != "$C" ]; then
       rm -rf $S.nuevo; git init -q $S.nuevo; cd $S.nuevo; git remote add origin https://github.com/NousResearch/hermes-agent.git
       git sparse-checkout set --no-cone "/*" "!/apps/" "!/tests/" "!/tests-js/" "!/contributors/" "!/website/" "!/plugin-catalog/" "!/optional-skills/" "!/evals/" "!/assets/"
@@ -40,7 +40,7 @@ iniciar() {
   command -v termux-wake-lock >/dev/null && termux-wake-lock
   rm -f hermes/gateway.pid
   nohup setsid proot-distro login $N --isolated --bind "$D/hermes:/root/.hermes" --bind "$D/trabajo:/root/trabajo" -- /bin/bash -c '
-    set -a; . /root/.hermes/.env; set +a; cd /opt/hermes
+    export HERMES_HOME=/root/.hermes; set -a; . /root/.hermes/.env; set +a; cd /opt/nexus-hermes
     exec "$(ls -d /root/.hermes/tools/python-*/bin/python3.14 | tail -n 1)" hermes gateway run' > motor.log 2>&1 &
   echo $! > motor.pid; echo iniciado
 }
