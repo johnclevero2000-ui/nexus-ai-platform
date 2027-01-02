@@ -125,6 +125,14 @@ Falta verlo en un Samsung, con un modelo real y con cuentas reales de Telegram o
 - Permisos, componentes, identificador y firma: iguales que en la 0.9.134
 - Falta verlo en el Samsung, con el modelo real
 
+### Comprobado en la 0.9.144
+
+- Núcleo lógico: 207 de 207
+- Android 14, 15, 16 y 17 emulados: 146 pruebas sin fallos. En Android 16 se omitió la del bot en Termux, porque el servidor de descargas de Termux estaba a medio actualizar
+- Tarea real en Chrome, en las cuatro versiones: espera el inicio de sesión, abre un menú que solo acepta un dedo, comprueba el resultado y se rinde tras tres toques inútiles. Con una página de prueba y una IA simulada
+- Actualizar encima desde la 0.9.140 y la 0.8.99, en Android 15: conserva los datos. Permisos y componentes: iguales que en la 0.9.140
+- Falta verlo en el Samsung, con el modelo y la página reales
+
 ## Lo que no hace todavía
 
 - Convertir una web en APK, editor visual de apps Android y compilar dentro del teléfono
